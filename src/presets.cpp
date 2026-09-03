@@ -41,7 +41,8 @@ struct Row {
 
 // Every figure is Euclidean over the 32-step row. E(8,32) is quarter notes,
 // E(4,32) rotated 4 is beats two and four, E(12,32) is the tresillo family,
-// E(11,32) sits next to a clave. Named for water moving over a shoal.
+// E(11,32) sits next to a clave. Named for water moving over a shoal, and
+// none of the names are Swell's.
 //
 //                                  hits mutes rot flam acc  vel rvel swing hum  rate drift cyc ftime
 const Row ROWS[] = {
@@ -83,7 +84,7 @@ const Row ROWS[] = {
       L(16, 0, 0, 0, 4,  80, 10, 8, 12),
       OFF, OFF, OFF } },
 
-  { "undertow", "Undertow", "Tresillo under a clave. Everything pulls sideways.",
+  { "backwash", "Backwash", "Tresillo under a clave. Everything pulls sideways.",
     1, 0, 32, {
       L(12, 0, 0, 0, 4, 108),
       L(11, 0, 0, 0, 0,  84, 10),
@@ -93,7 +94,7 @@ const Row ROWS[] = {
       OFF, OFF,
       L(8,  0, 0, 0, 2,  66, 12) } },
 
-  { "riptide", "Riptide", "Fast and thin. Five kicks, flams on the snare, hats pushed.",
+  { "chop", "Chop", "Fast and thin. Five kicks, flams on the snare, hats pushed.",
     1, 0, 32, {
       L(5,  0, 0, 0, 0, 120),
       OFF,
@@ -103,7 +104,7 @@ const Row ROWS[] = {
       OFF, OFF,
       L(16, 0, 0, 0, 4,  62, 10) } },
 
-  { "gyre", "Gyre", "Lanes at different speeds, one of them turning. It never quite repeats.",
+  { "eddy", "Eddy", "Lanes at different speeds, one of them turning. It never quite repeats.",
     1, 0, 32, {
       L(8,  0, 0, 0, 0, 108),
       L(5,  0, 0, 0, 0,  80, 10, 0, 0, 3, 1, 3),    // half speed, walking forward
@@ -113,7 +114,7 @@ const Row ROWS[] = {
       L(9,  0, 0, 0, 0,  88, 14, 0, 0, 2, -1, 4),   // walking back
       OFF, OFF } },
 
-  { "spindrift", "Spindrift", "Sparse and loose. Flams, wide velocity, a lot of human.",
+  { "spume", "Spume", "Sparse and loose. Flams, wide velocity, a lot of human.",
     1, 0, 32, {
       L(6,  0, 0, 0, 0, 104, 20, 0, 30),
       OFF,

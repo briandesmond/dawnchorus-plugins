@@ -1214,7 +1214,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:100},   /* 12 humanize */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
+  {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
 ];
+if (LANE_SPEC.length !== LANE_PARAMS)
+  throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
 const GLOBAL_SPEC2 = null;
 if (LANE_SPEC.length !== LANE_PARAMS)
   console.error("LANE_SPEC has " + LANE_SPEC.length + ", LANE_PARAMS is " + LANE_PARAMS);
@@ -2035,7 +2038,10 @@ addEventListener("resize", fit); fit();
 // refuses quietly-wrong.
 Shoal.onHello = function(total, globals, laneParams){
   const ok = total === PARAMS.length && globals === GLOBAL_COUNT && laneParams === LANE_PARAMS;
-  const b = document.getElementById("mismatch"); if (b) b.classList.toggle("show", !ok);
+  const b = document.getElementById("mismatch"); if (!b) return;
+  b.classList.toggle("show", !ok);
+  if (!ok) b.textContent = "Plugin and interface are from different builds (plugin " + total + "/" + globals + "/" +
+    laneParams + ", interface " + PARAMS.length + "/" + GLOBAL_COUNT + "/" + LANE_PARAMS + "). Remove and re-add Shoal.";
 };
 {
   const b = document.getElementById("lockFeel");

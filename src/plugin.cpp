@@ -202,6 +202,12 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
     wasPlaying = false;
   }
 
+  // The engine fills `notes` lane by lane, so a later lane's early note lands
+  // after an earlier lane's late one. CLAP requires the output list sorted by
+  // time (Bitwig: "output events which are not sorted: 220 came after 511").
+  // Stable, so on-before-off at one sample stays as the engine produced it.
+  std::stable_sort(notes.begin(), notes.end(),
+                   [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
   if (p->out_events) {
     for (const Note& n : notes) {
       clap_event_note ev{};

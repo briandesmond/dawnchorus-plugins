@@ -50,7 +50,7 @@ int main(int argc, char** argv){
   /* 3. every file reports a name and a NULL key, and loads */
   const clap_plugin_preset_load_t* pl = hz_plugin->get_extension(hz_plugin, CLAP_EXT_PRESET_LOAD);
   hz_check(pl != NULL, "preset-load extension", "missing");
-  static const char* NAMES[] = { "Slack Water", "Ebb", "Flood", "Breaker", "Undertow", "Riptide", "Gyre", "Spindrift" };
+  static const char* NAMES[] = { "Slack Water", "Ebb", "Flood", "Breaker", "Backwash", "Chop", "Eddy", "Spume" };
   clap_preset_discovery_metadata_receiver_t rc; memset(&rc, 0, sizeof rc); rc.begin_preset = begin_preset;
   int loaded = 0, changed = 0;
   for (int i = 0; i < 8; i++){
