@@ -18,7 +18,10 @@ constexpr uint32_t WIDTH  = 960;
 // 520, not 548: the pattern preview strips are gone (36px), and the picker grid
 // gap went from 4px to the interface's standard 8px (+8px), so the window gives
 // the thumbnails back exactly the size they had.
-constexpr uint32_t HEIGHT = 520;
+// 479: six banks of eight patterns is the default picker layout, which is
+// one 33px cell row and its 8px gap shorter than four banks of twelve. The
+// 4x3 layout is still offered in Settings and asks the host for 520.
+constexpr uint32_t HEIGHT = 479;
 
 Gui* create(SwellPlugin* owner);
 void destroy(Gui* g);

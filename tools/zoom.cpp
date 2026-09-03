@@ -69,14 +69,14 @@ int main() {
 
   /* ---- 1. a size opens at the design size ------------------------------- */
   plug.guiGetSize(&w, &h);
-  check(w == 960 && h == 520, "before anything is asked, the size is 960x520",
+  check(w == 960 && h == 479, "before anything is asked, the size is 960x479",
         "%ux%u", w, h);
 
   /* ---- 2. the menu asks the host, in pixels ----------------------------- */
   nRequests = 0; hostAccepts = true;
   const bool ok125 = plug.uiRequestScale(1.25);
-  check(ok125 && nRequests == 1 && reqW == 1200 && reqH == 650,
-        "125% asks the host for 1200x650",
+  check(ok125 && nRequests == 1 && reqW == 1200 && reqH == 599,
+        "125% asks the host for 1200x599",
         "%d request(s), %ux%u", nRequests, reqW, reqH);
 
   /* ---- 3. and an accepted size is what get_size then reports ------------ */
@@ -84,14 +84,14 @@ int main() {
      the answer were only recorded there, get_size would still be describing
      the window we had before the menu. */
   plug.guiGetSize(&w, &h);
-  check(w == 1200 && h == 650, "an accepted size is what get_size reports after",
+  check(w == 1200 && h == 599, "an accepted size is what get_size reports after",
         "%ux%u", w, h);
 
   nRequests = 0;
   plug.uiRequestScale(2.0);
   plug.guiGetSize(&w, &h);
-  check(nRequests == 1 && reqW == 1920 && reqH == 1040 && w == 1920,
-        "200% asks for 1920x1040", "%ux%u", reqW, reqH);
+  check(nRequests == 1 && reqW == 1920 && reqH == 958 && w == 1920,
+        "200% asks for 1920x958", "%ux%u", reqW, reqH);
 
   /* ---- 4. a refusal leaves everything where it was ----------------------- */
   /* 200% does not fit on a small screen, and the host says so. The buttons in
@@ -100,7 +100,7 @@ int main() {
   nRequests = 0;
   const bool refused = plug.uiRequestScale(1.5);
   plug.guiGetSize(&w, &h);
-  check(!refused && nRequests == 1 && w == 1920 && h == 1040,
+  check(!refused && nRequests == 1 && w == 1920 && h == 958,
         "a refused request changes nothing", "still %ux%u", w, h);
   hostAccepts = true;
 
@@ -120,7 +120,7 @@ int main() {
   hostOffersGui = false;
   const bool noHost = plug.uiRequestScale(1.25);
   plug.guiGetSize(&w, &h);
-  check(!noHost && w == 1920 && h == 1040,
+  check(!noHost && w == 1920 && h == 958,
         "a host that takes no resize requests is a quiet no", "still %ux%u", w, h);
   hostOffersGui = true;
 

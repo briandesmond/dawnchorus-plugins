@@ -1048,7 +1048,7 @@ function makePicker(gridEl, banksEl, id, total, perBank, thumb, data, tag){
 // Anything that needs to know the scale the interface ended up at. Declared
 // here rather than beside its one user, so that a fit() moved earlier in the
 // file cannot reach it before it exists.
-let DESIGN_H = 520;
+let DESIGN_H = 479;
 let sizeCtl = null;
 
 /* The picker's shape is a setting, so it is built through a function that can
@@ -1058,7 +1058,9 @@ const PICKER_LAYOUTS = {
   "4x3": { rows: 3, perBank: 12, height: 520 },
   "4x2": { rows: 2, perBank:  8, height: 479 },
 };
-let pickerLayout = "4x3";
+// 4x2 by default -- six banks of eight -- as chosen after seeing both. The
+// window is 41px shorter for it, which is one picker row and the gap above it.
+let pickerLayout = "4x2";
 
 function buildPickers(){
   const L = PICKER_LAYOUTS[pickerLayout];
