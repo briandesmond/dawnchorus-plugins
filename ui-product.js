@@ -144,6 +144,7 @@ const scaled = (percent, k) => Math.round(k * (percent / 100));
 const RATE_DENOM = [8, 16, 32];        /* global Rate index -> denominator */
 function rateText(rateIx){
   const base = RATE_DENOM[Math.max(0, Math.min(2, Math.round(state[G.RATE])))];
+  rateIx = Math.max(0, Math.min(RATE_MULT.length - 1, Math.round(rateIx)));
   const denom = Math.round(base / RATE_MULT[rateIx]);
   return "1/" + denom;
 }
@@ -332,23 +333,29 @@ const pct = v => v + "%";
    moves. Repeats was never a phase control, and Phase held nothing else. */
 makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
          v => v + " of 32");
-makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC,
-         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, ofHits,LP.HITS)]) : "none",
          () => state[lp(sel,LP.HITS)] === 0);
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
 makeKnob(document.getElementById("c-dyn"), "Velocity", {lane:LP.VELOCITY}, ACC, String);
 makeKnob(document.getElementById("c-dyn"), "Random", {lane:LP.RANDVEL}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane:LP.ACCENT}, ACC,
-         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+makeKnob(document.getElementById("c-dyn"), "Accent", {lane:LP.ACCENT}, ACC, ofHits,LP.HITS)]) : "none",
          () => state[lp(sel,LP.HITS)] === 0);
+
+/* THE COUNT RULE. Every count is over the FIGURE, never the Length handle:
+   Hits is "k of 32" because the figure is always 32 steps and Length only
+   decides how much of it you hear; Mutes, Count and Accent are "n of k"
+   because they choose among the hits. A count past k does nothing, so it is
+   shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
+   but "32 of 11" was this display letting a knob say more than it could do. */
+const ofHits = v => { const k = Math.round(state[lp(sel,LP.HITS)]);
+                      return v ? Math.min(Math.round(v), k) + " of " + k : "none"; };
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    Euclid over the hits, like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC,
-         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC, ofHits,LP.HITS)]) : "none",
          () => state[lp(sel,LP.HITS)] === 0);
 makeKnob(document.getElementById("c-flam"), "Timing", {lane:LP.FLAMTIME}, ACC, pct,
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);

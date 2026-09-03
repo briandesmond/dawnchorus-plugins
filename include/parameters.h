@@ -51,6 +51,41 @@ constexpr uint32_t laneParamId(int lane, LaneParam p) {
 }
 constexpr uint32_t globalId(Global g) { return static_cast<uint32_t>(g); }
 
+// ---- The id the HOST sees is not the index -----------------------------
+//
+// A CLAP parameter id is what a host stores automation, modulation and its
+// own cached values against. When the id was the index, appending one lane
+// parameter moved every lane after the first by one id per lane -- and the
+// host pushed its stored values onto whatever now sat at those ids, clamped
+// to the ranges it remembered. Timing read 0 or 1, Count read 100, a note
+// read 4. That is not a display bug; it is the host doing exactly what the
+// format tells it to with ids we changed under it.
+//
+// So: globals keep id == index (0..4, they have never moved), and a lane
+// parameter's id is 1000 + lane*100 + param. Sparse, stable, and a new lane
+// parameter takes the next free slot without touching any other. Everything
+// that crosses the host boundary translates with these two functions; the
+// page <-> plugin bridge is ours and keeps using indexes.
+constexpr uint32_t LANE_ID_BASE = 1000, LANE_ID_STRIDE = 100;
+constexpr uint32_t stableId(uint32_t index) {
+  if (index < static_cast<uint32_t>(Global::COUNT)) return index;
+  const uint32_t i = index - static_cast<uint32_t>(Global::COUNT);
+  return LANE_ID_BASE + (i / static_cast<uint32_t>(LaneParam::COUNT)) * LANE_ID_STRIDE
+                      + (i % static_cast<uint32_t>(LaneParam::COUNT));
+}
+// The index for a host id, or TOTAL (one past the end) for an id we never issued.
+constexpr uint32_t indexOf(uint32_t id) {
+  constexpr uint32_t G = static_cast<uint32_t>(Global::COUNT);
+  constexpr uint32_t P = static_cast<uint32_t>(LaneParam::COUNT);
+  constexpr uint32_t TOTAL = G + LANES * P;
+  if (id < G) return id;
+  if (id < LANE_ID_BASE) return TOTAL;
+  const uint32_t lane = (id - LANE_ID_BASE) / LANE_ID_STRIDE;
+  const uint32_t prm  = (id - LANE_ID_BASE) % LANE_ID_STRIDE;
+  if (lane >= static_cast<uint32_t>(LANES) || prm >= P) return TOTAL;
+  return G + lane * P + prm;
+}
+
 struct ParamInfo {
   const char* id;          // stable machine id, e.g. "lane3.hits"
   const char* name;        // what a host shows, e.g. "Hits"

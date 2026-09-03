@@ -95,7 +95,7 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
       ev.header.size = sizeof ev; ev.header.time = 0;
       ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
       ev.header.type = CLAP_EVENT_PARAM_VALUE; ev.header.flags = 0;
-      ev.param_id = e.id; ev.value = e.value;
+      ev.param_id = stableId(e.id); ev.value = e.value;
       ev.note_id = -1; ev.port_index = -1; ev.channel = -1; ev.key = -1;
       out->try_push(out, &ev.header);
     } else {
@@ -104,7 +104,7 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
       ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
       ev.header.type = (e.kind == 1) ? CLAP_EVENT_PARAM_GESTURE_BEGIN
                                      : CLAP_EVENT_PARAM_GESTURE_END;
-      ev.header.flags = 0; ev.param_id = e.id;
+      ev.header.flags = 0; ev.param_id = stableId(e.id);
       out->try_push(out, &ev.header);
     }
   }
@@ -119,13 +119,15 @@ void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
     if (!h || h->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
     if (h->type == CLAP_EVENT_PARAM_VALUE) {
       const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
-      if (e->param_id < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
-        mirror[e->param_id].store(e->value, std::memory_order_relaxed);
-        engineValues[e->param_id] = e->value;
+      const uint32_t ix = indexOf(e->param_id);
+      if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+        mirror[ix].store(e->value, std::memory_order_relaxed);
+        engineValues[ix] = e->value;
       }
     } else if (h->type == CLAP_EVENT_PARAM_MOD) {
       const auto* e = reinterpret_cast<const clap_event_param_mod*>(h);
-      if (e->param_id < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+      const uint32_t ix = indexOf(e->param_id);
+      if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
         // `amount` is the offset to apply RIGHT NOW, not a delta to
         // accumulate: the host re-sends it whenever it changes and sends 0
         // when modulation stops. Adding it into the stored value instead
@@ -134,7 +136,7 @@ void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
         // Note-scoped offsets are ignored on purpose: Shoal decides which
         // notes exist, so a per-voice offset has nothing to act on.
         if (e->note_id < 0 && e->key < 0 && e->channel < 0)
-          paramMod[e->param_id].store(e->amount, std::memory_order_relaxed);
+          paramMod[ix].store(e->amount, std::memory_order_relaxed);
       }
     }
   }
@@ -324,10 +326,10 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
   if (index == 0) {
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
     snprintf(page->page_name, sizeof page->page_name, "%s", "Sequence");
-    page->param_ids[0] = globalId(Global::RATE);
-    page->param_ids[1] = globalId(Global::DIVISION);
-    page->param_ids[2] = globalId(Global::LENGTH);
-    page->param_ids[3] = globalId(Global::REALIGN);
+    page->param_ids[0] = stableId(globalId(Global::RATE));
+    page->param_ids[1] = stableId(globalId(Global::DIVISION));
+    page->param_ids[2] = stableId(globalId(Global::LENGTH));
+    page->param_ids[3] = stableId(globalId(Global::REALIGN));
     return true;
   }
 
@@ -339,7 +341,7 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
     LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::RATE
   };
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
-    page->param_ids[i] = laneParamId(lane, order[i]);
+    page->param_ids[i] = stableId(laneParamId(lane, order[i]));
   return true;
 }
 

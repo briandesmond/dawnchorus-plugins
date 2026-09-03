@@ -42,7 +42,7 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   if (index >= ParameterManager::getCount()) return false;
   const ParamInfo& p = ParameterManager::getInfo(index);
   memset(info, 0, sizeof *info);
-  info->id = index;
+  info->id = stableId(index);
   // Appearance is a view setting. A host offering an automation lane for the
   // colour scheme is worse than not offering one, so it is the single
   // parameter here that is not automatable.
@@ -58,6 +58,7 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
 }
 
 bool params_get_value(const clap_plugin* plugin, clap_id id, double* out) {
+  id = indexOf(id);
   if (id >= ParameterManager::getCount()) return false;
   *out = self(plugin)->paramValue(id);
   return true;
@@ -65,12 +66,14 @@ bool params_get_value(const clap_plugin* plugin, clap_id id, double* out) {
 
 bool params_value_to_text(const clap_plugin*, clap_id id, double v,
                           char* out, uint32_t size) {
+  id = indexOf(id);
   if (id >= ParameterManager::getCount()) return false;
   ParameterManager::valueToString(id, v, out, size);
   return true;
 }
 
 bool params_text_to_value(const clap_plugin*, clap_id id, const char* text, double* out) {
+  id = indexOf(id);
   if (id >= ParameterManager::getCount()) return false;
   return ParameterManager::stringToValue(id, text, *out);
 }
@@ -83,7 +86,7 @@ void params_flush(const clap_plugin* plugin, const clap_input_events_t* in,
     const clap_event_header_t* h = in->get(in, i);
     if (h && h->space_id == CLAP_CORE_EVENT_SPACE_ID && h->type == CLAP_EVENT_PARAM_VALUE) {
       const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
-      self(plugin)->setParamValue(e->param_id, e->value);
+      self(plugin)->setParamValue(indexOf(e->param_id), e->value);
     }
   }
 }
@@ -221,7 +224,7 @@ void param_indication_mapping(const clap_plugin*, clap_id, bool,
                               const clap_color_t*, const char*, const char*) {}
 void param_indication_automation(const clap_plugin* plugin, clap_id param_id,
                                  uint32_t automation_state, const clap_color_t*) {
-  if (auto* p = self(plugin)) p->uiParamIndication(param_id, automation_state);
+  if (auto* p = self(plugin)) p->uiParamIndication(indexOf(param_id), automation_state);
 }
 const clap_plugin_param_indication_t PARAM_INDICATION_EXT = {
   param_indication_mapping, param_indication_automation
