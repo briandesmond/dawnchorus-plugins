@@ -1376,11 +1376,16 @@ function buildSize(host){
   // Distribution: which variant of the chance figures is playing, and whether
   // it stays put. Both controls are the same idea from opposite ends -- one
   // picks where to start, the other decides whether it moves on.
+  // Named for the maths, because the maths is the point: nothing in this
+  // group is random. Seed picks which of eight rotations of one Weyl walk is
+  // playing; "New seed" advances to the next one each loop. It was called
+  // "Rotate", which collided with the Motion panel's Rotate -- two controls
+  // with one name, doing different things, in the same window.
   const g2 = group();
-  heading(g2, "Distribution");
+  heading(g2, "Weyl Distribution");
   const pair = document.createElement("div"); pair.className = "pair";
   g2.appendChild(pair);
-  toggle(pair, P.REROLL_PER_LOOP, "Rotate");
+  toggle(pair, P.REROLL_PER_LOOP, "New seed");
   buildSeed(pair);
 
   // How the interface is drawn. Cosmetic only -- the engine never reads it.
