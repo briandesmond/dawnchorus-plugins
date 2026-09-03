@@ -39,6 +39,7 @@ enum class LaneParam : uint32_t {
   // Where a flam's second attack lands. Appended rather than placed beside
   // REPEATS so no existing parameter id moves; state loads by name anyway.
   FLAM_TIME,
+  GHOSTS,       // how many of the EMPTY steps play softly; Euclid over the empties
   COUNT
 };
 

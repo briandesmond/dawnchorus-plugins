@@ -6,11 +6,11 @@
    names and every one of them a chance to put Lane 6's Rotate where Lane 7's
    should be. If this disagrees with parameters.cpp the interface silently
    drives the wrong control, so the two tables are written to be compared. */
-const GLOBAL_COUNT = 5, LANE_PARAMS = 16, LANES = 8, COLS = 32;
+const GLOBAL_COUNT = 5, LANE_PARAMS = 17, LANES = 8, COLS = 32;
 const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
              ACCENT:7, RATE:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
-             DRIFT:13, CYCLE:14, FLAMTIME:15 };
+             DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
 const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
 
 /* The GM percussion map, ascending. Lane 0 is the lowest note and is drawn at
@@ -38,6 +38,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
+  {def:0,  lo:0, hi:32},   /* 16 ghosts */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
@@ -364,6 +365,7 @@ makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link:
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
 makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
+makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, ofHits);
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
@@ -644,6 +646,7 @@ function laneFigure(li){
   const repeats = Math.round(state[lp(li,LP.REPEATS)]);
   const flamTime= state[lp(li,LP.FLAMTIME)];
   const accent  = Math.round(state[lp(li,LP.ACCENT)]);
+  const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
   const rateIx  = Math.round(state[lp(li,LP.RATE)]);
   const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
   const adv     = 1 / mult;               /* lane steps per grid column */
@@ -655,7 +658,7 @@ function laneFigure(li){
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig};
+          swing, humanize, drift, cycle, fig, k, muteFig, ghosts};
 }
 
 function paint(){
@@ -706,7 +709,26 @@ function paint(){
            not hearing. Only the columns before the handle are played, and for
            those p < LEN and this is the same index the engine computes. */
         const pos = ((p - rot) % 32 + 32) % 32;
-        if (!F.fig[pos]) continue;
+        if (!F.fig[pos]){
+          /* Ghosts: Euclid over the EMPTY steps, 35% of Velocity. Mirrors engine.cpp. */
+          const empties = 32 - F.k;
+          if (F.ghosts <= 0 || empties <= 0) continue;
+          const gOrd = pos - hitsBefore(F.fig, pos);
+          if (!euclid(Math.min(F.ghosts, empties), empties)[gOrd]) continue;
+          const gPast = c >= LEN;
+          const g = document.createElement("div");
+          g.className = "note ghost" + (gPast ? " past" : "");
+          g.dataset.p = pos;
+          const gv = Math.max(1, Math.round(Math.round(state[lp(li,LP.VELOCITY)]) * 0.35));
+          g.style.setProperty("--vel", (gv / 127).toFixed(3));
+          g.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(gv / 127, 1.6)).toFixed(3));
+          let gs = 0;
+          if (F.swing > 0 && (p & 1) === 1) gs += (F.swing / 100) * 0.5;
+          g.style.left = "calc(" + (c * colW + ((p - from) / F.adv) * colW + gs * F.mult * colW) + "% + var(--nt,4px))";
+          R.notes.appendChild(g);
+          if (!gPast) sounding++;
+          continue;
+        }
         const laneLoop = Math.max(0, playLoop);
 
         const ord = hitsBefore(F.fig, pos);

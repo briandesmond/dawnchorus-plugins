@@ -257,6 +257,7 @@ bool ShoalPlugin::stateSave(const clap_ostream* s) const {
 }
 
 bool ShoalPlugin::stateLoad(const clap_istream* s) {
+  requireMainThread("state.load");
   if (!s) return false;
   std::string text;
   char chunk[1024];
@@ -409,6 +410,24 @@ namespace Shoal {
 // ---------------------------------------------------------------------------
 // Presets
 // ---------------------------------------------------------------------------
+void ShoalPlugin::hostLog(clap_log_severity severity, const char* msg) const {
+  if (!host || !host->get_extension) return;
+  const auto* hl = static_cast<const clap_host_log_t*>(host->get_extension(host, CLAP_EXT_LOG));
+  if (hl && hl->log) hl->log(host, severity, msg);
+}
+bool ShoalPlugin::onMainThread() const {
+  if (!host || !host->get_extension) return true;
+  const auto* tc = static_cast<const clap_host_thread_check_t*>(host->get_extension(host, CLAP_EXT_THREAD_CHECK));
+  return !tc || !tc->is_main_thread || tc->is_main_thread(host);
+}
+bool ShoalPlugin::requireMainThread(const char* what) const {
+  if (onMainThread()) return true;
+  char msg[160];
+  snprintf(msg, sizeof msg, "Shoal: %s was called off the main thread, which CLAP does not allow -- parameter state may be corrupted", what);
+  hostLog(CLAP_LOG_HOST_MISBEHAVING, msg);
+  return false;
+}
+
 void ShoalPlugin::notifyHostParamValues() {
   // Every hop checked: the test harness is a deliberately minimal host with
   // no params extension, and Swell crashed on exactly this the first time.
@@ -423,6 +442,7 @@ static void applyValues(ShoalPlugin& p, const double* next) {
 }
 
 bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
+  requireMainThread("preset_load.from_location");
   const int idx = Presets::indexOf(loadKey);
   if (idx < 0) return false;
   double next[ParameterManager::TOTAL_PARAMS];
@@ -434,11 +454,17 @@ bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
 }
 
 bool ShoalPlugin::loadPresetFile(const char* path) {
+  requireMainThread("preset_load.from_location");
   // Read into a copy first: a half-parsed file must not leave the engine
   // holding half a preset.
   double next[ParameterManager::TOTAL_PARAMS];
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) next[i] = paramValue(i);
-  if (!Presets::readFile(path, nullptr, 0, nullptr, 0, next, ParameterManager::TOTAL_PARAMS)) return false;
+  if (!Presets::readFile(path, nullptr, 0, nullptr, 0, next, ParameterManager::TOTAL_PARAMS)) {
+    char msg[512];
+    snprintf(msg, sizeof msg, "Shoal: could not read the preset file \"%s\" -- nothing was changed", path ? path : "(none)");
+    hostLog(CLAP_LOG_WARNING, msg);
+    return false;
+  }
   applyValues(*this, next);
   notifyHostParamValues();
   return true;

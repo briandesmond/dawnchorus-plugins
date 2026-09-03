@@ -47,7 +47,8 @@ struct Lane {
   int     randVel  = 0;     // percent
   int     swing    = 0;     // percent
   int     humanize = 0;     // percent
-  int     flamTime = 50;    // percent: where the second attack lands
+  int     flamTime = 50;
+  int ghosts = 0;       // soft hits on the empty steps, Euclid over the empties    // percent: where the second attack lands
 };
 
 // The Rate ladder, as TIME multipliers. x2 stretches the row over twice the

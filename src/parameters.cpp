@@ -51,6 +51,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "drift",    "Drift",     0,  -1,   1,   true  },
   { "cycle",    "Cycle",     2,   0,   5,   true  },
   { "flamtime", "Flam Timing", 50, 0, 100,   false },
+  { "ghosts",   "Ghosts",    0,   0,  32,   true  },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");

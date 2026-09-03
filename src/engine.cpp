@@ -80,6 +80,7 @@ void Engine::readParams(const double* v) {
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
+    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, STEPS_MAX);
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -137,15 +138,28 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // length.
   const int inLoop = static_cast<int>(((s.step % LEN) + LEN) % LEN);
   const int pos = ((inLoop - rot) % STEPS_MAX + STEPS_MAX) % STEPS_MAX;
-  if (!seabed::hit(figure, pos)) return;
   const int k = seabed::popcount32(figure);
+  const bool isHit = seabed::hit(figure, pos);
+  // Ghosts: soft notes on the EMPTY steps, placed by Euclid over the empties
+  // the way Mutes is placed over the hits. A ghost is 35% of the lane's
+  // Velocity, so it follows the knob; never accented, never flammed, and not
+  // subject to Mutes, which counts hits.
+  bool ghost = false;
+  if (!isHit) {
+    const int empties = STEPS_MAX - k;
+    if (ln.ghosts <= 0 || empties <= 0) return;
+    const int gOrd = pos - seabed::hitsBefore(figure, pos);     // empty steps before this one
+    const uint32_t gFig = seabed::euclid(std::min(ln.ghosts, empties), empties);
+    if (!seabed::hit(gFig, gOrd)) return;
+    ghost = true;
+  }
 
   // Mutes is a NESTED Euclid: it drops m of the k hits, spread across the HITS
   // themselves rather than across the steps. Indexing it by the step would make
   // it a second gate; indexing it by the hit ordinal makes it a second
   // distribution, which is the thing that sounds deliberate.
-  const int ord = seabed::hitsBefore(figure, pos);
-  if (ln.mutes > 0 && k > 0) {
+  const int ord = isHit ? seabed::hitsBefore(figure, pos) : 0;
+  if (!ghost && ln.mutes > 0 && k > 0) {
     const uint32_t muteFig = seabed::euclid(std::min(ln.mutes, k), k);
     if (seabed::hit(muteFig, ord % k)) return;
   }
@@ -162,7 +176,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // it, and identically again offline, with no random state to save.
   const long long loop = s.step / LEN;
 
-  const bool hard = ln.accent > 0 &&
+  const bool hard = !ghost && ln.accent > 0 &&
       chosen(std::min(ln.accent, k), k, ord, WEYL_B,
              static_cast<int>(Stream::ACCENT) * LANES + lane, loop);
 
@@ -180,7 +194,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // of it, so no two flams in a bar are the same length. 0% is a tight grace
   // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
   // burst with the count drawn at random, which is a roll, not a flam.
-  const bool flam = ln.repeats > 0 &&
+  const bool flam = !ghost && ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
              static_cast<int>(Stream::REPEATS) * LANES + lane, loop);
   double split = 0.0;
@@ -221,7 +235,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     // Random Velocity, brought over whole: evenly spread rather than hashed, so
     // the amount you dial is the range you actually hear used instead of a
     // range the draws happen to clump in.
-    int vel = hard ? ln.velocity + 30 : ln.velocity;
+    int vel = hard  ? ln.velocity + 30
+            : ghost ? std::max(1, static_cast<int>(std::lround(ln.velocity * 0.35)))
+            :         ln.velocity;
     if (ln.randVel > 0) {
       const double w = weyl01(WEYL_A, weylIndex(
           static_cast<int>(Stream::RAND_VEL) * LANES + lane, s.step + r)) * 2.0 - 1.0;

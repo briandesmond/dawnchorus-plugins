@@ -213,14 +213,15 @@
      degree outer corner that no radius reaches, which is why the accents came
      out pointy against square-with-a-soft-corner steps. A background is
      clipped by the box it is painted into, so the corner matches by
-     construction and keeps matching if the radius ever changes. */
+     construction and keeps matching if the radius ever changes. 4px: at 6
+     it read as the note cut in half. */
   .note.acc{background-image:linear-gradient(225deg,
-    var(--move) 0 6px, transparent 6px)}
+    var(--move) 0 4px, transparent 4px)}
   .lane.sel .note.acc{background-image:linear-gradient(225deg,
-    var(--anchor) 0 6px, transparent 6px)}
+    var(--anchor) 0 4px, transparent 4px)}
   .lane.muted .note.acc,.lane.silenced .note.acc{
     background-image:linear-gradient(225deg,
-      var(--ink-faint) 0 6px, transparent 6px)}
+      var(--ink-faint) 0 4px, transparent 4px)}
 
   /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
      treatment, because it is the exact same nested-Euclid mechanism. */
@@ -295,7 +296,7 @@
      every panel carries the same margin. */
   #pSteps{flex:0 0 146px}  /* Hits, Mutes           */
   #pFlam{flex:0 0 146px}   /* Count, Timing         */
-  #pDyn{flex:0 0 202px}    /* Velocity, Random, Accent */
+  #pDyn{flex:0 0 258px}    /* Velocity, Random, Accent, Ghosts */
   #pFeel,#pMotion{flex:0 0 146px}
   /* The whole row is about the selected lane, and colour is what says so. */
   #bottom .ptitle{color:var(--anchor)}

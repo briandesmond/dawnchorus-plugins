@@ -37,6 +37,12 @@ public:
   bool loadPresetByKey(const char* loadKey);
   bool loadPresetFile(const char* path);
   void notifyHostParamValues();
+  // Host log and thread check: the two are only worth having together. A
+  // main-thread call arriving on the wrong thread is reported to the host's
+  // log as HOST_MISBEHAVING rather than silently corrupting parameter state.
+  void hostLog(clap_log_severity severity, const char* msg) const;
+  bool onMainThread() const;                 // true when the host has no opinion
+  bool requireMainThread(const char* what) const;
 
   // --- called from the web view, main thread ---
   void uiParam(uint32_t id, double value);

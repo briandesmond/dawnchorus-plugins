@@ -264,6 +264,33 @@ int main() {
     check(!wide.empty() && wMax <= 3000, "and Timing never passes half the step", d);
   }
 
+  /* ---- Ghosts: soft hits on the EMPTY steps, placed by Euclid ------------ */
+  {
+    auto play = [&](int ghosts, std::vector<Note>& ons) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::GHOSTS)] = ghosts;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));   /* 8 beats: one 32-step loop */
+      ons.clear();
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& n : out) if (n.on && n.key == 36) ons.push_back(n);
+      }
+    };
+    std::vector<Note> plain, ghosted;
+    play(0, plain); play(4, ghosted);
+    int soft = 0, loud = 0;
+    for (const Note& n : ghosted) (n.velocity < 60 ? soft : loud)++;
+    char d[96];
+    snprintf(d, sizeof d, "%d hits alone; with 4 ghosts: %d loud + %d soft", (int)plain.size(), loud, soft);
+    check(loud == (int)plain.size() && soft == 4, "Ghosts 4 adds exactly four soft notes and moves no hit", d);
+    bool relative = true;
+    for (const Note& n : ghosted) if (n.velocity < 60 && (n.velocity < 30 || n.velocity > 40)) relative = false;
+    check(relative, "and a ghost is 35% of the lane's Velocity (100 -> 35)");
+  }
+
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
   {
     /* Bar three renders the same whether you played into it or paused at it and
