@@ -225,6 +225,15 @@
 
   /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
      treatment, because it is the exact same nested-Euclid mechanism. */
+  /* A ghost is an accent's opposite, and looks it: hollow where an accent is
+     solid, its mark in the OPPOSITE corner (bottom-left), and the mark is
+     the brightest part of it rather than the border. */
+  .note.ghost{background:none;border-color:var(--move-soft);
+    background-image:linear-gradient(45deg, var(--move) 0 4px, transparent 4px)}
+  .lane.sel .note.ghost{border-color:var(--anchor-soft);
+    background-image:linear-gradient(45deg, var(--anchor) 0 4px, transparent 4px)}
+  .lane.muted .note.ghost,.lane.silenced .note.ghost{border-color:var(--ink-faint);
+    background-image:linear-gradient(45deg, var(--ink-faint) 0 4px, transparent 4px)}
   .note.mute{background:none !important;box-shadow:none !important;
     border-style:dashed;opacity:.34}
 
@@ -309,7 +318,9 @@
      scaled subtree and hairlines jitter several panels away. Swell learned
      that one the hard way; the comment there is worth reading. */
   .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    will-change:opacity,transform;   /* keep the layer; see #plugin */
+    /* No will-change here: it promoted every note's flare to its own compositor
+       layer, 256 of them, and the whole window lagged. The animation promotes
+       a layer only while it runs. */
     border:1px solid transparent;opacity:0;pointer-events:none}
   /* A tight core and a wider halo, not one soft blur: see --flare-lift in
      seabed for why the pop cannot come from opacity. */

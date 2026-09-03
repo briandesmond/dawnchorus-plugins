@@ -56,6 +56,11 @@ private:
   double  sampleRate = 48000.0;
   Lane    lanes[LANES];
   LaneState st[LANES];
+  // Notes that belong to a LATER block than the one that produced them: a
+  // flam's second attack, a humanized or swung note. Held here and emitted
+  // in the block they fall in. Pre-sized; the audio thread never allocates.
+  std::vector<Note> pending;
+  double lastBeats = 0.0; bool haveLast = false;   // where the previous block ended, to see a jump
 
   bool  anySolo   = false;
   int   seqLength = 32;

@@ -29,7 +29,8 @@ constexpr int STEPS_MAX = 32;
 // same streams to draw what the engine will play, so these must not be
 // renumbered without changing ui-preview.html to match.
 enum class Stream : int {
-  ACCENT = 1, DRIFT = 2, REPEATS = 3, FLAM_TIME = 4, RAND_VEL = 5, HUMANIZE = 6
+  ACCENT = 1, DRIFT = 2, REPEATS = 3, FLAM_TIME = 4, RAND_VEL = 5, HUMANIZE = 6,
+  GHOSTS
 };
 
 // A lane's identity, in the order the interface presents it.

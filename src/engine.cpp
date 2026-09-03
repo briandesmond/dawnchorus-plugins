@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "engine.h"
 #include <cmath>
 #include <algorithm>
@@ -72,7 +73,7 @@ void Engine::readParams(const double* v) {
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
     ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, STEPS_MAX);
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), 0, 31);
-    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, 3);
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
     ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
     ln.rate     = RATE_TABLE[std::clamp(iv(laneParamId(L, LaneParam::RATE)), 0, RATE_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
@@ -146,11 +147,16 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // subject to Mutes, which counts hits.
   bool ghost = false;
   if (!isHit) {
-    const int empties = STEPS_MAX - k;
-    if (ln.ghosts <= 0 || empties <= 0) return;
-    const int gOrd = pos - seabed::hitsBefore(figure, pos);     // empty steps before this one
-    const uint32_t gFig = seabed::euclid(std::min(ln.ghosts, empties), empties);
-    if (!seabed::hit(gFig, gOrd)) return;
+    // A ghost is a hit's companion: Ghosts says how many of the k hits get
+    // one, chosen the way Accent chooses, and it lands on the empty step just
+    // BEFORE its hit -- the drummer's ghost note into the backbeat. A hit whose
+    // previous step is itself a hit has nowhere to put one, and gets none.
+    if (ln.ghosts <= 0 || k <= 0) return;
+    const int next = (pos + 1) % STEPS_MAX;
+    if (!seabed::hit(figure, next)) return;
+    const int nextOrd = seabed::hitsBefore(figure, next);
+    if (!chosen(std::min(ln.ghosts, k), k, nextOrd, WEYL_A,
+                static_cast<int>(Stream::GHOSTS) * LANES + lane, s.step / LEN)) return;
     ghost = true;
   }
 
@@ -212,6 +218,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
+#ifdef SHOAL_TRACE
+  fprintf(stderr, "fire lane=%d step=%lld pos=%d k=%d ord=%d hits=%d repeats=%d ghosts=%d flam=%d split=%.3f\n",
+          lane, s.step, pos, k, ord, ln.hits, ln.repeats, ln.ghosts, (int)flam, split);
+#endif
   // A drum is a one-shot and the instrument owns the decay, so the gate is
   // short. A flam's first note is capped before its second, or a sustaining
   // patch renders the pair as one held note.
@@ -246,7 +256,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
-    s.remaining = gate;
+    s.remaining = static_cast<double>(at - offset) + gate;   // from the attack, which may be late
     out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true });
   }
 }
@@ -263,6 +273,21 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       static_cast<double>(globalRate) * static_cast<double>(divisionF));
 
   if (!haveBeats) songBeats = internalBeats;
+  // A jump in the timeline -- RTZ, a relocate, a loop wrap -- makes every
+  // scheduled note a note from somewhere else. Drop them and close what
+  // sounds; the new position fires its own.
+  if (haveLast && std::fabs(songBeats - lastBeats) > gridBeats) {
+    pending.clear();
+    allNotesOff(out);
+  }
+  // Notes held from earlier blocks: emit the ones that fall in this block,
+  // move the rest one block closer.
+  if (pending.capacity() == 0) pending.reserve(256);
+  for (size_t i = 0; i < pending.size();) {
+    if (pending[i].sampleOffset < static_cast<int32_t>(frames)) {
+      out.push_back(pending[i]); pending[i] = pending.back(); pending.pop_back();
+    } else { pending[i].sampleOffset -= static_cast<int32_t>(frames); i++; }
+  }
   const double b0 = songBeats;
 
   // Realign folds the timeline before any index is taken from it, so every
@@ -317,6 +342,18 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
 
   if (!haveBeats) internalBeats = b0 + frames * bps;
+  lastBeats = b0 + frames * bps; haveLast = true;
+
+  // Anything this block produced for a later block waits for it. Without this
+  // the plugin clamped every late note to the block's last sample: a 40 ms
+  // flam became a 10 ms one, and humanize never moved a note past the block.
+  for (size_t i = 0; i < out.size();) {
+    if (out[i].sampleOffset >= static_cast<int32_t>(frames)) {
+      Note n = out[i]; n.sampleOffset -= static_cast<int32_t>(frames);
+      if (pending.size() < pending.capacity()) pending.push_back(n);
+      out[i] = out.back(); out.pop_back();
+    } else i++;
+  }
 }
 
 } // namespace Shoal

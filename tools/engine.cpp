@@ -271,12 +271,12 @@ int main() {
       auto v = defaults();
       v[laneParamId(0, LaneParam::GHOSTS)] = ghosts;
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
-      const int blocks = static_cast<int>(std::lround(8.0 / bpb));   /* 8 beats: one 32-step loop */
+      const int blocks = static_cast<int>(std::lround(16.0 / bpb));  /* 16 beats: two 32-step loops */
       ons.clear();
       for (int i = 0; i < blocks; i++) {
         e.readParams(v.data()); out.clear();
         e.process(128, tempo, i * bpb, true, out);
-        for (const Note& n : out) if (n.on && n.key == 36) ons.push_back(n);
+        for (const Note& n : out) if (n.on && n.key == 36) { Note m = n; m.sampleOffset += i * 128; ons.push_back(m); }
       }
     };
     std::vector<Note> plain, ghosted;
@@ -285,7 +285,16 @@ int main() {
     for (const Note& n : ghosted) (n.velocity < 60 ? soft : loud)++;
     char d[96];
     snprintf(d, sizeof d, "%d hits alone; with 4 ghosts: %d loud + %d soft", (int)plain.size(), loud, soft);
-    check(loud == (int)plain.size() && soft == 4, "Ghosts 4 adds exactly four soft notes and moves no hit", d);
+    check(loud == (int)plain.size() && soft == 8, "Ghosts 4 of 8 adds exactly four soft notes a loop and moves no hit", d);
+    /* Each ghost is a companion: exactly one step (6000 samples) before a hit. */
+    int companions = 0;
+    for (size_t a = 0; a < ghosted.size(); a++) {
+      if (ghosted[a].velocity >= 60) continue;
+      for (size_t b = 0; b < ghosted.size(); b++)
+        if (ghosted[b].velocity >= 60 && ghosted[b].sampleOffset - ghosted[a].sampleOffset == 6000) { companions++; break; }
+    }
+    snprintf(d, sizeof d, "%d of %d ghosts sit one step before a hit", companions, soft);
+    check(companions == soft - 1, "and every ghost sits on the step before its hit (the last one's hit is in the loop after the run)", d);
     bool relative = true;
     for (const Note& n : ghosted) if (n.velocity < 60 && (n.velocity < 30 || n.velocity > 40)) relative = false;
     check(relative, "and a ghost is 35% of the lane's Velocity (100 -> 35)");

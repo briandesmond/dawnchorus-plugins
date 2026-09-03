@@ -9,6 +9,7 @@
    id the plugin reports, and whether the ranges are the ones the interface
    assumes. */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "harness.h"
 
@@ -95,6 +96,61 @@ int main(int argc, char** argv){
   hz_clear_events(); hz_run_samples((long)(hz_sr * 4));
   nk = hz_distinct_keys(keys, 16);
   hz_checkf(nk > 1, "unsolo restores the kit", "%d keys", nk);
+
+
+  /* 4. Through the host boundary, with the host's 512-sample blocks: the
+        things Brian could not hear or see. Rotate must move the kick; Motion
+        must walk it a step per loop; a flam's second attack must land in a
+        LATER block, not be clamped to the end of the one that produced it. */
+  {
+    clap_param_info_t hits, rot, drift, cycle, count, timing;
+    int ok = find_lane(0, P_HITS, &hits) && find_lane(0, 5, &rot) && find_lane(0, P_DRIFT, &drift) &&
+             find_lane(0, 14, &cycle) && find_lane(0, 6, &count) && find_lane(0, 15, &timing);
+    hz_check(ok, "lane 0 timing parameters found", "");
+    if (ok){
+      const long step = (long)(hz_sr * 60.0 / hz_tempo / 4.0 + 0.5);     /* 1/16 at the harness tempo */
+      /* Kick alone: solo lane 1 so no other key confuses the timeline. */
+      clap_param_info_t solo0; find_lane(0, P_SOLO, &solo0); put(solo0.id, 1);
+      put(hits.id, 4);
+      #define FIRST_ON() ({ long f = -1; for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on && hz_ev[i].key == 36 && (f < 0 || hz_ev[i].at < f)) f = hz_ev[i].at; f; })
+      put(rot.id, 0); hz_rewind(); hz_clear_events(); hz_run_samples(step * 8);
+      long a0 = FIRST_ON();
+      put(rot.id, 3); hz_rewind(); hz_clear_events(); hz_run_samples(step * 8);
+      long a3 = FIRST_ON();
+      hz_checkf(a0 >= 0 && a3 >= 0 && labs((a3 - a0) - 3 * step) <= 2, "Rotate 3 moves the first kick three steps later", "first on @%ld vs @%ld (step %ld)", a0, a3, step);
+      put(rot.id, 0);
+      /* Motion: Fwd, one step every loop. Loop 2's first kick is one step later than loop 1's. */
+      put(drift.id, 1); put(cycle.id, 2);
+      hz_rewind(); hz_clear_events(); hz_run_samples(step * 64);
+      long l1 = -1, l2 = -1;
+      for (int i = 0; i < hz_nev; i++){ if (!hz_ev[i].on || hz_ev[i].key != 36) continue;
+        if (hz_ev[i].at < step * 32){ if (l1 < 0 || hz_ev[i].at < l1) l1 = hz_ev[i].at; }
+        else { if (l2 < 0 || hz_ev[i].at < l2) l2 = hz_ev[i].at; } }
+      hz_checkf(l1 >= 0 && l2 >= 0 && labs(((l2 - step * 32) - l1) - step) <= 2, "Motion Fwd walks the kick one step per loop", "loop1 @%ld, loop2 @%ld (step %ld)", l1, l2 - step * 32, step);
+      put(drift.id, 0);
+      /* Flam across blocks: Count 32 (every hit), Timing 50%. The gap must exceed a block. */
+      /* Two orders. Setting the parameters AFTER the rewind means no transport
+         jump sits between the last parameter and the first hit; setting them
+         before means the engine sees the timeline leap backwards right before
+         it fires. A flam that survives one and not the other is a jump bug. */
+      for (int order = 0; order < 2; order++){
+        if (order == 0){ hz_rewind(); put(count.id, 32); put(timing.id, 50); hz_clear_events(); }
+        else           { put(count.id, 32); put(timing.id, 50); hz_rewind(); hz_clear_events(); }
+        hz_run_samples(step * 16);
+        long ons[256]; int n = 0;
+        for (int i = 0; i < hz_nev && n < 256; i++) if (hz_ev[i].on && hz_ev[i].key == 36) ons[n++] = hz_ev[i].at;
+        for (int i = 1; i < n; i++) for (int j = i; j > 0 && ons[j] < ons[j-1]; j--){ long t = ons[j]; ons[j] = ons[j-1]; ons[j-1] = t; }
+        long gmax = 0, gmin = 1L << 30; int flams = 0;
+        for (int i = 1; i < n; i++){ long g = ons[i] - ons[i-1]; if (g < step / 2 + 1){ flams++; if (g > gmax) gmax = g; if (g < gmin) gmin = g; } }
+        char times[256]; int tl = 0; for (int i = 0; i < n && tl < 200; i++) tl += snprintf(times + tl, sizeof times - tl, "%ld ", ons[i]);
+        hz_checkf(flams >= 2 && gmax > (long)hz_frames,
+                  order == 0 ? "a flam's second attack lands in a later block, not clamped to this one"
+                             : "and a flam survives a transport jump right before its hit",
+                  "%d flams of %d attacks [%s], gaps %ld..%ld, block %u", flams, n, times, gmin, gmax, hz_frames);
+      }
+      put(count.id, 0); put(solo0.id, 0);
+    }
+  }
 
   hz_shutdown();
   return hz_report();
