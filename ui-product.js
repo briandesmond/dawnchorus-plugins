@@ -1,0 +1,796 @@
+
+"use strict";
+
+/* ===== Parameter layout — mirrors src/parameters.cpp exactly =====
+   Arithmetic, not a hand-written enum: with eight lanes an enum would be 110
+   names and every one of them a chance to put Lane 6's Rotate where Lane 7's
+   should be. If this disagrees with parameters.cpp the interface silently
+   drives the wrong control, so the two tables are written to be compared. */
+const GLOBAL_COUNT = 5, LANE_PARAMS = 15, LANES = 8, COLS = 32;
+const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
+const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
+             ACCENT:7, RATE:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
+             DRIFT:13, CYCLE:14 };
+const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
+
+/* The GM percussion map, ascending. Lane 0 is the lowest note and is drawn at
+   the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
+   src/parameters.cpp. */
+const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
+const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
+const DEFAULT_ROT  = [ 0, 2, 8,24, 0, 0,12, 0];
+const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
+
+const LANE_SPEC = [        /* one line each, in LaneParam order */
+  {def:0,   lo:0,  hi:1  },   /* 0  mute     */
+  {def:0,   lo:0,  hi:1  },   /* 1  solo     */
+  {def:36,  lo:24, hi:96 },   /* 2  note     */
+  {def:8,   lo:0,  hi:32 },   /* 3  hits     */
+  {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
+  {def:0,   lo:0,  hi:31 },   /* 5  rotate   */
+  {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
+  {def:0,   lo:0,  hi:32 },   /* 7  accent   */
+  {def:2,   lo:0,  hi:4  },   /* 8  rate     */
+  {def:100, lo:1,  hi:127},   /* 9  velocity */
+  {def:0,   lo:0,  hi:100},   /* 10 randvel  */
+  {def:0,   lo:0,  hi:100},   /* 11 swing    */
+  {def:0,   lo:0,  hi:100},   /* 12 humanize */
+  {def:0,   lo:-1, hi:1  },   /* 13 drift    */
+  {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
+];
+const GLOBAL_SPEC2 = null;
+if (LANE_SPEC.length !== LANE_PARAMS)
+  console.error("LANE_SPEC has " + LANE_SPEC.length + ", LANE_PARAMS is " + LANE_PARAMS);
+const GLOBAL_SPEC = [
+  {def:1,  lo:0, hi:2 },   /* 0 rate     */
+  {def:0,  lo:0, hi:2 },   /* 1 division */
+  {def:32, lo:1, hi:32},   /* 2 length   */
+  {def:0,  lo:0, hi:4 },   /* 3 realign  */
+  {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
+];
+
+const PARAMS = [];
+GLOBAL_SPEC.forEach(s => PARAMS.push({min:s.lo, max:s.hi, def:s.def}));
+for (let L = 0; L < LANES; L++)
+  LANE_SPEC.forEach((s, p) => {
+    let def = s.def;
+    if (p === LP.NOTE)   def = DEFAULT_NOTE[L];
+    if (p === LP.HITS)   def = DEFAULT_HITS[L];
+    if (p === LP.ROTATE) def = DEFAULT_ROT[L];
+    PARAMS.push({min:s.lo, max:s.hi, def});
+  });
+
+/* ===== Bridge ===== */
+const native = window.webkit && window.webkit.messageHandlers
+            && window.webkit.messageHandlers.shoal;
+const Shoal = {
+  send(m){ native ? native.postMessage(m) : console.log("[bridge]", JSON.stringify(m)); },
+  onParam(id, value){ setValue(id, value, true); },
+  onPlayhead(step, loop){ setPlayhead(step, loop); },
+  // One lane fired the figure step `pos`. Lighting is done by hand rather than
+  // through a re-render: a re-render at 60Hz would rebuild eight lanes of DOM
+  // for something that only needs one class toggled.
+  onFire(lane, pos){ lightNote(lane, pos); },
+  // Redraw them all: there are twelve, they are cheap, and which knob shows a
+  // given parameter depends on the selected lane -- a lookup keyed by id would
+  // have to be rebuilt on every selection.
+  onMod(id, amount){ modAmount.set(id, amount); drawKnobs(); },
+  onIndication(id, state){
+    const c = document.querySelector('.ctl[data-param="' + id + '"]');
+    if (c) c.classList.toggle("automated", state > 0);
+  }
+};
+
+function lightNote(lane, pos){
+  const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
+  if (!tr) return;
+  tr.querySelectorAll('.note[data-p="' + pos + '"]').forEach(n => {
+    // Restart the animation by ALTERNATING between two identical ones, rather
+    // than removing the class and reading offsetWidth to force a reflow.
+    //
+    // That read was a synchronous layout of the whole document, and it ran
+    // once per lane per fire -- up to eight times per sixteenth. Inside
+    // #plugin's transform: scale(k) every one of them re-resolved text onto
+    // slightly different subpixels, which is the very faint shimmer on the
+    // labels. Two animation names restart it with no layout at all.
+    const a = n.classList.contains("lit-a");
+    n.classList.remove(a ? "lit-a" : "lit-b");
+    n.classList.add(a ? "lit-b" : "lit-a");
+  });
+}
+window.Shoal = Shoal;
+
+/* ===== State ===== */
+const state = PARAMS.map(p => p.def);
+const subs = [];
+const onChange = (id, fn) => subs.push({id, fn});
+
+function setValue(id, v, silent){
+  const p = PARAMS[id];
+  if (!p) return;
+  v = Math.max(p.min, Math.min(p.max, v));
+  if (state[id] === v && silent) return;
+  state[id] = v;
+  if (!silent) Shoal.send({type:"param", id, value:v});
+  subs.forEach(s => { if (s.id === id) s.fn(v); });
+  scheduleRender();
+}
+function gesture(id, fn){
+  Shoal.send({type:"gestureBegin", id}); fn(); Shoal.send({type:"gestureEnd", id});
+}
+
+/* A render is queued rather than run per change: dragging Hits fires a value
+   every pointermove, and rebuilding eight lanes on each one is the difference
+   between a smooth drag and a stuttering one. */
+let pending = false;
+function scheduleRender(){
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; render(); });
+}
+
+/* ===== Maths: seabed's, not a copy =====
+   These used to be hand-written mirrors of seabed/include/seabed/*.h in this
+   file, and they drifted -- the Weyl mask was widened in the header and in one
+   page and not the other. Now there is one JavaScript copy, in
+   ../seabed/ui/core.js, which both products load. */
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
+const scaled = (percent, k) => Math.round(k * (percent / 100));
+
+/* Rate reads as the NOTE VALUE the row plays, not as a multiplier. "x2" is
+   ambiguous in a sequencer -- twice the speed or twice the time? -- and both
+   readings are defensible, which is why it kept feeling wrong. A note value
+   cannot be misread: at a 1/16 grid, a row one notch slower plays 1/8s. */
+const RATE_DENOM = [8, 16, 32];        /* global Rate index -> denominator */
+function rateText(rateIx){
+  const base = RATE_DENOM[Math.max(0, Math.min(2, Math.round(state[G.RATE])))];
+  const denom = Math.round(base / RATE_MULT[rateIx]);
+  return "1/" + denom;
+}
+/* TIME multipliers: x2 means the row takes twice as long. Steps per grid
+   column is the RECIPROCAL, which is what the drawing walks. */
+const RATE_MULT = [0.25, 0.5, 1, 2, 4];
+const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
+
+let sel = 0, playStep = -1, playLoop = 0;
+const playheadEl = () => document.getElementById("playhead");
+
+function setPlayhead(step, loop){
+  /* Move the column marker directly -- one property write, no render(). */
+  const ph = playheadEl();
+  if (ph){
+    if (step < 0) ph.hidden = true;
+    else { ph.hidden = false; ph.style.setProperty("--ph", step); }
+  }
+  const loopMoved = loop !== playLoop;
+  playStep = step; playLoop = loop;
+  // Repaint ONLY when the loop turns over, because that is the only thing
+  // about the playhead the drawing depends on -- it is what the Weyl rotations
+  // are indexed by. Repainting every step rebuilt all eight lanes' notes
+  // sixteen times a bar, which destroyed each lit note about 16ms after it lit.
+  // That is why the steps stopped lighting up.
+  if (loopMoved) scheduleRender();
+}
+
+/* Solo is EXCLUSIVE on a plain click and additive on shift-click, which is
+   what every DAW does and what makes moving solo from one lane to another a
+   single click. As a plain per-lane toggle it took two -- unsolo the old lane,
+   then solo the new one -- which is most of what felt clunky. Clicking the
+   only soloed lane clears solo entirely, so there is never a hunt for which
+   button is still lit. */
+function toggleSolo(lane, additive){
+  const id = i => lp(i, LP.SOLO);
+  const on = i => state[id(i)] > 0.5;
+  const soloed = [];
+  for (let i = 0; i < LANES; i++) if (on(i)) soloed.push(i);
+
+  const set = (i, v) => { if (on(i) !== (v > 0.5)) gesture(id(i), () => setValue(id(i), v)); };
+
+  if (additive) { set(lane, on(lane) ? 0 : 1); return; }
+  if (soloed.length === 1 && soloed[0] === lane) { set(lane, 0); return; }
+  for (let i = 0; i < LANES; i++) set(i, i === lane ? 1 : 0);
+}
+
+/* ===== Widgets ===== */
+function makeSeg(host, id, opts){
+  const seg = document.createElement("div"); seg.className = "seg";
+  opts.forEach((o, k) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = o;
+    b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
+    seg.appendChild(b);
+  });
+  host.appendChild(seg);
+  const paint = v => [...seg.children].forEach((c, j) =>
+      c.setAttribute("aria-pressed", String(j === Math.round(v))));
+  paint(state[id]); onChange(id, paint);
+}
+
+/* Declared up here because applyAppearance() calls fit() during setup, before
+   the size control exists. `typeof sizeCtl !== "undefined"` did NOT protect
+   against that: typeof throws for a let/const in its temporal dead zone, so
+   the guard was the crash. A plain null and an `if` cannot fail that way. */
+let sizeCtl = null;
+
+const NS = "http://www.w3.org/2000/svg";
+const { A0, A1, arcPath } = Seabed;
+
+/* A knob is bound to a LANE-RELATIVE parameter and re-points when the selected
+   lane changes, rather than there being eight sets of knobs. */
+const knobs = [];
+/* What the host is doing to a control, kept beside the value rather than in
+   it. The arc is drawn ON the value ring at the same radius and weight, so it
+   overwrites that stretch of it: one ring, part of it in someone else's
+   colour. An outer ring read as a second quantity when it is the same
+   quantity being moved. */
+const modAmount = new Map();
+function makeKnob(host, label, which, tint, fmt, inert){
+  const wrap = document.createElement("div"); wrap.className = "ctl";
+  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
+  const val = document.createElement("div"); val.className = "cval";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox","0 0 40 40"); svg.setAttribute("class","knob");
+  svg.setAttribute("tabindex","0"); svg.setAttribute("role","slider");
+  svg.setAttribute("aria-label", label);
+  const trk = document.createElementNS(NS,"path");
+  trk.setAttribute("class","trk"); trk.setAttribute("d", arcPath(20,20,15,A0,A1));
+  const arc = document.createElementNS(NS,"path");
+  arc.setAttribute("class","arc"); arc.setAttribute("stroke", tint);
+  const ind = document.createElementNS(NS,"line");
+  ind.setAttribute("class","ind"); ind.setAttribute("stroke", tint);
+  /* Where the host has pushed this control. Its own path, so the knob itself
+     never moves under modulation -- grabbing a knob that had drifted would
+     otherwise start the drag from the modulated position rather than from the
+     value you set. */
+  const marc = document.createElementNS(NS,"path");
+  marc.setAttribute("class","marc");
+  svg.append(trk, arc, marc, ind);
+  wrap.append(lab, svg, val); host.appendChild(wrap);
+
+  const pid = () => (which.global !== undefined ? which.global : lp(sel, which.lane));
+  const K = {};
+  K.draw = () => {
+    const id = pid(), p = PARAMS[id], v = state[id];
+    // The parameter behind a knob CHANGES with the selected lane, so this is
+    // written on every draw rather than once at construction.
+    wrap.dataset.param = id;
+    const n = p.max === p.min ? 0 : (v - p.min) / (p.max - p.min);
+    const a = A0 + Math.max(0, Math.min(1, n)) * (A1 - A0);
+    arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
+    // The modulation arc, drawn from the set value to where the host has taken
+    // it. On the value ring itself, at the same radius and weight, so it
+    // overwrites that stretch rather than orbiting outside as a second ring.
+    const m = modAmount.get(id) || 0;
+    if (!m) marc.setAttribute("d", "");
+    else {
+      const to = Math.max(p.min, Math.min(p.max, v + m));
+      const nb = (to - p.min) / (p.max - p.min), b = A0 + nb * (A1 - A0);
+      marc.setAttribute("d", arcPath(20,20,15, Math.min(a,b), Math.max(a,b) + 0.001));
+    }
+    ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
+    ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
+    val.textContent = fmt(v);
+    wrap.classList.toggle("inert", inert ? inert() : false);
+    svg.setAttribute("aria-valuemin", p.min);
+    svg.setAttribute("aria-valuemax", p.max);
+    svg.setAttribute("aria-valuenow", v);
+    svg.setAttribute("aria-valuetext", fmt(v));
+  };
+
+  let dragging = false, y0 = 0, v0 = 0;
+  svg.addEventListener("pointerdown", e => {
+    dragging = true; y0 = e.clientY; v0 = state[pid()];
+    svg.setPointerCapture(e.pointerId);
+    Shoal.send({type:"gestureBegin", id:pid()}); e.preventDefault();
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const id = pid(), p = PARAMS[id];
+    setValue(id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
+  });
+  const end = e => {
+    if (!dragging) return;
+    dragging = false;
+    try { svg.releasePointerCapture(e.pointerId); } catch(_){}
+    Shoal.send({type:"gestureEnd", id:pid()});
+  };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+  svg.addEventListener("keydown", e => {
+    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (d){ const id = pid(); gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+  });
+  knobs.push(K); return K;
+}
+const drawKnobs = () => knobs.forEach(k => k.draw());
+
+/* ===== Header controls ===== */
+makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/8","1/16","1/32"]);
+makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
+makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
+makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
+applyAppearance(state[G.APPEARANCE]);
+onChange(G.APPEARANCE, applyAppearance);
+
+/* ===== Panels ===== */
+const INK = "var(--ink)", ACC = "var(--anchor)";
+const pct = v => v + "%";
+
+/* Rotate takes the slot the Note knob had. Note moved onto the lane, where you
+   can drag it while looking at the grid; Rotate came OFF the panel earlier and
+   was then reported broken twice -- it worked the whole time, but it was an 8px
+   glyph at 30% opacity in the far gutter and nobody could find it. Both
+   affordances now drive the same parameter. */
+makeKnob(document.getElementById("c-lane"), "Rotate", {lane:LP.ROTATE}, ACC, String);
+makeKnob(document.getElementById("c-lane"), "Rate", {lane:LP.RATE}, ACC,
+         v => rateText(Math.max(0, Math.min(4, Math.round(v)))));
+
+
+/* Steps: how many notes there are, and where. Hits lays them down, Mutes takes
+   some away, Repeats turns one attack into several -- one question, one panel.
+   Rotate is NOT here: it lives on the lane itself, where you can see what it
+   moves. Repeats was never a phase control, and Phase held nothing else. */
+makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
+         v => v + " of 32");
+makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC,
+         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+         () => state[lp(sel,LP.HITS)] === 0);
+makeKnob(document.getElementById("c-steps"), "Repeats", {lane:LP.REPEATS}, ACC,
+         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+         () => state[lp(sel,LP.HITS)] === 0);
+/* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
+   Velocity because that is what it DOES -- it was in Steps, three controls away
+   from the thing it changes, which is why it read as doing nothing. */
+makeKnob(document.getElementById("c-dyn"), "Velocity", {lane:LP.VELOCITY}, ACC, String);
+makeKnob(document.getElementById("c-dyn"), "Random", {lane:LP.RANDVEL}, ACC, pct);
+makeKnob(document.getElementById("c-dyn"), "Accent", {lane:LP.ACCENT}, ACC,
+         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+         () => state[lp(sel,LP.HITS)] === 0);
+
+makeKnob(document.getElementById("c-feel"), "Swing", {lane:LP.SWING}, ACC, pct);
+makeKnob(document.getElementById("c-feel"), "Humanize", {lane:LP.HUMANIZE}, ACC, pct);
+
+/* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
+   travelling -- and Cycle is how much pattern passes between each one-step
+   move. Never a number: "+1" and "-1" say nothing about what they do. */
+const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
+makeKnob(document.getElementById("c-motion"), "Drift", {lane:LP.DRIFT}, ACC,
+         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
+makeKnob(document.getElementById("c-motion"), "Cycle", {lane:LP.CYCLE}, ACC,
+         v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
+                return t + (t === "1" ? " loop" : " loops"); },
+         () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
+
+/* Dragging a value that lives inside the lane grid.
+   
+   The listeners go on WINDOW, not on the element, and pointer capture is not
+   used. render() rebuilds the whole lane stack on every value change, so the
+   element you pressed on is destroyed one frame into the drag -- capture dies
+   with it and every later pointermove goes nowhere. That is why dragging these
+   numbers did nothing at all. Window listeners outlive the DOM they started in. */
+function makeDrag(el, id, perUnit){
+  el.classList.add("sb-scrub");     // the pointer contract, from seabed
+  el.setAttribute("spellcheck", "false");
+  el.addEventListener("pointerdown", e => {
+    e.stopPropagation();          // the lane row underneath selects on click
+    e.preventDefault();
+    const y0 = e.clientY, v0 = state[id];
+    Shoal.send({type:"gestureBegin", id});
+    const move = ev => setValue(id, Math.round(v0 + (y0 - ev.clientY) / perUnit));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      Shoal.send({type:"gestureEnd", id});
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+  el.tabIndex = 0;
+  el.setAttribute("role", "slider");
+  el.setAttribute("aria-valuenow", state[id]);
+  el.addEventListener("keydown", e => {
+    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+  });
+}
+
+/* A label and a number you can drag, for a global small enough to live in the
+   header. A knob needs 59px of height; the header is 32. */
+function makeField(host, label, id, fmt){
+  const wrap = document.createElement("div");
+  wrap.className = "hfield";
+  const lab = document.createElement("span"); lab.className = "clabel"; lab.textContent = label;
+  const val = document.createElement("span"); val.className = "cval";
+  val.tabIndex = 0; val.setAttribute("role","slider"); val.setAttribute("aria-label", label);
+  wrap.append(lab, val); host.appendChild(wrap);
+  const paint = v => { val.textContent = fmt(v); val.setAttribute("aria-valuenow", v); };
+  paint(state[id]); onChange(id, paint);
+
+  let dragging = false, y0 = 0, v0 = 0;
+  const p = PARAMS[id];
+  val.addEventListener("pointerdown", e => {
+    dragging = true; y0 = e.clientY; v0 = state[id];
+    val.setPointerCapture(e.pointerId);
+    Shoal.send({type:"gestureBegin", id}); e.preventDefault();
+  });
+  val.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    setValue(id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
+  });
+  const end = e => {
+    if (!dragging) return;
+    dragging = false;
+    try { val.releasePointerCapture(e.pointerId); } catch(_){}
+    Shoal.send({type:"gestureEnd", id});
+  };
+  val.addEventListener("pointerup", end);
+  val.addEventListener("pointercancel", end);
+  val.addEventListener("keydown", e => {
+    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+  });
+}
+
+/* Appearance is a stamp on <html>, so every rule is a plain override and
+   nothing is re-rendered when it changes -- only re-measured, because the
+   theme does not move anything. System removes the stamp rather than resolving
+   it here, so the theme follows the machine live, including a change made
+   while the window is open. */
+function applyAppearance(v){
+  const mode = Math.round(v), root = document.documentElement;
+  if (mode === 1)      root.setAttribute("data-theme", "light");
+  else if (mode === 2) root.setAttribute("data-theme", "dark");
+  else                 root.removeAttribute("data-theme");
+  fit();
+  reportGround();
+}
+
+/* Tell the plugin what colour the interface sits on, so the view is painted
+   the same underneath the page -- it shows during a resize, in the strip the
+   window has grown into but the page has not painted yet. */
+function reportGround(){
+  const v = getComputedStyle(document.documentElement)
+              .getPropertyValue("--ground").trim();
+  const hex = v.match(/^#([0-9a-f]{6})$/i);
+  if (!hex) return;
+  const n = parseInt(hex[1], 16);
+  Shoal.send({type:"ground", r:(n >> 16) & 255, g:(n >> 8) & 255, b:n & 255});
+}
+
+/* ===== Settings ===== */
+/* Size asks the HOST for a window; the host owns the window and may say no.
+   Nothing here resizes anything directly -- the page follows its container.
+
+   A list rather than a few buttons, and it goes below 100%: Swell offers four
+   sizes from the design size up, which is too coarse and has no answer for a
+   laptop screen. This is the ladder every synth ships. */
+/* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
+/* Kept, because fit() tells it what size the window ACTUALLY is on every
+   layout -- including sizes nobody picked from the menu. */
+sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
+                  scale => Shoal.send({type:"resize", scale}), 100);
+
+(function(){
+  const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
+  const setOpen = open => {
+    menu.hidden = !open;
+    gear.setAttribute("aria-expanded", String(open));
+  };
+  gear.addEventListener("click", e => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+  });
+  // Anywhere else closes it, including Escape -- a menu you cannot dismiss
+  // without finding the button again is worse than no menu.
+  document.addEventListener("click", e => {
+    if (!menu.hidden && !menu.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") setOpen(false); });
+})();
+
+/* ===== Ruler and the Length handle ===== */
+(function(){
+  const host = document.getElementById("ruler");
+  for (let i = 0; i < COLS; i++){
+    const t = document.createElement("div");
+    t.className = "tick" + (i % 4 ? " dim" : "");
+    t.style.left = (i / COLS * 100) + "%";
+    t.textContent = i % 4 ? "" : String(i / 4 + 1);
+    host.appendChild(t);
+  }
+  const h = document.createElement("div"); h.id = "handle";
+  h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
+  h.tabIndex = 0; h.setAttribute("role","slider");
+  h.setAttribute("aria-label","Sequence length");
+  host.appendChild(h);
+
+  let drag = false;
+  const fromX = cx => {
+    const r = host.getBoundingClientRect();
+    setValue(G.LENGTH, Math.max(1, Math.min(COLS, Math.round((cx - r.left) / r.width * COLS))));
+  };
+  h.addEventListener("pointerdown", e => {
+    drag = true; h.classList.add("drag"); h.setPointerCapture(e.pointerId);
+    Shoal.send({type:"gestureBegin", id:G.LENGTH}); e.preventDefault();
+  });
+  h.addEventListener("pointermove", e => { if (drag) fromX(e.clientX); });
+  const end = e => {
+    if (!drag) return;
+    drag = false; h.classList.remove("drag");
+    try { h.releasePointerCapture(e.pointerId); } catch(_){}
+    Shoal.send({type:"gestureEnd", id:G.LENGTH});
+  };
+  h.addEventListener("pointerup", end);
+  h.addEventListener("pointercancel", end);
+  h.addEventListener("keydown", e => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (d){ gesture(G.LENGTH, () => setValue(G.LENGTH, state[G.LENGTH] + d)); e.preventDefault(); }
+  });
+})();
+
+/* ===== Lanes ===== */
+const lanesHost = document.getElementById("lanes");
+
+/* ===== Lanes =====
+   The rows are built ONCE and then painted. They used to be rebuilt on every
+   value change, which quietly broke every control in them: a click needs its
+   pointerdown and pointerup on the SAME element, and a re-render between the
+   two replaces that element, so the click never fires and you press twice.
+   Drags died the same way. Only the notes are rebuilt now -- nothing in there
+   is interactive. */
+const rows = [];
+
+function buildLanes(){
+  lanesHost.textContent = "";
+  for (let li = LANES - 1; li >= 0; li--){       /* lane 0 lowest, drawn last */
+    const lane = document.createElement("div");
+    lane.className = "lane";
+    lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
+
+    const nm = document.createElement("div"); nm.className = "lname";
+    const mk = (text, which, label) => {
+      const b = document.createElement("button");
+      b.className = "lbtn"; b.type = "button"; b.textContent = text;
+      b.setAttribute("aria-label", label + " lane " + (li + 1));
+      b.title = which === LP.SOLO ? "Solo — shift-click for more than one" : "Mute";
+      b.addEventListener("click", e => {
+        e.stopPropagation();
+        if (which === LP.SOLO){ toggleSolo(li, e.shiftKey); return; }
+        const id = lp(li, which);
+        gesture(id, () => setValue(id, state[id] > 0.5 ? 0 : 1));
+      });
+      return b;
+    };
+    const bM = mk("M", LP.MUTE, "Mute"), bS = mk("S", LP.SOLO, "Solo");
+    /* The note number IS the lane's name. These are trigger notes, not
+       instruments -- calling one "KICK" is a guess about someone else's kit,
+       and wrong the moment the sampler underneath is mapped differently. The
+       number is the truth, and it is the thing you want to change most often,
+       so it is draggable right here rather than only in a panel. */
+    const nNote = document.createElement("span");
+    nNote.className = "lnote drag";
+    nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
+    makeDrag(nNote, lp(li, LP.NOTE), 6);
+    const nName = document.createElement("span"); nName.className = "lpitch";
+    nm.append(bM, bS, nNote, nName);
+
+    const tr = document.createElement("div"); tr.className = "ltrack";
+    tr.dataset.lane = li;
+    for (let i = 1; i < COLS; i++){
+      const g = document.createElement("div");
+      g.className = "gl" + (i % 4 ? "" : " beat");
+      g.style.left = (i / COLS * 100) + "%";
+      tr.appendChild(g);
+    }
+    const notes = document.createElement("div"); notes.className = "notes";
+    tr.appendChild(notes);
+
+    const sg = document.createElement("div"); sg.className = "lsig";
+    const mkDrag = (cls, which, perUnit, label) => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.setAttribute("aria-label", "Lane " + (li + 1) + " " + label);
+      makeDrag(el, lp(li, which), perUnit);
+      return el;
+    };
+    const sHits = mkDrag("kn drag",         LP.HITS,   8,  "hits");
+    const sMute = mkDrag("q q-mute drag",  LP.MUTES, 10,  "mutes");
+    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "rotate");
+    const sRate = mkDrag("q q-rate drag",  LP.RATE,  22,  "rate");
+    sg.append(sHits, sMute, sRot, sRate);
+
+    lane.append(nm, tr, sg);
+    lanesHost.appendChild(lane);
+    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sHits, sMute, sRot, sRate };
+  }
+}
+
+/* Everything one lane needs to decide what it draws and what it plays. Kept in
+   one place so the page and engine.cpp can be read side by side. */
+function laneFigure(li){
+  const LEN     = Math.round(state[G.LENGTH]);
+  const hits    = Math.round(state[lp(li,LP.HITS)]);
+  const mutes   = Math.round(state[lp(li,LP.MUTES)]);
+  const rotate  = Math.round(state[lp(li,LP.ROTATE)]);
+  const repeats = Math.round(state[lp(li,LP.REPEATS)]);
+  const accent  = Math.round(state[lp(li,LP.ACCENT)]);
+  const rateIx  = Math.round(state[lp(li,LP.RATE)]);
+  const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
+  const adv     = 1 / mult;               /* lane steps per grid column */
+  const swing   = state[lp(li,LP.SWING)];
+  const humanize= state[lp(li,LP.HUMANIZE)];
+  const drift   = Math.round(state[lp(li,LP.DRIFT)]);
+  const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
+  const fig     = euclid(hits, 32);
+  const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
+  const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
+  return {LEN, hits, mutes, rotate, repeats, accent, rateIx, mult, adv,
+          swing, humanize, drift, cycle, fig, k, muteFig};
+}
+
+function paint(){
+  const LEN = Math.round(state[G.LENGTH]);
+  const colW = 100 / COLS;
+  let anySolo = false;
+  for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
+
+  for (let li = 0; li < LANES; li++){
+    const R = rows[li];
+    if (!R) continue;
+    const F = laneFigure(li);
+    const muted = state[lp(li,LP.MUTE)] > 0.5;
+    const solo  = state[lp(li,LP.SOLO)] > 0.5;
+    const audible = anySolo ? solo : !muted;
+
+    R.lane.className = "lane" + (li === sel ? " sel" : "")
+                     + (!audible && muted  ? " muted" : "")
+                     + (!audible && !muted ? " silenced" : "");
+    R.bM.setAttribute("aria-pressed", String(muted));
+    R.bS.setAttribute("aria-pressed", String(solo));
+    const noteNo = Math.round(state[lp(li,LP.NOTE)]);
+    R.nNote.textContent = noteNo;
+    R.nName.textContent = pitch(noteNo);
+
+    /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
+       accumulates. Mirrors engine.cpp. */
+    let rot = F.rotate;
+    if (F.drift !== 0){
+      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
+      const elapsed = Math.max(0, playLoop) * F.LEN;
+      rot += F.drift * Math.floor(elapsed / perStep);
+    }
+
+    R.notes.textContent = "";
+    let sounding = 0;
+
+    /* Every one of the 32 columns is drawn. Past the sequence length they are
+       greyed rather than absent -- what is there and not playing is worth
+       seeing, and it is what Swell does with its own Steps handle. */
+    for (let c = 0; c < COLS; c++){
+      const from = c * F.adv, to = (c + 1) * F.adv;
+      for (let p = Math.ceil(from - 1e-9); p < to - 1e-9; p++){
+        /* The figure index comes from the column alone -- NO fold by LEN.
+           Folding it made the columns past the handle show the loop's repeat,
+           so they rearranged every time the handle moved. They should show the
+           rest of the 32-step figure, standing still, greyed: the part you are
+           not hearing. Only the columns before the handle are played, and for
+           those p < LEN and this is the same index the engine computes. */
+        const pos = ((p - rot) % 32 + 32) % 32;
+        if (!F.fig[pos]) continue;
+        const laneLoop = Math.max(0, playLoop);
+
+        const ord = hitsBefore(F.fig, pos);
+        const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
+        const hard = F.accent > 0 &&
+          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, 1 * LANES + li, laneLoop);
+        const ratchet = F.repeats > 0 &&
+          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, 3 * LANES + li, laneLoop);
+        const reps = ratchet
+          ? 2 + Math.floor(weyl01(WEYL_B, weylIndex(4 * LANES + li, p)) * 3)
+          : 1;
+
+        const past = c >= LEN;
+        if (!isMuted && !past) sounding++;
+
+        const span = colW * Math.min(1, F.mult);
+        /* Swing and Humanize are pushed into the DRAWING, not just the audio.
+           A feel control you cannot see is one you have to take on trust, and
+           the grid is meant to show what will play. Both are in lane-steps,
+           converted to columns by the row's own time multiplier -- the same
+           arithmetic engine.cpp does in samples. */
+        let shift = 0;
+        if (F.swing > 0 && (p & 1) === 1) shift += (F.swing / 100) * 0.5;
+        if (F.humanize > 0)
+          shift += weyl01(WEYL_B, weylIndex(6 * LANES + li, p)) * (F.humanize / 100) * 0.25;
+        const base = c * colW + ((p - from) / F.adv) * colW + shift * F.mult * colW;
+        for (let r = 0; r < reps; r++){
+          const n = document.createElement("div");
+          let cls = "note";
+          if (hard && !isMuted) cls += " acc";
+          if (isMuted) cls += " mute";
+          if (past) cls += " past";
+          if (reps > 1 || F.mult < 1) cls += " rep";
+          n.className = cls;
+          n.dataset.p = pos;
+          const vel = Math.min(127, Math.round(state[lp(li,LP.VELOCITY)]) + (hard ? 30 : 0));
+          // Two different jobs from one number: --vel is how the step LOOKS at
+          // rest, --lit is how brightly it flares when it fires.
+          n.style.setProperty("--vel", (vel / 127).toFixed(3));
+          n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
+          if (reps > 1 || F.mult < 1){
+            const sub = span / reps;
+            n.style.left = (base + r * sub) + "%";
+            n.style.width = "calc(" + sub + "% - 2px)";
+            n.style.marginLeft = "1px";
+          } else {
+            n.style.left = "calc(" + base + "% + var(--nt,4px))";
+          }
+          R.notes.appendChild(n);
+        }
+      }
+    }
+
+    R.sHits.textContent = sounding;
+    R.sMute.textContent = "−" + F.mutes;
+    R.sMute.className = "q q-mute drag sb-scrub" + (F.mutes ? "" : " zero");
+    R.sRot.textContent = "↻" + F.rotate;
+    R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
+    R.sRate.textContent = rateText(F.rateIx);
+    R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 2 ? " zero" : "");
+  }
+
+  const frac = LEN / COLS;
+  document.getElementById("inactive").style.width =
+    "calc((100% - 180px) * " + (1 - frac) + ")";
+  document.getElementById("handle").style.left = (frac * 100) + "%";
+  document.getElementById("selname").textContent =
+    Math.round(state[lp(sel,LP.NOTE)]) + " " + pitch(Math.round(state[lp(sel,LP.NOTE)]));
+  drawKnobs();
+}
+
+function render(){ if (!rows.length) buildLanes(); paint(); }
+
+buildLanes();
+paint();
+
+/* ===== Fit and snap =====
+   Shoal had none of this: the chassis scaled, and every grid line, note edge
+   and panel seam landed wherever the scale put it. Swell has had four snapping
+   passes for a while and they never reached here, which is exactly the failure
+   the shared core exists to stop. All four live in seabed now and both
+   products call them. */
+function fit(){
+  const k = Seabed.fitPlugin(document.getElementById("stage"),
+                             document.getElementById("plugin"), 960, 421);
+  if (sizeCtl) sizeCtl.set(k * 100);
+  // The window's own spacing, rounded to whole device pixels at this scale.
+  Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // 32 equal columns, every boundary on a pixel, the remainder split between
+  // the two gutters so the grid stays centred.
+  Seabed.snapColumns(k, {
+    ruler:  document.getElementById("ruler"),
+    tracks: [...document.querySelectorAll(".ltrack")],
+    names:  [...document.querySelectorAll(".lname")],
+    lanes:  [...document.querySelectorAll(".lane")],
+    cols: COLS, gutter: 90
+  });
+  // And the notes inside the rows, so their tops and bottoms land on pixels too.
+  Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
+    row, track: row.querySelector(".ltrack")
+  })), 4);
+  // The control row's panels.
+  Seabed.snapFlexRow(k, document.getElementById("bottom"));
+}
+addEventListener("resize", fit); fit();
+
+/* Tell the plugin our ground colour, so a window growing faster than the page
+   repaints shows the interface's own black rather than the host's. */
+(function(){
+  const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+  if (c && c.length >= 3)
+    Shoal.send({type:"ground", r:+c[0], g:+c[1], b:+c[2]});
+})();

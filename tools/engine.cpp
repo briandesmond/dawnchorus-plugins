@@ -1,0 +1,299 @@
+/* The engine, driven directly. What the smoke test cannot see: that a step
+   reports itself as fired, that Length truncates rather than re-spreads, that
+   mute and solo mean what a mixer means, and that returning to zero starts the
+   sequence over. */
+#include "engine.h"
+#include "parameters.h"
+#include <cstdio>
+#include <vector>
+#include <cmath>
+using namespace Shoal;
+
+static int failures = 0;
+static void check(bool ok, const char* what, const char* detail = "") {
+  printf("  %-4s %-52s %s\n", ok ? "ok" : "FAIL", what, detail);
+  if (!ok) failures++;
+}
+
+static std::vector<double> defaults() {
+  std::vector<double> v(ParameterManager::TOTAL_PARAMS);
+  for (uint32_t i = 0; i < v.size(); i++) v[i] = ParameterManager::getInfo(i).defaultValue;
+  return v;
+}
+
+/* Run `beats` worth of transport from `startBeat`, returning notes played. */
+static int run(Engine& e, std::vector<double>& v, double startBeat, double beats,
+               std::vector<Note>& out, int* perKey = nullptr) {
+  const double sr = 48000.0, tempo = 120.0;
+  const uint32_t block = 128;
+  const double beatsPerBlock = tempo / 60.0 * block / sr;
+  int ons = 0;
+  for (double b = startBeat; b < startBeat + beats; b += beatsPerBlock) {
+    e.readParams(v.data());
+    out.clear();
+    e.process(block, tempo, b, true, out);
+    for (const Note& n : out) if (n.on) { ons++; if (perKey) perKey[n.key]++; }
+  }
+  return ons;
+}
+
+int main() {
+  printf("\n  ENGINE\n");
+  std::vector<Note> out;
+
+  /* ---- a fired step reports itself, which is what lights the interface ---- */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    run(e, v, 0.0, 4.0, out);
+    bool anyFired = false;
+    for (int L = 0; L < LANES; L++) if (e.fireSeq(L) > 0) anyFired = true;
+    check(anyFired, "a lane reports its fires, so the UI can light a step");
+    check(e.firePos(0) >= 0, "and says WHICH figure step fired");
+  }
+
+  /* ---- Length truncates; it does not re-spread the figure ---------------- */
+  {
+    Engine a, b; a.setSampleRate(48000); b.setSampleRate(48000);
+    auto v32 = defaults(), v16 = defaults();
+    v16[globalId(Global::LENGTH)] = 16;
+    int k32[128] = {0}, k16[128] = {0};
+    run(a, v32, 0.0, 8.0, out, k32);       /* 8 beats = one 32-step bar at 1/16 */
+    run(b, v16, 0.0, 8.0, out, k16);
+    char d[64];
+    snprintf(d, sizeof d, "kick %d at 32, %d at 16", k32[36], k16[36]);
+    /* Kick is E(8,32): steps 0,4,8,...  Half the sequence holds half of them,
+       and playing 8 beats of a 16-step loop plays it twice -- so the count is
+       unchanged while the FIGURE is half as long. Re-spreading would change
+       neither count nor shape and this test would not catch it, so compare the
+       fired positions instead. */
+    check(k32[36] > 0 && k16[36] > 0, "both lengths still play", d);
+    check(b.firePos(0) < 16, "a shortened sequence never reaches a step past its end");
+  }
+
+  /* ---- Length truncates: the SAME steps fire, there are just fewer ------- */
+  {
+    /* Collect which figure positions the kick fires at, at two lengths. The
+       shorter run's set must be a PREFIX of the longer one's -- that is what
+       "truncate" means, and it is exactly what folding the figure index by
+       LEN broke: every note moved instead. */
+    auto firedPositions = [&](int len) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[globalId(Global::LENGTH)] = len;
+      std::vector<bool> seen(32, false);
+      const double sr = 48000.0, tempo = 120.0;
+      const double bpb = tempo / 60.0 * 128 / sr;
+      for (double b = 0; b < 8.0; b += bpb) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, b, true, out);
+        for (const Note& n : out)
+          if (n.on && n.key == 36 && e.firePos(0) >= 0) seen[e.firePos(0)] = true;
+      }
+      return seen;
+    };
+    const auto full = firedPositions(32);
+    const auto half = firedPositions(16);
+    bool prefix = true;
+    for (int i = 0; i < 16; i++) if (half[i] != full[i]) prefix = false;
+    bool nothingPast = true;
+    for (int i = 16; i < 32; i++) if (half[i]) nothingPast = false;
+    check(prefix, "halving Length keeps the same steps in the first half");
+    check(nothingPast, "and fires nothing past the new end");
+  }
+
+  /* ---- mute and solo ------------------------------------------------------ */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::MUTE)] = 1;
+    int keys[128] = {0};
+    run(e, v, 0.0, 8.0, out, keys);
+    check(keys[36] == 0, "a muted lane is silent");
+    check(keys[37] > 0,  "and mutes only itself");
+  }
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(1, LaneParam::SOLO)] = 1;
+    int keys[128] = {0};
+    run(e, v, 0.0, 8.0, out, keys);
+    check(keys[37] > 0, "a soloed lane plays");
+    check(keys[36] == 0 && keys[42] == 0, "and silences every lane that is not soloed");
+  }
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::MUTE)] = 1;
+    v[laneParamId(0, LaneParam::SOLO)] = 1;
+    int keys[128] = {0};
+    run(e, v, 0.0, 8.0, out, keys);
+    check(keys[36] > 0, "solo beats mute, so a muted lane can be auditioned");
+  }
+
+  /* ---- the sequence begins ON step one ----------------------------------- */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    out.clear();
+    e.readParams(v.data());
+    e.process(128, 120.0, 0.0, true, out);      /* the very first block */
+    int firstKick = -1;
+    for (const Note& n : out) if (n.on && n.key == 36) { firstKick = n.sampleOffset; break; }
+    char d[64]; snprintf(d, sizeof d, "offset %d, figure step %d", firstKick, e.firePos(0));
+    check(firstKick == 0, "the kick lands on sample 0 of the first block", d);
+    check(e.firePos(0) == 0, "and it is step one of the figure, not some step in");
+  }
+
+  /* ---- return to zero ----------------------------------------------------- */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    int first[128] = {0}, second[128] = {0};
+    run(e, v, 0.0, 4.0, out, first);
+    run(e, v, 24.0, 4.0, out, nullptr);      /* wander off down the timeline */
+    run(e, v, 0.0, 4.0, out, second);        /* RTZ and play again */
+    bool same = true;
+    for (int k = 0; k < 128; k++) if (first[k] != second[k]) same = false;
+    check(same, "the same bar renders identically after a jump away and back");
+  }
+
+  /* ---- Rotate slides the figure ------------------------------------------ */
+  {
+    /* Reported broken three times. The page moves the notes when the parameter
+       changes, so if the engine does not, the interface is drawing a pattern
+       the plugin does not play. */
+    /* WHEN they fire, not which figure step they are. firePos() reports the
+       index into the 32-step figure, which rotation leaves alone by
+       construction -- measuring that says "Rotate does nothing" however well it
+       works. What moves is the TIME, so measure the time. */
+    auto firedAt = [&](int rot) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::ROTATE)] = rot;
+      std::vector<long> when;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& n : out)
+          if (n.on && n.key == 36) when.push_back((long)i * 128 + n.sampleOffset);
+      }
+      return when;
+    };
+    const auto at0 = firedAt(0), at3 = firedAt(3);
+    char d[96];
+    snprintf(d, sizeof d, "rot 0 first hit @%ld, rot 3 first hit @%ld",
+             at0.empty() ? -1 : at0[0], at3.empty() ? -1 : at3[0]);
+    check(!at0.empty() && at0.size() == at3.size(),
+          "Rotate keeps the same number of hits", d);
+    check(at0 != at3, "and moves them: the engine honours Rotate");
+  }
+
+  /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
+  {
+    /* Bar three renders the same whether you played into it or paused at it and
+       started again -- because nothing in the engine remembers the transport,
+       only the position. */
+    const double sr = 48000.0, tempo = 120.0;
+    const double bpb = tempo / 60.0 * 128 / sr;
+    auto barThree = [&](bool playThrough) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      std::vector<int> fired;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+      if (playThrough)                       /* play bars one and two first */
+        for (int i = 0; i < blocks * 2; i++) {
+          e.readParams(v.data()); out.clear();
+          e.process(128, tempo, i * bpb, true, out);
+        }
+      else
+        e.allNotesOff(out);                  /* stopped, then resumed */
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, (blocks * 2 + i) * bpb, true, out);
+        for (const Note& n : out) if (n.on && n.key == 36) fired.push_back(e.firePos(0));
+      }
+      return fired;
+    };
+    check(barThree(true) == barThree(false),
+          "bar three is the same played into or resumed at");
+  }
+
+  /* ---- hanging notes ------------------------------------------------------ */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    int ons = 0, offs = 0;
+    const double sr = 48000.0, tempo = 120.0;
+    const double beatsPerBlock = tempo / 60.0 * 128 / sr;
+    for (double b = 0; b < 8.0; b += beatsPerBlock) {
+      e.readParams(v.data()); out.clear();
+      e.process(128, tempo, b, true, out);
+      for (const Note& n : out) n.on ? ons++ : offs++;
+    }
+    out.clear(); e.allNotesOff(out);
+    for (const Note& n : out) if (!n.on) offs++;
+    char d[64]; snprintf(d, sizeof d, "%d on, %d off", ons, offs);
+    check(ons == offs, "every note that opened was closed", d);
+  }
+
+  /* ---- distribution: Accent picks n of the k hits, and rotates ----------- */
+  {
+    /* Accent 4 on the kick's 8 hits must accent exactly 4 EVERY pass -- evenly
+       spread, not four on average. Velocity carries it: an accented hit is
+       +24, so counting loud notes counts accents. */
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::ACCENT)] = 4;
+    const double sr = 48000.0, tempo = 120.0;
+    const double bpb = tempo / 60.0 * 128 / sr;
+    /* The beat position comes from an integer block index, never accumulated:
+       adding bpb 1500 times drifts a note across a loop boundary and makes the
+       engine look uneven when it is the harness. */
+    const int blocksPerLoop = static_cast<int>(std::lround(8.0 / bpb));
+    int perLoop[8] = {0};
+    for (int loop = 0; loop < 8; loop++)
+      for (int i = 0; i < blocksPerLoop; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, (loop * blocksPerLoop + i) * bpb, true, out);
+        for (const Note& n : out)
+          if (n.on && n.key == 36 && n.velocity > 110) perLoop[loop]++;
+      }
+    bool steady = true;
+    for (int i = 0; i < 8; i++) if (perLoop[i] != 4) steady = false;
+    char d[96];
+    snprintf(d, sizeof d, "%d %d %d %d %d %d %d %d per loop",
+             perLoop[0],perLoop[1],perLoop[2],perLoop[3],
+             perLoop[4],perLoop[5],perLoop[6],perLoop[7]);
+    check(steady, "Accent 4 of 8 accents exactly four hits every pass", d);
+  }
+
+  /* ---- Repeats ratchets SOME hits, with bursts of differing length ------- */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::REPEATS)] = 3;
+    const double sr = 48000.0, tempo = 120.0;
+    const double bpb = tempo / 60.0 * 128 / sr;
+    const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+    std::vector<int> perStep(32, 0);
+    for (int i = 0; i < blocks; i++) {
+      e.readParams(v.data()); out.clear();
+      e.process(128, tempo, i * bpb, true, out);
+      for (const Note& n : out)
+        if (n.on && n.key == 36 && e.firePos(0) >= 0) perStep[e.firePos(0)]++;
+    }
+    int ratcheted = 0; std::vector<int> lengths;
+    for (int i = 0; i < 32; i++) if (perStep[i] > 1) { ratcheted++; lengths.push_back(perStep[i]); }
+    bool varied = false;
+    for (size_t i = 1; i < lengths.size(); i++) if (lengths[i] != lengths[0]) varied = true;
+    char d[64]; snprintf(d, sizeof d, "%d of 8 hits ratcheted", ratcheted);
+    check(ratcheted > 0 && ratcheted <= 4, "Repeats ratchets only some of the hits", d);
+    check(varied || lengths.size() < 2, "and the bursts are not all the same length");
+  }
+
+  printf(failures ? "\n  FAIL %d check(s)\n\n" : "\n  OK  every check passed\n\n", failures);
+  return failures ? 1 : 0;
+}

@@ -1,0 +1,339 @@
+  /* Shoal's own half of the stylesheet. The design system -- tokens, panel
+     shell, control atoms, knob, segmented control, settings menu -- lives in
+     ../seabed/ui/core.css and is shared with Swell. */
+  :root{
+    --design-w:960px; --design-h:421px;
+    /* The grid is square: one step is --cell wide AND one lane tall.
+       90 + 32x23 + 90 = 916, exactly the sequence panel's inner width, so the
+       gutters are what make the cell come out whole. */
+    --cell:23px; --gutter:90px;
+    /* The two lane grounds. Tokens rather than mixed by hand, so they can
+       follow a theme like everything else. */
+    --lane-hover:#0E0C11; --lane-sel:#0F0B10;
+  }
+
+/* ---------- masthead ---------- */
+  #hdr{height:17px;flex:none;display:flex;align-items:center;gap:10px;
+    padding:0 4px}
+  #brand{font-size:var(--brand);font-weight:700;
+    letter-spacing:var(--track-brand);color:var(--ink);white-space:nowrap}
+  #hdr .power{width:13px;height:13px}
+  #kin{font-family:var(--mono);font-size:var(--label);color:var(--ink-faint)}
+
+  /* Where modulation has taken a control: the host's colour, not a lane's and
+     not the selection's, because it is a third thing -- neither voice owns it.
+     Drawn on the value ring at the same weight, so it is one ring with part of
+     it in someone else's colour. */
+  .knob .marc{stroke:var(--mod);stroke-width:3;fill:none;stroke-linecap:round}
+  /* A control the host has automated says so without you looking at the host. */
+  .ctl.automated .clabel{color:var(--mod)}
+
+  /* ---------- sequence ---------- */
+  #seq{flex:1;min-height:0}
+  #seqbody{padding:6px var(--pad) var(--gap)}
+  /* Naming the two gutters, once. Every number in them is draggable and none
+     of them looked like a control -- which is how Rotate came to be reported
+     broken three times while working perfectly. */
+  #gutterhead{height:11px;flex:none;display:flex;
+    font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
+    color:var(--ink-faint)}
+  /* Each label sits over the column it names, at the same widths the readings
+     use -- so the header IS the column guide rather than a caption that has to
+     be mapped onto one. Abbreviated because 90px at this size fits three
+     characters and a word, and two lines of wrapped label is worse than a
+     short one. */
+  #gutterhead .gh-l{width:var(--gutter);text-align:right;padding-right:5px}
+  #gutterhead .gh-r{width:var(--gutter);margin-left:auto;display:flex;
+    gap:4px;padding:0 4px;justify-content:flex-end}
+  #gutterhead .gh-r i{font-style:normal;text-align:right;flex:none}
+  #gutterhead .gh-r i:nth-child(1){width:15px}
+  #gutterhead .gh-r i:nth-child(2){width:15px}
+  #gutterhead .gh-r i:nth-child(3){width:19px}
+  #gutterhead .gh-r i:nth-child(4){width:23px}
+  #ruler{height:18px;position:relative;flex:none;margin:0 var(--gutter)}
+  .tick{position:absolute;top:2px;font-family:var(--mono);
+    font-size:var(--label);color:var(--ink-faint);padding-left:3px;
+    border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;border-left-color:var(--line-soft)}
+
+  /* The Length handle, straight from Swell: a gripped tab on the ruler and
+     a hairline dropping the full height of the lane stack, marking the edge
+     of the sequence all the way down. */
+  #handle{position:absolute;top:0;bottom:0;width:9px;margin-left:-4px;
+    cursor:ew-resize;touch-action:none;z-index:3}
+  #handle::before{content:"";position:absolute;left:4px;top:15px;
+    height:187px;width:1px;background:var(--ink-dim);opacity:.7}
+  #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
+  #grip{position:absolute;left:1px;top:0;width:7px;height:14px;border-radius:2px;
+    background:var(--on-bg);border:1px solid var(--ink-dim);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px}
+  #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
+  #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
+  #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
+
+  #gridwrap{position:relative;flex:none}
+  #lanes{display:flex;flex-direction:column}
+  /* The steps past the sequence length. They are DRAWN and then greyed, not
+     omitted: what is in the figure and simply not being played is worth
+     seeing, and it is what Swell does behind its own Steps handle. */
+  .inactive{position:absolute;top:0;bottom:0;right:var(--gutter);
+    background:var(--ground);opacity:.62;pointer-events:none;z-index:2}
+
+  .lane{height:var(--cell);display:flex;align-items:stretch;cursor:pointer}
+
+  /* The label strip is a region flush to the panel edge, exactly as in
+     Swell: a darker ground whose only right-hand edge is the grid's own
+     column-0 line. */
+  /* Both gutters are bounded. Swell's label strip needs no edge of its own
+     because the sequence draws a grid line at column 0 exactly there; Shoal
+     draws its lines at 1..31, so both ends were open and the rows ran off into
+     the panel. One hairline each, the same weight as the row dividers. */
+  .lname{width:var(--gutter);flex:none;background:var(--sunk);
+    border-right:1px solid var(--line);
+    display:flex;align-items:center;gap:4px;padding:0 5px;
+    font-family:var(--mono);font-size:var(--label);color:var(--move)}
+  /* .lnote, NOT .note. The note number used class="note", which is also the
+     class every step in the grid carries -- so it inherited
+     position:absolute, a 15x15 box and a coloured border, and rendered as a
+     bordered square sitting on top of the Mute button. That was the artifact,
+     through four wrong diagnoses. Two different things must not share a class
+     name, however well the context selector seems to scope it. */
+  /* The note number is the lane's identity and its most-used control, so it
+     is the brightest thing in the strip and it is draggable in place. */
+  /* The note and its pitch are one field, set off from the buttons rather than
+     floating beside them. */
+  .lname .lnote{color:var(--ink);margin-left:auto;padding-left:5px;
+    border-left:1px solid var(--line-soft);
+    font-size:var(--value);font-variant-numeric:tabular-nums}
+  .lname .lpitch{color:var(--ink-faint);min-width:20px;text-align:right}
+  .lane.sel .lname .lnote{color:var(--anchor)}
+  /* Which lane the control row is editing. A tint was not enough: the notes go
+     orange, the whole panel row below is orange, and nothing said WHERE. The
+     label strip lifts off the well and takes a bar in the accent, which is a
+     different KIND of signal from a colour and survives being surrounded by
+     the same colour. */
+  .lane.sel .lname{color:var(--anchor);background:var(--panel);
+    box-shadow:inset 3px 0 0 var(--anchor)}
+  .lane.muted .lname{color:var(--ink-faint)}
+
+  /* The right gutter carries what the lane IS — hits, mutes, rotation —
+     so all eight figures read without selecting any of them. */
+  .lsig{width:var(--gutter);flex:none;background:var(--sunk);
+    border-left:1px solid var(--line);
+    display:flex;align-items:center;justify-content:flex-end;gap:7px;
+    padding:0 7px;font-family:var(--mono);font-size:var(--label);
+    color:var(--ink-faint);font-variant-numeric:tabular-nums}
+  .lsig .kn{color:var(--move)}
+  .lane.sel .lsig .kn{color:var(--anchor)}
+  .lane.muted .lsig .kn{color:var(--ink-faint)}
+  .lsig .q.zero{opacity:.55}
+  /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
+     THE RULE: the gutter shows what the figure IS. The panels show what
+     happens to it.
+
+     The gutter is a COMPARISON view -- eight lanes at once -- so it carries
+     only the values that make one lane different from another, in the order
+     they are applied: Hits lays steps down, Mutes takes some away, Rotate
+     slides the result, and Rate is the lane's own clock. Four, and the same
+     four for every lane, so they read as columns.
+
+     The panels are a FOCUS view of the selected lane and carry everything,
+     including those four. That duplication is deliberate: you nudge lane 6's
+     rotation while looking at lane 2, and you set lane 2 up in the panels.
+
+     What is therefore EXCLUDED, and why: Repeats and Accent vary the figure
+     per pass rather than defining it; Swing, Humanize, Velocity and Random
+     shape how it sounds or feels; Drift and Cycle are motion over time; Mute,
+     Solo and Note are identity and live in the left gutter. Adding a fifth
+     column means answering "is this what the figure IS?" first.
+
+     seabed/tools/ui_audit.py enforces the count and the four.
+     ==================================================================== */
+
+  /* The gutter opts OUT of the field chip. Four chips do not fit 90px, and
+     they should not: these are readouts of the figure that happen to be
+     draggable, and every one of them also has a knob. The chip is reserved
+     for a number that is the primary way you change something -- which here
+     is the note, on the left. */
+  /* Fixed widths, so the four readings form COLUMNS down the eight lanes
+     instead of four ragged edges. They were laid out by content width, which
+     is why they looked uneven -- "22/32" and "5/32" do not start in the same
+     place, and neither do the rotations beside them.
+     The hit count drops its "/32": the denominator is the same on every lane
+     and every loop, the Steps knob says it in full, and losing four characters
+     is what buys the columns enough room to stop feeling squeezed. */
+  .lsig{gap:4px;padding:0 4px;justify-content:flex-end}
+  .lsig > *{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  .lsig .kn{width:15px}
+  .lsig .q-mute{width:15px}
+  .lsig .q-rot{width:19px}
+  .lsig .q-rate{width:23px}
+
+  .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
+    background-color:var(--sunk)}
+  .lane:first-child .ltrack{border-top:1px solid var(--line)}
+  .lane:last-child .ltrack,
+  .lane:last-child .lname,
+  .lane:last-child .lsig{border-bottom:1px solid var(--line)}
+  .lane:hover .ltrack{background-color:var(--lane-hover)}
+  .lane.sel .ltrack{background-color:var(--lane-sel)}
+
+  .gl{position:absolute;top:0;bottom:0;width:1px;pointer-events:none;
+    background:var(--line-soft)}
+  .gl.beat{background:var(--line)}
+
+  /* One look per note, borrowed whole from Swell: a soft fill in the
+     lane's colour inside a saturated 1px line. Square, because the cell is.
+     The colour ROLE is the only new idea — cyan is every lane, orange is
+     the lane you are editing, which is the meaning --anchor already carries. */
+  /* --nt and --nh are set per row by Seabed.snapRows, in CSS pixels chosen so
+     the note's top and bottom land on whole DEVICE pixels. The fallbacks are
+     what it looks like before the first measurement. */
+  /* How hard the step is hit is visible on the step, not only in its flare:
+     --vel is 0..1 from the lane's Velocity, and it drives the fill and the
+     border's strength. A quiet lane reads quiet standing still, which is what
+     you want when you are setting one up with the transport stopped. */
+  .note{position:absolute;top:var(--nt,4px);height:var(--nh,15px);
+    width:var(--nh,15px);border-radius:var(--radius-part);
+    background:var(--move-soft);border:1px solid var(--move);
+    /* Swell's curve, to the digit: linear, floor 0.35. Two earlier attempts
+       there used power curves and both crushed the usable range -- opacity
+       over a dark ground is already close to linear in perceived brightness,
+       so raising it to a power darkens twice. 1 -> 0.35, 64 -> 0.68, 127 -> 1. */
+    opacity:calc(.35 + .65 * var(--vel,1))}
+  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor)}
+
+  /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
+     bar on the edge the note travelled toward: same note, same size, same
+     place in the grid, with something added.
+
+     Drawn as a BACKGROUND GRADIENT rather than a bordered pseudo-element, so
+     the note's own border-radius clips it. A border triangle has a hard 90
+     degree outer corner that no radius reaches, which is why the accents came
+     out pointy against square-with-a-soft-corner steps. A background is
+     clipped by the box it is painted into, so the corner matches by
+     construction and keeps matching if the radius ever changes. */
+  .note.acc{background-image:linear-gradient(225deg,
+    var(--move) 0 6px, transparent 6px)}
+  .lane.sel .note.acc{background-image:linear-gradient(225deg,
+    var(--anchor) 0 6px, transparent 6px)}
+  .lane.muted .note.acc,.lane.silenced .note.acc{
+    background-image:linear-gradient(225deg,
+      var(--ink-faint) 0 6px, transparent 6px)}
+
+  /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
+     treatment, because it is the exact same nested-Euclid mechanism. */
+  .note.mute{background:none !important;box-shadow:none !important;
+    border-style:dashed;opacity:.34}
+
+  /* Passed over by Chance on THIS loop. Not dashed — dashed already means
+     muted — but sunk to the ground, so stepping the loop counter shows the
+     figure breathing rather than rearranging. */
+  .note.skip{background:none !important;box-shadow:none !important;
+    opacity:.2}
+
+  /* A ratchet is a run of separate attacks, so it adds marks. */
+  .note.rep{border-radius:0}
+
+  .lane.muted .note{background:none !important;
+    border-color:var(--ink-faint) !important;box-shadow:none !important;
+    opacity:.35}
+
+  /* Mute and Solo, the vocabulary eight lanes actually want. Both use the
+     pressed-segment treatment already in the palette rather than introducing a
+     colour: a soloed lane is legible because every OTHER lane goes quiet, and
+     a muted one because its own notes hollow out. */
+  /* 13px at the label size, not 11px at 7px. At 7 the letter was below the
+     size the renderer can resolve and came out as a smudge -- and with no
+     :focus-visible rule the platform drew its own bright ring on an 11px box,
+     which is the "corrupted" element. Both are the same lesson: a control this
+     small has to be styled all the way down, including its focus state. */
+  /* appearance:none is the fix, and it was the artifact all along. A <button>
+     on macOS WebKit keeps its NATIVE chrome unless appearance is cleared --
+     background and border do not fully suppress it -- and the platform bezel
+     drawn inside a 13px box comes out as a smudge that reads as a corrupted
+     glyph. Every button in this file gets it. */
+  .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
+    appearance:none;-webkit-appearance:none;
+    border:1px solid var(--line);background:var(--inset);color:var(--ink-faint);
+    font-family:var(--mono);font-size:9px;font-weight:400;line-height:1;
+    border-radius:1px;display:flex;align-items:center;justify-content:center;
+    /* Flex centres the LINE BOX, which reserves room under the baseline for
+       descenders. "M" and "S" have none, so the letter sits that half-descender
+       low in the box. Nudging the glyph up by the same amount centres what you
+       actually see rather than what the font reserves. */
+    padding-bottom:2px}
+  .lbtn:hover{color:var(--ink-dim);border-color:var(--ink-faint)}
+  .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
+  /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
+     600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
+     smears into something that reads as a corrupted character while a simpler
+     "S" beside it survives. That was the artifact, through several wrong
+     guesses (focus ring, button size, native appearance). State is carried by
+     the fill and the colour, which cost nothing. */
+  .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+    border-color:var(--ink-faint)}
+  /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
+     have not been switched off, they are just not the one being auditioned. */
+  .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
+  .lane.silenced .note{opacity:.25}
+
+  /* ---------- control row ---------- */
+  #bottom{height:104px;flex:none}
+  #bottom .phead{padding:0 6px;gap:6px}
+  #bottom .ptitle{min-width:0;overflow:hidden;flex:1}
+  #bottom .pbody{padding-bottom:12px}
+  #bottom .panel{flex-grow:1}
+  /* panel = 56px cells + 8px gaps + 18, the same arithmetic as Swell, so
+     every panel carries the same margin. */
+  #pLane{flex:0 0 146px}   /* Note, Rate            */
+  #pSteps{flex:0 0 202px}  /* Hits, Mutes, Repeats  */
+  #pDyn{flex:0 0 202px}    /* Velocity, Random, Accent */
+  #pFeel,#pMotion{flex:0 0 146px}
+  /* The whole row is about the selected lane, and colour is what says so. */
+  #bottom .ptitle{color:var(--anchor)}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none !important}}
+  /* A struck note flares and DECAYS rather than holding a highlight: struck,
+     then dying away, which is what a drum does. Only opacity animates -- it
+     composites on its own and touches nothing else, where animating box-shadow
+     or filter inside #plugin's transform makes WebKit re-rasterize the whole
+     scaled subtree and hairlines jitter several panels away. Swell learned
+     that one the hard way; the comment there is worth reading. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    will-change:opacity,transform;   /* keep the layer; see #plugin */
+    border:1px solid transparent;opacity:0;pointer-events:none}
+  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
+     seabed for why the pop cannot come from opacity. */
+  .note::after{border-color:var(--move-lit);background:var(--move-lit-soft);
+    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
+  .lane.sel .note::after{border-color:var(--anchor-lit);
+    background:var(--anchor-lit-soft);
+    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
+  /* How hard the note was hit decides how bright it flares -- --lit is set per
+     note from its velocity, so a soft hit glows faintly and an accent flashes. */
+  /* Two identical animations under different names. Adding a name the element
+     does not already carry restarts it; toggling one name off and on again in
+     the same frame does not, which is why the old code forced a reflow between
+     them. */
+
+  .note.lit-a::after{animation:sb-flare-a 260ms ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b 260ms ease-out forwards}
+
+
+  /* The column the engine is on right now, as Swell draws it: a wash, not a
+     bar. The beat should read from the notes lighting up, with this only
+     saying where in the bar you are -- a bright sweeping column competes with
+     the thing it is meant to be pointing at.
+     Positioned by a custom property so moving it is one style write, with no
+     repaint: at sixteenths that happens several times a second. */
+  #playhead{position:absolute;top:0;bottom:0;z-index:1;pointer-events:none;
+    left:calc(var(--gutter) + (100% - 2 * var(--gutter)) * var(--ph,0) / 32);
+    width:calc((100% - 2 * var(--gutter)) / 32);
+    background:var(--playhead)}
+  #playhead[hidden]{display:none}
+
+  /* (The .playhead CLASS rule that used to live here was dead -- the element
+     is #playhead. It survived the mockup and kept a second, brighter wash
+     colour alive where nobody would look for it.) */

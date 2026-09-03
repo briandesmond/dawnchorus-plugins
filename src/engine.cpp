@@ -1,0 +1,288 @@
+#include "engine.h"
+#include <cmath>
+#include <algorithm>
+
+namespace Shoal {
+
+namespace {
+
+// Choose n of the k hits, spread EUCLIDEAN across the hits themselves, with the
+// selection rotated once per loop by a Weyl walk.
+//
+// This is the shape every "how many of them" control in Shoal takes, and it is
+// the one Sea Lab already uses for Mutes. Two properties matter, and a per-step
+// coin has neither: within a pass the chosen hits are as evenly spread as they
+// can be -- the three-gap theorem -- and from pass to pass the choice rotates
+// to a RELATED arrangement rather than an unrelated one. So a lane at 50%
+// Chance plays half its hits, evenly spaced, every single pass, and WHICH half
+// moves musically instead of flickering.
+//
+// The threshold this replaced was low-discrepancy over TIME, which is even if
+// you average a minute of it and clumpy if you listen to one bar.
+bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
+  if (k <= 0 || n <= 0 || ord < 0) return false;
+  if (n >= k) return true;
+  const uint32_t fig = seabed::euclid(n, k);
+  const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
+  return seabed::hit(seabed::rotate(fig, k, rot), ord % k);
+}
+
+int scaled(int percent, int k) {
+  return static_cast<int>(std::lround(k * (percent / 100.0)));
+}
+
+} // namespace
+
+
+void Engine::setSampleRate(double sr) { if (sr > 0) sampleRate = sr; reset(); }
+
+void Engine::reset() {
+  for (int i = 0; i < LANES; i++) st[i] = LaneState{};
+  gridStep = -1; internalBeats = 0.0; uiStep = 0; uiLoop = 0;
+}
+
+void Engine::readParams(const double* v) {
+  if (!v) return;
+  auto iv = [&](uint32_t id) { return static_cast<int>(std::lround(v[id])); };
+
+  const int r = std::clamp(iv(globalId(Global::RATE)), 0, 2);
+  globalRate = (r == 0) ? 0.5f : (r == 1) ? 0.25f : 0.125f;   // beats per step
+  const int d = std::clamp(iv(globalId(Global::DIVISION)), 0, 2);
+  divisionF = (d == 0) ? 1.0f : (d == 1) ? (2.0f / 3.0f) : 1.5f;
+
+  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 1, STEPS_MAX);
+  // Dragging the handle changes where every lane is IN its loop, so every lane
+  // would find a new step index and fire -- a burst of drum hits under the
+  // mouse. Resync silently instead: adopt the new indices without playing them.
+  lengthChanged = (newLength != seqLength);
+  seqLength = newLength;
+  realign   = std::clamp(iv(globalId(Global::REALIGN)), 0, 4);
+
+  anySolo = false;
+  for (int L = 0; L < LANES; L++)
+    if (iv(laneParamId(L, LaneParam::SOLO)) != 0) { anySolo = true; break; }
+
+  for (int L = 0; L < LANES; L++) {
+    Lane& ln = lanes[L];
+    ln.mute     = iv(laneParamId(L, LaneParam::MUTE)) != 0;
+    ln.solo     = iv(laneParamId(L, LaneParam::SOLO)) != 0;
+    ln.note     = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::NOTE)), 0, 127));
+    ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
+    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, STEPS_MAX);
+    ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), 0, 31);
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, 3);
+    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
+    ln.rate     = RATE_TABLE[std::clamp(iv(laneParamId(L, LaneParam::RATE)), 0, RATE_COUNT - 1)];
+    ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
+    ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
+    ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
+    ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
+    drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
+    cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
+  }
+}
+
+void Engine::closeLane(int lane, int32_t offset, std::vector<Note>& out) {
+  LaneState& s = st[lane];
+  if (s.noteId < 0) return;
+  out.push_back(Note{ s.key, 0, s.noteId, 0, offset, false });
+  s.noteId = -1;
+  s.remaining = 0.0;
+}
+
+void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
+                          std::vector<Note>& out) {
+  Lane& ln = lanes[lane];
+  LaneState& s = st[lane];
+  // Solo wins over mute, which is what every mixer does: soloing a muted lane
+  // is how you audition it without first remembering to unmute it.
+  const bool audible = anySolo ? ln.solo : !ln.mute;
+  if (!audible || ln.hits <= 0) return;
+
+  const int LEN = seqLength;
+
+  // Drift WALKS the figure, exactly as Swell's does: every `cycle` patterns the
+  // rotation takes one more step, forward or back, and it accumulates. The
+  // phrase keeps travelling in the direction you set rather than being thrown
+  // somewhere unrelated each pass -- which is what a Weyl jump did here before,
+  // and why it read as noise rather than as motion.
+  //
+  // Reckoned in STEPS against the full 32-step figure, never against Length:
+  // dragging the handle must not change how far the walk has come.
+  int rot = ln.rotate;
+  if (drift[lane] != 0) {
+    const int perStep = std::max(1, static_cast<int>(
+        std::lround(DRIFT_CYCLES[cycle[lane]] * STEPS_MAX)));
+    rot += drift[lane] * static_cast<int>(s.step / perStep);
+  }
+
+  // The figure is ALWAYS over the full 32 steps, and Length TRUNCATES it.
+  //
+  // It used to be euclid(hits, LEN), which re-spread the whole figure every
+  // time you moved the handle -- so shortening the sequence rearranged the
+  // rhythm instead of shortening it, which is not what a length control means.
+  // Swell's Steps already works this way: the pattern is fixed and Steps says
+  // how much of it you hear.
+  const uint32_t figure = seabed::euclid(ln.hits, STEPS_MAX);
+  // Where we are IN THE LOOP, then which step of the 32-long figure that is.
+  //
+  // Both mods matter and they are different: the loop is LEN long, the figure
+  // is always 32. Folding the figure index by LEN as well -- which is what this
+  // used to do -- made the mapping from column to figure step depend on the
+  // length, so dragging the handle SHIFTED every note instead of simply
+  // playing fewer of them. Truncation means column c is figure step c, at any
+  // length.
+  const int inLoop = static_cast<int>(((s.step % LEN) + LEN) % LEN);
+  const int pos = ((inLoop - rot) % STEPS_MAX + STEPS_MAX) % STEPS_MAX;
+  if (!seabed::hit(figure, pos)) return;
+  const int k = seabed::popcount32(figure);
+
+  // Mutes is a NESTED Euclid: it drops m of the k hits, spread across the HITS
+  // themselves rather than across the steps. Indexing it by the step would make
+  // it a second gate; indexing it by the hit ordinal makes it a second
+  // distribution, which is the thing that sounds deliberate.
+  const int ord = seabed::hitsBefore(figure, pos);
+  if (ln.mutes > 0 && k > 0) {
+    const uint32_t muteFig = seabed::euclid(std::min(ln.mutes, k), k);
+    if (seabed::hit(muteFig, ord % k)) return;
+  }
+
+  // Chance, Accent and Repeats all ask the same question -- how many of the k
+  // hits, and which -- and are all answered by chosen(). Each takes its own
+  // Weyl stream so they rotate independently; Chance and Accent additionally
+  // take different SLOPES, because two controls sharing one slope are rotations
+  // of a single walk and rise and fall together audibly.
+  //
+  // Indexing by the loop, which is derived from the host's position, keeps the
+  // whole thing a pure function of where you are in the song: the same bar
+  // renders identically whether you played into it or dropped the playhead on
+  // it, and identically again offline, with no random state to save.
+  const long long loop = s.step / LEN;
+
+  const bool hard = ln.accent > 0 &&
+      chosen(std::min(ln.accent, k), k, ord, WEYL_B,
+             static_cast<int>(Stream::ACCENT) * LANES + lane, loop);
+
+  s.firePos = pos;
+  s.fireSeq++;
+
+  // Repeats picks WHICH hits ratchet rather than ratcheting all of them: a
+  // burst on every note is a texture, not a fill. How many attacks each one
+  // gets comes off a Weyl walk on the step, so bursts are 2, 3 or 4 instead of
+  // all the same length -- which is the other half of why this sounded uniform.
+  int reps = 1;
+  if (ln.repeats > 0 &&
+      chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
+             static_cast<int>(Stream::REPEATS) * LANES + lane, loop)) {
+    const double r = weyl01(WEYL_B, weylIndex(
+        static_cast<int>(Stream::RATCHET) * LANES + lane, s.step));
+    reps = 2 + static_cast<int>(r * 3.0);
+  }
+  const double sub = stepSamples / reps;
+  // A ratchet is a run of separate attacks, so its notes are capped short of
+  // their slot -- otherwise a sustaining instrument renders the whole burst as
+  // one held note instead of several.
+  // A fixed short gate. Drums are one-shots -- the instrument owns the decay --
+  // and a ratchet's notes are capped short of their slot so a sustaining patch
+  // renders a burst as several attacks rather than one held note.
+  const double gate = std::max(1.0, sub * 0.5);
+
+  for (int r = 0; r < reps; r++) {
+    int32_t at = offset + static_cast<int32_t>(std::lround(r * sub));
+    if (r == 0 && ln.humanize > 0) {
+      // Low-discrepancy jitter, never negative: a note may only ever be late,
+      // because early would mean scheduling before the block it belongs to.
+      const double h = weyl01(WEYL_B, weylIndex(
+          static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
+      at += static_cast<int32_t>(
+          std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.25));
+    }
+    if (r > 0 || s.noteId >= 0) closeLane(lane, at, out);
+
+    // Accent first, then Random spreads around whatever that gave. Swell's
+    // Random Velocity, brought over whole: evenly spread rather than hashed, so
+    // the amount you dial is the range you actually hear used instead of a
+    // range the draws happen to clump in.
+    int vel = hard ? ln.velocity + 30 : ln.velocity;
+    if (ln.randVel > 0) {
+      const double w = weyl01(WEYL_A, weylIndex(
+          static_cast<int>(Stream::RAND_VEL) * LANES + lane, s.step + r)) * 2.0 - 1.0;
+      vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
+    }
+    const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
+    s.key       = ln.note;
+    s.noteId    = nextNoteId++;
+    s.remaining = gate;
+    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true });
+  }
+}
+
+void Engine::allNotesOff(std::vector<Note>& out) {
+  for (int L = 0; L < LANES; L++) closeLane(L, 0, out);
+}
+
+void Engine::process(uint32_t frames, double tempo, double songBeats,
+                     bool haveBeats, std::vector<Note>& out) {
+  if (tempo <= 0.0) tempo = 120.0;
+  const double bps = tempo / 60.0 / sampleRate;         // beats per sample
+  const double gridBeats = std::max(1e-6,
+      static_cast<double>(globalRate) * static_cast<double>(divisionF));
+
+  if (!haveBeats) songBeats = internalBeats;
+  const double b0 = songBeats;
+
+  // Realign folds the timeline before any index is taken from it, so every
+  // lane comes back to the top together every N bars however fast it runs.
+  // Free (0) leaves the timeline alone, and a x2 lane keeps walking.
+  const double span = realign > 0
+      ? static_cast<double>(realign) * seqLength * gridBeats : 0.0;
+
+  for (uint32_t i = 0; i < frames; i++) {
+    double beats = b0 + i * bps;
+    if (span > 0.0) beats = std::fmod(beats, span);
+    if (beats < 0.0) beats += (span > 0.0 ? span : 0.0);
+
+    for (int L = 0; L < LANES; L++) {
+      if (st[L].noteId >= 0) {
+        st[L].remaining -= 1.0;
+        if (st[L].remaining <= 0.0) closeLane(L, static_cast<int32_t>(i), out);
+      }
+    }
+
+    const long long g = static_cast<long long>(std::floor(beats / gridBeats));
+    if (g != gridStep) {
+      gridStep = g;
+      uiStep = static_cast<int>(((g % seqLength) + seqLength) % seqLength);
+      uiLoop = static_cast<int>(g / seqLength);
+    }
+
+    for (int L = 0; L < LANES; L++) {
+      LaneState& s = st[L];
+      // Rate is a TIME multiplier, so it MULTIPLIES the step duration: x2 makes
+      // the row take twice as long. It used to divide, which made "x2" mean
+      // twice as many notes -- the opposite of what the label says.
+      const double laneBeats = gridBeats * lanes[L].rate;
+      // Swing pushes every other lane step later. Per lane, because a lane at
+      // x2 has twice as many offbeats to swing.
+      const double idxF = beats / laneBeats;
+      long long idx = static_cast<long long>(std::floor(idxF));
+      const double sw = lanes[L].swing / 100.0;
+      if (sw > 0.0 && (idx & 1) == 1) {
+        const double into = idxF - static_cast<double>(idx);
+        if (into < sw * 0.5) idx -= 1;             // still in the long half
+      }
+      if (idx == s.lastIdx) continue;
+      // A Length change moves every lane within its loop. Adopt the new index
+      // without playing it, or dragging the handle machine-guns the kit.
+      if (lengthChanged) { s.lastIdx = idx; continue; }
+      s.lastIdx = idx;
+      s.step = idx;
+      const double stepSamples = std::max(1.0, laneBeats / bps);
+      fireLaneStep(L, static_cast<int32_t>(i), stepSamples, out);
+    }
+  }
+
+  if (!haveBeats) internalBeats = b0 + frames * bps;
+}
+
+} // namespace Shoal

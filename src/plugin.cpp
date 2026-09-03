@@ -1,0 +1,396 @@
+#include "plugin.h"
+#include "seabed/window.h"
+#include <cstring>
+#include <cmath>
+#include <algorithm>
+#include <string>
+#include <cstdio>
+#include <cstdlib>
+
+namespace Shoal {
+
+bool ShoalPlugin::init() {
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
+    const double d = ParameterManager::getInfo(i).defaultValue;
+    mirror[i].store(d, std::memory_order_relaxed);
+    engineValues[i] = d;
+  }
+  notes.reserve(1024);          // the audio thread must never allocate
+  return true;
+}
+
+void ShoalPlugin::activate(double sr) { sampleRate = sr; engine.setSampleRate(sr); }
+void ShoalPlugin::deactivate() {}
+void ShoalPlugin::reset() { engine.reset(); }
+
+double ShoalPlugin::paramValue(uint32_t id) const {
+  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return 0.0;
+  return mirror[id].load(std::memory_order_relaxed);
+}
+double ShoalPlugin::mirrorValue(uint32_t id) const { return paramValue(id); }
+
+void ShoalPlugin::setParamValue(uint32_t id, double v) {
+  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  const auto& info = ParameterManager::getInfo(id);
+  v = std::clamp(v, info.minValue, info.maxValue);
+  if (info.isStepped) v = std::round(v);
+  mirror[id].store(v, std::memory_order_relaxed);
+  engineValues[id] = v;
+}
+
+// --- from the web view -------------------------------------------------------
+void ShoalPlugin::uiParam(uint32_t id, double value) {
+  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  const auto& info = ParameterManager::getInfo(id);
+  value = std::clamp(value, info.minValue, info.maxValue);
+  if (info.isStepped) value = std::round(value);
+  // Reflect immediately so the mirror does not fight the user mid-drag.
+  mirror[id].store(value, std::memory_order_relaxed);
+
+  const uint32_t head = uiHead.load(std::memory_order_relaxed);
+  const uint32_t next = (head + 1) % UI_QUEUE;
+  if (next == uiTail.load(std::memory_order_acquire)) return;   // full: drop
+  uiQueue[head] = UiEvent{ id, value, 0 };
+  uiHead.store(next, std::memory_order_release);
+  if (host && host->request_process) host->request_process(host);
+}
+
+void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
+  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  const uint32_t head = uiHead.load(std::memory_order_relaxed);
+  const uint32_t next = (head + 1) % UI_QUEUE;
+  if (next == uiTail.load(std::memory_order_acquire)) return;
+  uiQueue[head] = UiEvent{ id, 0.0, static_cast<uint8_t>(begin ? 1 : 2) };
+  uiHead.store(next, std::memory_order_release);
+  if (host && host->request_process) host->request_process(host);
+}
+
+void ShoalPlugin::uiGround(int r, int g, int b) {
+  if (guiHandle) gui::setGround(guiHandle, r, g, b);
+}
+
+bool ShoalPlugin::uiRequestScale(double scale) {
+  if (!seabed::scaleAllowed(scale) || !host || !host->get_extension) return false;
+  const auto* hg = static_cast<const clap_host_gui_t*>(
+      host->get_extension(host, CLAP_EXT_GUI));
+  if (!hg || !hg->request_resize) return false;
+  const uint32_t w = static_cast<uint32_t>(gui::WIDTH  * scale + 0.5);
+  const uint32_t h = static_cast<uint32_t>(gui::HEIGHT * scale + 0.5);
+  if (!hg->request_resize(host, w, h)) return false;
+  guiW = w; guiH = h;
+  return true;
+}
+
+// --- audio thread ------------------------------------------------------------
+void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
+  uint32_t tail = uiTail.load(std::memory_order_relaxed);
+  const uint32_t head = uiHead.load(std::memory_order_acquire);
+  while (tail != head) {
+    const UiEvent e = uiQueue[tail];
+    tail = (tail + 1) % UI_QUEUE;
+    if (!out) continue;
+    if (e.kind == 0) {
+      engineValues[e.id] = e.value;
+      clap_event_param_value ev{};
+      ev.header.size = sizeof ev; ev.header.time = 0;
+      ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      ev.header.type = CLAP_EVENT_PARAM_VALUE; ev.header.flags = 0;
+      ev.param_id = e.id; ev.value = e.value;
+      ev.note_id = -1; ev.port_index = -1; ev.channel = -1; ev.key = -1;
+      out->try_push(out, &ev.header);
+    } else {
+      clap_event_param_gesture ev{};
+      ev.header.size = sizeof ev; ev.header.time = 0;
+      ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      ev.header.type = (e.kind == 1) ? CLAP_EVENT_PARAM_GESTURE_BEGIN
+                                     : CLAP_EVENT_PARAM_GESTURE_END;
+      ev.header.flags = 0; ev.param_id = e.id;
+      out->try_push(out, &ev.header);
+    }
+  }
+  uiTail.store(tail, std::memory_order_release);
+}
+
+void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
+  if (!in) return;
+  const uint32_t n = in->size(in);
+  for (uint32_t i = 0; i < n; i++) {
+    const clap_event_header_t* h = in->get(in, i);
+    if (!h || h->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
+    if (h->type == CLAP_EVENT_PARAM_VALUE) {
+      const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
+      if (e->param_id < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+        mirror[e->param_id].store(e->value, std::memory_order_relaxed);
+        engineValues[e->param_id] = e->value;
+      }
+    } else if (h->type == CLAP_EVENT_PARAM_MOD) {
+      const auto* e = reinterpret_cast<const clap_event_param_mod*>(h);
+      if (e->param_id < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+        // `amount` is the offset to apply RIGHT NOW, not a delta to
+        // accumulate: the host re-sends it whenever it changes and sends 0
+        // when modulation stops. Adding it into the stored value instead
+        // ratchets a parameter to its limit under a steady modulator.
+        //
+        // Note-scoped offsets are ignored on purpose: Shoal decides which
+        // notes exist, so a per-voice offset has nothing to act on.
+        if (e->note_id < 0 && e->key < 0 && e->channel < 0)
+          paramMod[e->param_id].store(e->amount, std::memory_order_relaxed);
+      }
+    }
+  }
+}
+
+clap_process_status ShoalPlugin::process(const clap_process* p) {
+  if (!p) return CLAP_PROCESS_CONTINUE;
+  handleParamEvents(p->in_events);
+  drainUiQueue(p->out_events, p->frames_count);
+
+  // Modulation is applied HERE, on the way in, and never stored: the value the
+  // user set is what state saves and what a knob drags from. Folding it into
+  // the stored value is what makes a modulated knob drift and never come back.
+  {
+    static thread_local std::vector<double> modulated;
+    modulated.assign(engineValues.begin(), engineValues.end());
+    for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+      const auto& info = ParameterManager::getInfo(i);
+      modulated[i] = std::clamp(modulated[i]
+                     + paramMod[i].load(std::memory_order_relaxed),
+                     info.minValue, info.maxValue);
+    }
+    engine.readParams(modulated.data());
+  }
+
+  double tempo = 120.0;
+  bool playing = true, haveBeats = false;
+  double beats = 0.0;
+  if (p->transport) {
+    if (p->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) tempo = p->transport->tempo;
+    playing = (p->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
+    if (p->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) {
+      haveBeats = true;
+      beats = static_cast<double>(p->transport->song_pos_beats)
+            / static_cast<double>(CLAP_BEATTIME_FACTOR);
+    }
+  }
+
+  notes.clear();
+  if (playing) {
+    // The sequence belongs to the HOST'S TIMELINE, not to the transport button.
+    //
+    // Every step index is a pure function of the song position, so: pausing and
+    // playing again picks up exactly where the music is, rather than starting
+    // the pattern over; returning to zero and playing DOES start it over,
+    // because bar one is where step one lives; dropping the playhead anywhere
+    // gives what that bar always gives; and an offline bounce renders
+    // identically to playback, with no random state to carry across.
+    //
+    // Capturing an origin on the transport's rising edge -- which is what this
+    // did briefly -- buys "play always starts the beat" and costs every one of
+    // those. The timeline is the better master.
+    wasPlaying = true;
+    engine.process(p->frames_count, tempo, beats, haveBeats, notes);
+  } else {
+    // Stopped: close anything still sounding rather than leaving it hanging.
+    // A drum lane holding a note across a transport stop is the one thing a
+    // host cannot clean up for you.
+    // Close what is sounding; do not rewind. Where the pattern resumes is the
+    // timeline's business, and it will have moved or not on its own.
+    engine.allNotesOff(notes);
+    wasPlaying = false;
+  }
+
+  if (p->out_events) {
+    for (const Note& n : notes) {
+      clap_event_note ev{};
+      ev.header.size = sizeof ev;
+      ev.header.time = static_cast<uint32_t>(
+          std::min<int32_t>(std::max<int32_t>(n.sampleOffset, 0),
+                            static_cast<int32_t>(p->frames_count ? p->frames_count - 1 : 0)));
+      ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      ev.header.type = n.on ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF;
+      ev.header.flags = 0;
+      ev.note_id = n.noteId; ev.port_index = 0;
+      ev.channel = n.channel; ev.key = n.key;
+      ev.velocity = n.on ? (n.velocity / 127.0) : 0.0;
+      p->out_events->try_push(p->out_events, &ev.header);
+    }
+  }
+
+  uiStep.store(engine.currentStep(), std::memory_order_relaxed);
+  uiLoop.store(engine.currentLoop(), std::memory_order_relaxed);
+  for (int L = 0; L < LANES; L++) {
+    laneSeq[L].store(engine.fireSeq(L), std::memory_order_relaxed);
+    lanePos[L].store(engine.firePos(L), std::memory_order_relaxed);
+  }
+  return CLAP_PROCESS_CONTINUE;
+}
+
+// --- state -------------------------------------------------------------------
+// A plain "id value" text list, like Swell's presets: a state you can read is a
+// state you can debug, and the whole thing is under 4KB.
+bool ShoalPlugin::stateSave(const clap_ostream* s) const {
+  if (!s) return false;
+  char buf[64];
+  std::string text = "Shoal State 1\n";
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
+    snprintf(buf, sizeof buf, "%s %.10g\n",
+             ParameterManager::getInfo(i).id, paramValue(i));
+    text += buf;
+  }
+  const char* p = text.c_str();
+  int64_t left = static_cast<int64_t>(text.size());
+  while (left > 0) {
+    const int64_t w = s->write(s, p, static_cast<uint64_t>(left));
+    if (w <= 0) return false;
+    p += w; left -= w;
+  }
+  return true;
+}
+
+bool ShoalPlugin::stateLoad(const clap_istream* s) {
+  if (!s) return false;
+  std::string text;
+  char chunk[1024];
+  int64_t r;
+  while ((r = s->read(s, chunk, sizeof chunk)) > 0)
+    text.append(chunk, static_cast<size_t>(r));
+  if (text.empty()) return false;
+
+  size_t pos = text.find('\n');
+  if (pos == std::string::npos || text.compare(0, 11, "Shoal State") != 0) return false;
+  while (pos != std::string::npos) {
+    const size_t start = pos + 1;
+    pos = text.find('\n', start);
+    const std::string line = text.substr(start, pos == std::string::npos
+                                                ? std::string::npos : pos - start);
+    if (line.empty()) continue;
+    const size_t sp = line.rfind(' ');
+    if (sp == std::string::npos) continue;
+    const std::string id = line.substr(0, sp);
+    const double v = atof(line.c_str() + sp + 1);
+    for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+      if (id == ParameterManager::getInfo(i).id) { setParamValue(i, v); break; }
+  }
+  return true;
+}
+
+// --- gui ---------------------------------------------------------------------
+bool ShoalPlugin::guiCreate() { guiHandle = gui::create(this); return guiHandle != nullptr; }
+void ShoalPlugin::guiDestroy() { if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; } }
+bool ShoalPlugin::guiSetParent(void* parent) { return guiHandle && gui::setParent(guiHandle, parent); }
+void ShoalPlugin::guiSetSize(uint32_t w, uint32_t h) {
+  if (!w || !h) return;
+  guiW = w; guiH = h;
+  if (guiHandle) gui::setSize(guiHandle, w, h);
+}
+void ShoalPlugin::guiGetSize(uint32_t* w, uint32_t* h) const { *w = guiW; *h = guiH; }
+void ShoalPlugin::guiShow() { if (guiHandle) gui::show(guiHandle); }
+void ShoalPlugin::guiHide() { if (guiHandle) gui::hide(guiHandle); }
+
+// --- the four extensions the audit kept listing -------------------------------
+
+// One voice, meaning "global modulation only".
+//
+// Shoal plays up to eight notes at once, but they are eight LANES on one
+// clock, not eight voices of one instrument -- and note-scoped parameter
+// modulation is ignored here for the same reason Swell ignores it: the plugin
+// decides which notes exist, so a per-voice offset has nothing to act on.
+// Saying 1 is how the format lets us say "send one offset per parameter"
+// rather than quietly keeping whichever of several arrived last.
+bool ShoalPlugin::voiceInfoGet(clap_voice_info_t* info) const {
+  if (!info) return false;
+  info->voice_count = 1;
+  info->voice_capacity = 1;
+  info->flags = 0;
+  return true;
+}
+
+// Nine pages of eight: one for the window, then one per lane.
+//
+// Eight is the format's unit and it is also a hardware row, so a page has to
+// be a set someone would actually want under their fingers at once. A lane's
+// page is the lane -- what it plays, how dense, where it sits, how hard --
+// rather than eight controls that merely happen to be adjacent in the list.
+uint32_t ShoalPlugin::remoteControlsCount() const { return 1 + LANES; }
+
+bool ShoalPlugin::remoteControlsGet(uint32_t index,
+                                    clap_remote_controls_page_t* page) const {
+  if (!page || index > static_cast<uint32_t>(LANES)) return false;
+  memset(page, 0, sizeof *page);
+  page->page_id = index;
+  for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
+    page->param_ids[i] = CLAP_INVALID_ID;
+
+  if (index == 0) {
+    snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
+    snprintf(page->page_name, sizeof page->page_name, "%s", "Sequence");
+    page->param_ids[0] = globalId(Global::RATE);
+    page->param_ids[1] = globalId(Global::DIVISION);
+    page->param_ids[2] = globalId(Global::LENGTH);
+    page->param_ids[3] = globalId(Global::REALIGN);
+    return true;
+  }
+
+  const int lane = static_cast<int>(index) - 1;
+  snprintf(page->section_name, sizeof page->section_name, "%s", "Lanes");
+  snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
+  const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
+    LaneParam::NOTE, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
+    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::RATE
+  };
+  for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
+    page->param_ids[i] = laneParamId(lane, order[i]);
+  return true;
+}
+
+// A preset is not a project.
+//
+// Everything is saved either way except Appearance, which is a property of the
+// person rather than of the patch: loading someone else's preset should not
+// repaint your window, and duplicating a track should keep the theme you are
+// looking at. That distinction is the whole reason the extension exists, and
+// implementing it without honouring one is just a second copy of save().
+bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextType) {
+  if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
+    const double keep = paramValue(globalId(Global::APPEARANCE));
+    const double def  = ParameterManager::getInfo(globalId(Global::APPEARANCE)).defaultValue;
+    setParamValue(globalId(Global::APPEARANCE), def);
+    const bool ok = stateSave(stream);
+    setParamValue(globalId(Global::APPEARANCE), keep);
+    return ok;
+  }
+  return stateSave(stream);
+}
+
+bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
+  if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
+    const double keep = paramValue(globalId(Global::APPEARANCE));
+    const bool ok = stateLoad(stream);
+    setParamValue(globalId(Global::APPEARANCE), keep);   // yours, not theirs
+    return ok;
+  }
+  return stateLoad(stream);
+}
+
+// Nothing of our own, deliberately.
+//
+// The obvious candidate is "Reset to default", and the host already offers it
+// -- a second copy is clutter that also disagrees with the host's the day a
+// default changes. The extension is implemented because it is the plugin half
+// of the handshake that lets the interface ask the host to show ITS menu on a
+// control, which is the part that is actually worth having.
+bool ShoalPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
+                                      const clap_context_menu_builder_t* builder) const {
+  (void)target;
+  // Checked even though nothing is added yet: harmless while the list is
+  // empty, and a crash the moment it is not.
+  return builder != nullptr;
+}
+
+bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
+                                     clap_id action) {
+  (void)target; (void)action;
+  return false;            // we added nothing, so there is nothing to perform
+}
+
+} // namespace Shoal

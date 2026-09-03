@@ -1,0 +1,33 @@
+#pragma once
+#include <cstdint>
+
+namespace Shoal {
+
+class ShoalPlugin;
+struct Gui;
+
+namespace gui {
+
+// The design size, and also the minimum: the layout is dense and does not
+// reflow, so it scales up rather than shrinking below this.
+//
+// 410, not Swell's 520: eight lanes of SQUARE 23px cells is 184px, and the
+// picker banks Swell spends 200px on do not exist here -- Shoal has no pattern
+// bank by design. 23px also happens to be Swell's own lane height to within a
+// tenth of a pixel, so the two windows share a row rhythm.
+constexpr uint32_t WIDTH  = 960;
+// 421, not 410: the lane stack gained an 11px header naming the two gutters,
+// and nothing was given up for it -- so the bottom lane hung 11px below the
+// panel it lives in. The grid cell stays square at 23px; the window absorbs it.
+constexpr uint32_t HEIGHT = 421;
+
+Gui* create(ShoalPlugin* owner);
+void destroy(Gui* g);
+bool setParent(Gui* g, void* parent);
+void setSize(Gui* g, uint32_t w, uint32_t h);
+void setGround(Gui* g, int r, int gr, int b);
+void show(Gui* g);
+void hide(Gui* g);
+
+} // namespace gui
+} // namespace Shoal

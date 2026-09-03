@@ -1,0 +1,48 @@
+#!/bin/bash
+# Build and run every Shoal check against the installed bundle.
+B=~/Library/Audio/Plug-Ins/CLAP/shoal-clap.clap/Contents/MacOS/shoal-clap
+R=/Users/briandesmond/Desktop/shoal-clap
+SEABED=$R/../seabed
+cd "$(dirname "$0")" || exit 1
+INC=$SEABED/vendor/clap/include
+
+declare -a NAMES DESCS
+add(){ NAMES+=("$1"); DESCS+=("$2"); }
+add smoke  "loads, declares its parameters, and plays every lane"
+add engine "the figure, the distributions, the transport, the note balance"
+
+# The two audits: what the interface promises, and what the format expects.
+echo
+python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell-clap" || AUDIT=1
+cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
+echo
+
+printf "TEST     WHAT IT CHECKS                                       RESULT\n"
+printf -- "----------------------------------------------------------------------------\n"
+
+pass=0; fail=0; failed=""
+for i in "${!NAMES[@]}"; do
+  t="${NAMES[$i]}"
+  rm -f "$t"
+  if [ -f "$t.cpp" ]; then
+    # Links the engine in directly, so a check can read engine state that no
+    # host-facing extension exposes.
+    c++ -std=c++17 -O1 -o "$t" "$t.cpp" "$R/src/engine.cpp" "$R/src/parameters.cpp" \
+        -I"$R/include" -I"$SEABED/include" -I"$INC" 2>/dev/null
+  elif [ -f "$t.c" ]; then
+    cc -o "$t" "$t.c" -I"$INC" -I"$SEABED/include" 2>/dev/null
+  fi
+  if [ ! -x "$t" ]; then
+    printf "%-8s %-52s BUILD FAILED\n" "$t" "${DESCS[$i]}"; fail=$((fail+1)); failed="$failed $t"; continue
+  fi
+  ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
+  if [ "$(cat "rc.$t")" = "0" ]; then
+    printf "%-8s %-52s pass\n" "$t" "${DESCS[$i]}"; pass=$((pass+1))
+  else
+    printf "%-8s %-52s FAIL (%s)\n" "$t" "${DESCS[$i]}" "$(cat "rc.$t")"
+    fail=$((fail+1)); failed="$failed $t"
+  fi
+done
+printf -- "----------------------------------------------------------------------------\n"
+printf "%d passed, %d failed%s\n" "$pass" "$fail" "$([ -n "$failed" ] && echo " :$failed")"
+[ "$fail" -eq 0 ]
