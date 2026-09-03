@@ -13,7 +13,7 @@ product quietly diverging from the other.
 
   python3 ui_audit.py <product-dir> [--peer <other-product-dir>]
 """
-import re, sys, pathlib, collections
+import re, sys, pathlib, collections, subprocess, tempfile, shutil
 
 passed = failed = 0
 def check(ok, what, detail=""):
@@ -66,6 +66,41 @@ def audit(root, peer=None):
     jshex = [l.strip()[:60] for l in js.split("\n")
              if re.search(r'["\']#[0-9A-Fa-f]{6}', l)]
     check(not jshex, "and no colour is written in the script", f"{len(jshex)} stray")
+
+    # ---- 1b. the script must PARSE, and must not read ahead of itself -----
+    # Nothing else in this suite executes the page. Three times in one day the
+    # plugin opened as empty panels because the script died at load: twice a
+    # temporal-dead-zone ReferenceError (a const read by an earlier top-level
+    # statement), once a SyntaxError from a regex edit that stopped at a comma
+    # inside a lambda. Every other check here passed both times.
+    node = shutil.which("node")
+    if node:
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tf:
+            tf.write(js); tmp = tf.name
+        r = subprocess.run([node, "--check", tmp], capture_output=True, text=True)
+        pathlib.Path(tmp).unlink(missing_ok=True)
+        check(r.returncode == 0, "the assembled script parses",
+              r.stderr.strip().split("\n")[-1][:70] if r.returncode else "")
+    else:
+        check(True, "the assembled script parses", "(node not found; skipped)")
+
+    # TDZ: a const/let declared at top level, read by a top-level statement
+    # that runs BEFORE the declaration. Function declarations hoist; these do
+    # not, and `typeof` does not guard them -- it throws too.
+    lines = js.split("\n")
+    decl = {}
+    for i, l in enumerate(lines):
+        m = re.match(r"(?:const|let)\s+([A-Za-z_$][\w$]*)", l)
+        if m: decl.setdefault(m.group(1), i)
+    early = []
+    for i, l in enumerate(lines):
+        if not l or l[0] in " \t}/*" or re.match(r"(?:function|const|let|var|class|import)\b", l):
+            continue
+        for name, at in decl.items():
+            if at > i and re.search(r"(?<![.\w$])" + re.escape(name) + r"(?![\w$])", l):
+                early.append(f"{name} used L{i+1}, declared L{at+1}")
+    check(not early, "no top-level statement reads a const/let declared later",
+          early[0] if early else "")
 
     # ---- 2. themes ------------------------------------------------------
     base = tokens_in(root_block(css))
