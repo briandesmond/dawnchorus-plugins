@@ -10,6 +10,8 @@ declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
 add smoke  "loads, declares its parameters, and plays every lane"
 add engine "the figure, the distributions, the transport, the note balance"
+add params "every id round-trips through the host; mute and solo release"
+add presets "eight files, discovered, named, loadable, and different"
 
 # The two audits: what the interface promises, and what the format expects.
 echo

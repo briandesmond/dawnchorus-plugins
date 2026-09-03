@@ -760,8 +760,22 @@
   /* (The .playhead CLASS rule that used to live here was dead -- the element
      is #playhead. It survived the mockup and kept a second, brighter wash
      colour alive where nobody would look for it.) */
+
+/* Section lock: a 14px control like .lbtn, no synthetic bold, no native chrome. */
+.lock{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;margin-left:auto;
+  width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-dim);cursor:pointer;border-radius:3px;}
+.lock:hover{color:var(--ink);}
+.lock[aria-pressed="true"]{color:var(--on);}
+.lock[aria-pressed="false"] .shackle{transform:translateX(1.5px) rotate(-14deg);transform-origin:7.5px 5px}
+.phead{display:flex;align-items:center}
+/* Build-mismatch banner: hidden unless the handshake fails. */
+#mismatch{display:none;position:absolute;left:0;right:0;top:0;z-index:9;padding:6px 10px;
+  font-size:var(--brand);background:var(--anchor);color:var(--ground);text-align:center}
+#mismatch.show{display:block}
 </style>
 <div id="stage">
+  <div id="mismatch">Plugin and interface are from different builds &mdash; remove and re-add Shoal.</div>
 <div id="plugin">
 
   <div id="hdr">
@@ -816,7 +830,10 @@
 
   <div class="row" id="bottom">
     <div class="panel" id="pFeel">
-      <div class="phead"><div class="ptitle">Feel</div></div>
+      <div class="phead"><div class="ptitle">Feel</div>
+        <button class="lock" id="lockFeel" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes">
+          <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg>
+        </button></div>
       <div class="pbody"><div class="ctlrow" id="c-feel"></div></div>
     </div>
     <div class="panel" id="pSteps">
@@ -1381,8 +1398,7 @@ let sizeCtl = null;
    because they choose among the hits. A count past k does nothing, so it is
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
-const ofHits = v => { const k = Math.round(state[lp(sel,LP.HITS)]);
-                      return v ? Math.min(Math.round(v), k) + " of " + k : "none"; };
+const ofHits = v => `${Math.round(v)}`;  // the row is 32; only Hits says 'of 32'
 
 const NS = "http://www.w3.org/2000/svg";
 const { A0, A1, arcPath } = Seabed;
@@ -1396,6 +1412,17 @@ const knobs = [];
    colour. An outer ring read as a second quantity when it is the same
    quantity being moved. */
 const modAmount = new Map();
+// Section locks. When a section is locked, a knob write on the selected lane
+// is repeated on every other lane, so one drag gives the whole kit the same
+// swing. Only Feel today; the mechanism is generic on purpose.
+const locked = { feel: false };
+function knobSet(which, id, v){
+  setValue(id, v);
+  if (which.link && locked[which.link] && which.lane !== undefined){
+    const val = state[id];                       // post-clamp, so siblings match exactly
+    for (let i = 0; i < LANES; i++) if (i !== sel) setValue(lp(i, which.lane), val);
+  }
+}
 function makeKnob(host, label, which, tint, fmt, inert){
   const wrap = document.createElement("div"); wrap.className = "ctl";
   const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
@@ -1458,7 +1485,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
   svg.addEventListener("pointermove", e => {
     if (!dragging) return;
     const id = pid(), p = PARAMS[id];
-    setValue(id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
+    knobSet(which, id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
   });
   const end = e => {
     if (!dragging) return;
@@ -1470,7 +1497,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
   svg.addEventListener("pointercancel", end);
   svg.addEventListener("keydown", e => {
     const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-    if (d){ const id = pid(); gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+    if (d){ const id = pid(); gesture(id, () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
   });
   knobs.push(K); return K;
 }
@@ -1521,8 +1548,8 @@ makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC, ofH
 makeKnob(document.getElementById("c-flam"), "Timing", {lane:LP.FLAMTIME}, ACC, pct,
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
-makeKnob(document.getElementById("c-feel"), "Swing", {lane:LP.SWING}, ACC, pct);
-makeKnob(document.getElementById("c-feel"), "Humanize", {lane:LP.HUMANIZE}, ACC, pct);
+makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
+makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link: "feel"}, ACC, pct);
 
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
@@ -2000,6 +2027,22 @@ addEventListener("resize", fit); fit();
   if (c && c.length >= 3)
     Shoal.send({type:"ground", r:+c[0], g:+c[1], b:+c[2]});
 })();
+
+// Build handshake. The window reloads ui.html every time it opens, but the
+// plugin binary in the host process stays the one that was loaded. If the two
+// disagree about the parameter layout every knob lands on the wrong slot and
+// nothing says why -- so the plugin tells the page its layout and the page
+// refuses quietly-wrong.
+Shoal.onHello = function(total, globals, laneParams){
+  const ok = total === PARAMS.length && globals === GLOBAL_COUNT && laneParams === LANE_PARAMS;
+  const b = document.getElementById("mismatch"); if (b) b.classList.toggle("show", !ok);
+};
+{
+  const b = document.getElementById("lockFeel");
+  if (b) b.addEventListener("click", () => {
+    locked.feel = !locked.feel; b.setAttribute("aria-pressed", String(locked.feel));
+  });
+}
 </script>
 </body>
 </html>

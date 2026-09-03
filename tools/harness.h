@@ -20,5 +20,8 @@ enum {
   HZ_L_SWING, HZ_L_HUMANIZE, HZ_L_DRIFT, HZ_L_CYCLE, HZ_L_FLAM_TIME
 };
 static inline uint32_t hz_lane(int lane, int which) {
-  return (uint32_t)(HZ_GLOBAL_COUNT + lane * HZ_LANE_PARAMS + which);
+  /* Stable ids, decoupled from index: 1000 + lane*100 + param. This was the
+     old index formula for a while -- every id it made was ignored by indexOf(),
+     and no test noticed because none read the value back. params.c does. */
+  return (uint32_t)(1000 + lane * 100 + which);
 }

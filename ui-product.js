@@ -221,8 +221,7 @@ let sizeCtl = null;
    because they choose among the hits. A count past k does nothing, so it is
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
-const ofHits = v => { const k = Math.round(state[lp(sel,LP.HITS)]);
-                      return v ? Math.min(Math.round(v), k) + " of " + k : "none"; };
+const ofHits = v => `${Math.round(v)}`;  // the row is 32; only Hits says 'of 32'
 
 const NS = "http://www.w3.org/2000/svg";
 const { A0, A1, arcPath } = Seabed;
@@ -236,6 +235,17 @@ const knobs = [];
    colour. An outer ring read as a second quantity when it is the same
    quantity being moved. */
 const modAmount = new Map();
+// Section locks. When a section is locked, a knob write on the selected lane
+// is repeated on every other lane, so one drag gives the whole kit the same
+// swing. Only Feel today; the mechanism is generic on purpose.
+const locked = { feel: false };
+function knobSet(which, id, v){
+  setValue(id, v);
+  if (which.link && locked[which.link] && which.lane !== undefined){
+    const val = state[id];                       // post-clamp, so siblings match exactly
+    for (let i = 0; i < LANES; i++) if (i !== sel) setValue(lp(i, which.lane), val);
+  }
+}
 function makeKnob(host, label, which, tint, fmt, inert){
   const wrap = document.createElement("div"); wrap.className = "ctl";
   const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
@@ -298,7 +308,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
   svg.addEventListener("pointermove", e => {
     if (!dragging) return;
     const id = pid(), p = PARAMS[id];
-    setValue(id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
+    knobSet(which, id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
   });
   const end = e => {
     if (!dragging) return;
@@ -310,7 +320,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
   svg.addEventListener("pointercancel", end);
   svg.addEventListener("keydown", e => {
     const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-    if (d){ const id = pid(); gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+    if (d){ const id = pid(); gesture(id, () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
   });
   knobs.push(K); return K;
 }
@@ -361,8 +371,8 @@ makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC, ofH
 makeKnob(document.getElementById("c-flam"), "Timing", {lane:LP.FLAMTIME}, ACC, pct,
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
-makeKnob(document.getElementById("c-feel"), "Swing", {lane:LP.SWING}, ACC, pct);
-makeKnob(document.getElementById("c-feel"), "Humanize", {lane:LP.HUMANIZE}, ACC, pct);
+makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
+makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link: "feel"}, ACC, pct);
 
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
@@ -840,3 +850,19 @@ addEventListener("resize", fit); fit();
   if (c && c.length >= 3)
     Shoal.send({type:"ground", r:+c[0], g:+c[1], b:+c[2]});
 })();
+
+// Build handshake. The window reloads ui.html every time it opens, but the
+// plugin binary in the host process stays the one that was loaded. If the two
+// disagree about the parameter layout every knob lands on the wrong slot and
+// nothing says why -- so the plugin tells the page its layout and the page
+// refuses quietly-wrong.
+Shoal.onHello = function(total, globals, laneParams){
+  const ok = total === PARAMS.length && globals === GLOBAL_COUNT && laneParams === LANE_PARAMS;
+  const b = document.getElementById("mismatch"); if (b) b.classList.toggle("show", !ok);
+};
+{
+  const b = document.getElementById("lockFeel");
+  if (b) b.addEventListener("click", () => {
+    locked.feel = !locked.feel; b.setAttribute("aria-pressed", String(locked.feel));
+  });
+}

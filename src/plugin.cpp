@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "presets.h"
 #include "seabed/window.h"
 #include <cstring>
 #include <cmath>
@@ -396,3 +397,45 @@ bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
 }
 
 } // namespace Shoal
+
+namespace Shoal {
+
+// ---------------------------------------------------------------------------
+// Presets
+// ---------------------------------------------------------------------------
+void ShoalPlugin::notifyHostParamValues() {
+  // Every hop checked: the test harness is a deliberately minimal host with
+  // no params extension, and Swell crashed on exactly this the first time.
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->rescan) hp->rescan(host, CLAP_PARAM_RESCAN_VALUES);
+}
+
+static void applyValues(ShoalPlugin& p, const double* next) {
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    if (next[i] != p.paramValue(i)) p.setParamValue(i, next[i]);
+}
+
+bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
+  const int idx = Presets::indexOf(loadKey);
+  if (idx < 0) return false;
+  double next[ParameterManager::TOTAL_PARAMS];
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) next[i] = paramValue(i);
+  if (!Presets::apply(static_cast<uint32_t>(idx), next, ParameterManager::TOTAL_PARAMS)) return false;
+  applyValues(*this, next);
+  notifyHostParamValues();
+  return true;
+}
+
+bool ShoalPlugin::loadPresetFile(const char* path) {
+  // Read into a copy first: a half-parsed file must not leave the engine
+  // holding half a preset.
+  double next[ParameterManager::TOTAL_PARAMS];
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) next[i] = paramValue(i);
+  if (!Presets::readFile(path, nullptr, 0, nullptr, 0, next, ParameterManager::TOTAL_PARAMS)) return false;
+  applyValues(*this, next);
+  notifyHostParamValues();
+  return true;
+}
+
+}  // namespace Shoal

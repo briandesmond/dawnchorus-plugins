@@ -245,6 +245,11 @@ Gui* create(ShoalPlugin* owner) {
         [js appendFormat:@"Shoal.onParam(%u,%.10g);", i, v];
       }
       [g->web evaluateJavaScript:js completionHandler:nil];
+      // Layout handshake: the page compares this with its own tables and shows
+      // a banner instead of smearing knobs onto the wrong slots.
+      [g->web evaluateJavaScript:[NSString stringWithFormat:@"Shoal.onHello(%u,%u,%u);",
+          (unsigned)Shoal::ParameterManager::TOTAL_PARAMS, (unsigned)Shoal::GLOBAL_COUNT, (unsigned)Shoal::LANE_PARAMS]
+                completionHandler:nil];
       return;
     }
     pumpToPage(g);

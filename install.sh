@@ -21,6 +21,15 @@ BUNDLE=build/shoal-clap.clap
 # is new, and none of the interface changes are there.
 cp ui/ui.html "$BUNDLE/Contents/Resources/ui.html"
 
+# The factory presets, generated from the same table the provider reports.
+# They live INSIDE the bundle; Bitwig crawls a .clap package, and nothing
+# goes to /Library/Audio/Presets (see Swell's install.sh for the history).
+c++ -std=c++17 -O1 -o tools/gen-presets tools/gen-presets.cpp src/presets.cpp src/parameters.cpp \
+    -Iinclude -I../seabed/include -I../seabed/vendor/clap/include
+mkdir -p "$BUNDLE/Contents/Resources/Presets"
+rm -f "$BUNDLE/Contents/Resources/Presets"/*.shoal
+tools/gen-presets "$BUNDLE/Contents/Resources/Presets"
+
 # Re-sign the BUILD bundle after changing its contents. Signing here is fine
 # and necessary; what is not fine is re-signing the INSTALLED copy, which
 # produces a signature codesign calls valid while dyld refuses it with

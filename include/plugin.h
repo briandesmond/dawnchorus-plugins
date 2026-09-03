@@ -32,6 +32,11 @@ public:
   void   setParamValue(uint32_t id, double v);
   bool   stateSave(const clap_ostream* s) const;
   bool   stateLoad(const clap_istream* s);
+  // Presets. Both set every carried parameter through setParamValue, then tell
+  // the host its values moved. Main thread, like state loads.
+  bool loadPresetByKey(const char* loadKey);
+  bool loadPresetFile(const char* path);
+  void notifyHostParamValues();
 
   // --- called from the web view, main thread ---
   void uiParam(uint32_t id, double value);

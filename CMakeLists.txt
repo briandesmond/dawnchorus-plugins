@@ -15,6 +15,7 @@ add_library(shoal-clap MODULE
   src/processor.cpp
   src/plugin.cpp
   src/parameters.cpp
+  src/presets.cpp
   src/engine.cpp
 )
 

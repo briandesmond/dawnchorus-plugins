@@ -343,3 +343,16 @@
   /* (The .playhead CLASS rule that used to live here was dead -- the element
      is #playhead. It survived the mockup and kept a second, brighter wash
      colour alive where nobody would look for it.) */
+
+/* Section lock: a 14px control like .lbtn, no synthetic bold, no native chrome. */
+.lock{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;margin-left:auto;
+  width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-dim);cursor:pointer;border-radius:3px;}
+.lock:hover{color:var(--ink);}
+.lock[aria-pressed="true"]{color:var(--on);}
+.lock[aria-pressed="false"] .shackle{transform:translateX(1.5px) rotate(-14deg);transform-origin:7.5px 5px}
+.phead{display:flex;align-items:center}
+/* Build-mismatch banner: hidden unless the handshake fails. */
+#mismatch{display:none;position:absolute;left:0;right:0;top:0;z-index:9;padding:6px 10px;
+  font-size:var(--brand);background:var(--anchor);color:var(--ground);text-align:center}
+#mismatch.show{display:block}

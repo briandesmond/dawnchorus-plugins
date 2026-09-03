@@ -1,5 +1,8 @@
 #include "plugin.h"
 #include "seabed/window.h"
+#include "presets.h"
+#include <dlfcn.h>
+#include <cstdlib>
 #include <cstring>
 #include <cstdio>
 #include <new>
@@ -289,6 +292,16 @@ const clap_plugin_context_menu_t CONTEXT_MENU_EXT = {
   context_menu_populate, context_menu_perform
 };
 
+static bool preset_load_from_location(const clap_plugin* plugin, uint32_t location_kind,
+                                      const char* location, const char* load_key) {
+  auto* p = self(plugin);
+  if (!p) return false;
+  if (location_kind == CLAP_PRESET_DISCOVERY_LOCATION_FILE)   return p->loadPresetFile(location);
+  if (location_kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN) return p->loadPresetByKey(load_key);
+  return false;
+}
+static const clap_plugin_preset_load_t PRESET_LOAD_EXT = { preset_load_from_location };
+
 const void* plugin_get_extension(const clap_plugin*, const char* id) {
   if (strcmp(id, CLAP_EXT_VOICE_INFO) == 0)  return &VOICE_INFO_EXT;
   if (strcmp(id, CLAP_EXT_STATE_CONTEXT) == 0) return &STATE_CONTEXT_EXT;
@@ -308,6 +321,8 @@ const void* plugin_get_extension(const clap_plugin*, const char* id) {
   if (strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0)return &AUDIO_PORTS_EXT;
   if (strcmp(id, CLAP_EXT_NOTE_NAME) == 0)  return &NOTE_NAME_EXT;
   if (strcmp(id, CLAP_EXT_GUI) == 0)        return &GUI_EXT;
+  if (strcmp(id, CLAP_EXT_PRESET_LOAD) == 0 ||
+      strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT) == 0)      return &PRESET_LOAD_EXT;
   return nullptr;
 }
 void plugin_on_main_thread(const clap_plugin*) {}
@@ -347,8 +362,121 @@ const clap_plugin_factory PLUGIN_FACTORY = {
 
 bool entry_init(const char*) { return BUILD_STAMP != nullptr; }
 void entry_deinit() {}
+
+// ---------------------------------------------------------------------------
+// Preset discovery. Ported from Swell, lessons included: files are the
+// mechanism, two fixed locations, and begin_preset gets a NULL load_key for a
+// file that holds one preset -- "" is a key, and the same key for every file,
+// and Bitwig indexes none of them.
+// ---------------------------------------------------------------------------
+static const clap_universal_plugin_id_t PRESET_PLUGIN_ID = { "clap", "com.shoal.clap" };
+static const clap_preset_discovery_provider_descriptor_t PRESET_PROVIDER_DESC = {
+  CLAP_VERSION_INIT, "com.shoal.presets", "Shoal factory presets", "Shoal"
+};
+
+static const char* preset_dir_factory() {
+  static char dir[1024];
+  if (dir[0]) return dir;
+  Dl_info info;
+  if (dladdr(reinterpret_cast<const void*>(&preset_dir_factory), &info) == 0 || !info.dli_fname) return nullptr;
+  char buf[1024];
+  snprintf(buf, sizeof buf, "%s", info.dli_fname);
+  char* macos = strrchr(buf, '/'); if (!macos) return nullptr; *macos = 0;      // strip the binary
+  char* contents = strrchr(buf, '/'); if (!contents) return nullptr; *contents = 0;  // strip MacOS
+  snprintf(dir, sizeof dir, "%s/Resources/Presets", buf);
+  return dir;
+}
+static const char* preset_dir_user() {
+  static char dir[1024];
+  if (!dir[0]) {
+    const char* home = getenv("HOME");
+    if (!home) return nullptr;
+    snprintf(dir, sizeof dir, "%s/Library/Audio/Presets/Shoal", home);
+  }
+  return dir;
+}
+
+static bool preset_provider_init(const clap_preset_discovery_provider* provider) {
+  const auto* indexer = static_cast<const clap_preset_discovery_indexer_t*>(provider ? provider->provider_data : nullptr);
+  if (!indexer || !indexer->declare_location) return false;
+  if (indexer->declare_filetype) {
+    clap_preset_discovery_filetype_t ft; memset(&ft, 0, sizeof ft);
+    ft.name = "Shoal preset"; ft.description = "A Shoal kit pattern"; ft.file_extension = Presets::fileExtension();
+    indexer->declare_filetype(indexer, &ft);
+  }
+  auto declare = [&](const char* path, uint32_t flags, const char* name) {
+    if (!path) return false;
+    clap_preset_discovery_location_t loc; memset(&loc, 0, sizeof loc);
+    loc.flags = flags; loc.name = name; loc.kind = CLAP_PRESET_DISCOVERY_LOCATION_FILE; loc.location = path;
+    return indexer->declare_location(indexer, &loc);
+  };
+  bool any = declare(preset_dir_factory(), CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT, "Shoal Factory");
+  any = declare(preset_dir_user(), CLAP_PRESET_DISCOVERY_IS_USER_CONTENT, "Shoal User") || any;
+  return any;
+}
+static void preset_provider_destroy(const clap_preset_discovery_provider*) {}
+
+static void describe(const clap_preset_discovery_metadata_receiver_t* r, const char* desc) {
+  if (r->add_plugin_id)   r->add_plugin_id(r, &PRESET_PLUGIN_ID);
+  if (r->set_flags)       r->set_flags(r, CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
+  if (r->set_description) r->set_description(r, desc);
+  if (r->add_creator)     r->add_creator(r, "Shoal");
+  if (r->add_feature) {   // the same features the plugin declares, so a preset shows in the same filters
+    r->add_feature(r, CLAP_PLUGIN_FEATURE_NOTE_EFFECT);
+    r->add_feature(r, CLAP_PLUGIN_FEATURE_UTILITY);
+  }
+}
+
+static bool preset_provider_get_metadata(const clap_preset_discovery_provider*, uint32_t location_kind,
+                                         const char* location,
+                                         const clap_preset_discovery_metadata_receiver_t* receiver) {
+  if (!receiver) return false;
+  if (location_kind == CLAP_PRESET_DISCOVERY_LOCATION_FILE) {
+    if (!location) return false;
+    char name[128], desc[256];
+    if (!Presets::readFile(location, name, sizeof name, desc, sizeof desc, nullptr, 0)) return false;
+    if (!receiver->begin_preset(receiver, name, nullptr)) return true;   // NULL: the location IS the preset
+    describe(receiver, desc);
+    return true;
+  }
+  if (location_kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN) return false;
+  for (uint32_t i = 0; i < Presets::count(); i++) {
+    if (!receiver->begin_preset(receiver, Presets::name(i), Presets::key(i))) return true;
+    describe(receiver, Presets::description(i));
+  }
+  return true;
+}
+static const void* preset_provider_get_extension(const clap_preset_discovery_provider*, const char*) { return nullptr; }
+
+static uint32_t preset_factory_count(const clap_preset_discovery_factory*) { return 1; }
+static const clap_preset_discovery_provider_descriptor_t*
+preset_factory_get_descriptor(const clap_preset_discovery_factory*, uint32_t index) {
+  return index == 0 ? &PRESET_PROVIDER_DESC : nullptr;
+}
+static const clap_preset_discovery_provider_t*
+preset_factory_create(const clap_preset_discovery_factory*, const clap_preset_discovery_indexer_t* indexer,
+                      const char* provider_id) {
+  if (!indexer || !provider_id || strcmp(provider_id, PRESET_PROVIDER_DESC.id) != 0) return nullptr;
+  auto* p = new (std::nothrow) clap_preset_discovery_provider_t;
+  if (!p) return nullptr;
+  p->desc = &PRESET_PROVIDER_DESC;
+  p->provider_data = const_cast<clap_preset_discovery_indexer_t*>(indexer);
+  p->init = preset_provider_init;
+  p->destroy = [](const clap_preset_discovery_provider* self) { delete self; };
+  p->get_metadata = preset_provider_get_metadata;
+  p->get_extension = preset_provider_get_extension;
+  return p;
+}
+static const clap_preset_discovery_factory_t PRESET_DISCOVERY_FACTORY = {
+  preset_factory_count, preset_factory_get_descriptor, preset_factory_create
+};
+
 const void* entry_get_factory(const char* id) {
-  return strcmp(id, CLAP_PLUGIN_FACTORY_ID) == 0 ? &PLUGIN_FACTORY : nullptr;
+  if (!id) return nullptr;
+  if (strcmp(id, CLAP_PLUGIN_FACTORY_ID) == 0) return &PLUGIN_FACTORY;
+  if (strcmp(id, CLAP_PRESET_DISCOVERY_FACTORY_ID) == 0 ||
+      strcmp(id, CLAP_PRESET_DISCOVERY_FACTORY_ID_COMPAT) == 0) return &PRESET_DISCOVERY_FACTORY;
+  return nullptr;
 }
 
 } // namespace
