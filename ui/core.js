@@ -1,0 +1,235 @@
+/* ============================================================================
+   Seabed — the shared interface core for Swell and Shoal.
+
+   Everything here is product-agnostic: no product's DOM ids, no product's
+   parameters, no product's layout. A product's own page supplies its markup
+   and its meaning and calls into this for the parts that are the same in both.
+
+   It exists because the same code was living in two files and had already
+   drifted: the Weyl mirror below was widened to 26 bits in one product and
+   left at 20 in the other, and the device-pixel snapping was written for one
+   and never reached the other. One copy, two callers.
+   ========================================================================= */
+const Seabed = (() => {
+
+  /* ---- Weyl. Mirrors seabed/include/seabed/weyl.h EXACTLY. --------------
+     The mask and the shift are written together here for the same reason they
+     are in the header: getting them out of step silently aliases one stream
+     onto another, and the only symptom is a control that never varies. */
+  const WEYL_A = 0.6180339887498948;   // golden ratio conjugate
+  const WEYL_B = 0.4142135623730950;   // sqrt(2) - 1
+  const POS_BITS = 20, POS_MASK = 0xFFFFF, STREAM_MASK = 0x3F, INDEX_MASK = 0x3FFFFFF;
+  const weyl01 = (alpha, i) => { const x = alpha * (i & INDEX_MASK); return x - Math.floor(x); };
+  const weylIndex = (stream, pos) =>
+    ((stream & STREAM_MASK) * (1 << POS_BITS)) + (pos & POS_MASK);
+
+  /* ---- Euclid. Mirrors seabed/include/seabed/euclid.h. ------------------
+     Threshold form, seeded at n-k so the figure starts on a hit. */
+  function euclid(k, n){
+    const out = new Array(Math.max(0, n)).fill(false);
+    if (n <= 0 || k <= 0) return out;
+    if (k >= n) return out.fill(true);
+    let bucket = n - k;
+    for (let i = 0; i < n; i++){
+      bucket += k;
+      if (bucket >= n){ bucket -= n; out[i] = true; }
+    }
+    return out;
+  }
+  const hitsBefore = (fig, pos) => {
+    let n = 0;
+    for (let i = 0; i < pos && i < fig.length; i++) if (fig[i]) n++;
+    return n;
+  };
+  const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
+
+  /* Choose n of k, spread Euclidean, rotated once per loop by a Weyl walk.
+     Every "how many of them" control in either product is this. */
+  function chosen(n, k, ord, alpha, stream, loop){
+    if (k <= 0 || n <= 0 || ord < 0) return false;
+    if (n >= k) return true;
+    const fig = euclid(n, k);
+    const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
+    return fig[(((ord % k) + rot) % k + k) % k];
+  }
+
+  /* ---- The knob's geometry, which is the same object in both products ----
+     viewBox 40, radius 15, 0.75pi to 2.25pi, indicator from r7 to r14. */
+  const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25;
+  const arcPath = (cx, cy, r, a0, a1) => {
+    const pt = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    return "M" + x0 + " " + y0 + "A" + r + " " + r + " 0 " +
+           ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
+  };
+
+  /* ---- Device pixels ----------------------------------------------------
+     A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
+     is a fraction of a device pixel at almost every size. Whole CSS numbers
+     buy nothing; whole DEVICE numbers are what make a grid read as a grid.
+     Everything below works in absolute device coordinates for that reason --
+     a box of exact width whose left edge sits at x.5 still puts every 1px
+     line across two pixels at half intensity. */
+  const dpr = () => window.devicePixelRatio || 1;
+
+  /* Scale the chassis to its container and centre it on whole device pixels.
+     Returns the scale, which the snap helpers need. */
+  function fitPlugin(stage, plugin, designW, designH){
+    const w = stage.clientWidth  || window.innerWidth  || designW;
+    const h = stage.clientHeight || window.innerHeight || designH;
+    const d = dpr();
+    const k = Math.min(w / designW, h / designH);
+    plugin.style.transform = "scale(" + k + ")";
+    plugin.style.transformOrigin = "top left";
+    plugin.style.position = "absolute";
+    const snap = v => Math.round(Math.max(0, v) * d) / d;
+    plugin.style.left = snap((w - designW * k) / 2) + "px";
+    plugin.style.top  = snap((h - designH * k) / 2) + "px";
+    return k;
+  }
+
+  /* Spacing rounded to whole device pixels FOR THIS SCALE. A gap of 8 CSS px
+     at scale k on a 2x display is 8*k*2 device pixels -- a fraction at almost
+     every size, so one gap lands on 13 and the next on 14 and identical
+     spacing reads uneven. Costs a quarter of a CSS pixel; the panels absorb it. */
+  function snapSpacing(k, vars){
+    const unit = k * dpr();
+    if (!(unit > 0)) return;
+    const root = document.documentElement.style;
+    for (const [name, px] of Object.entries(vars))
+      root.setProperty(name, (Math.max(1, Math.round(px * unit)) / unit).toFixed(4) + "px");
+    // A 1px line is `unit` device pixels, fractional at almost every size, so
+    // it covers a whole pixel at one end and part of one at the other.
+    root.setProperty("--hair", (Math.max(1, Math.round(unit)) / unit).toFixed(4) + "px");
+  }
+
+  /* A column grid whose every boundary lands on a device pixel, with equal
+     columns. The leftover is SPLIT between the two gutters rather than handed
+     to one, so the grid stays centred in its panel. */
+  function snapColumns(k, cfg){
+    const d = dpr(), unit = k * d;
+    const { ruler, tracks, names, lanes, cols, gutter } = cfg;
+    if (!(unit > 0) || !ruler || !tracks.length) return;
+    ruler.style.width = ""; ruler.style.marginLeft = ""; ruler.style.marginRight = "";
+    lanes.forEach(l => { l.style.paddingRight = ""; });
+    tracks.forEach(t => { t.style.width = ""; t.style.flex = ""; });
+    names.forEach(n => { n.style.width = ""; });
+
+    const r = ruler.getBoundingClientRect();
+    const left  = r.left  * d - gutter * unit;
+    const right = r.right * d + gutter * unit;
+    const width = Math.floor((right - left - 2 * gutter * unit) / cols) * cols;
+    if (width <= 0) return;
+    const slack = (right - left) - width;
+    const startDev = Math.round(left + slack / 2);
+    const lead = startDev - left, trail = slack - lead;
+
+    const w = width / unit, lg = (lead / unit) + "px", rg = (trail / unit) + "px";
+    ruler.style.width = w + "px";
+    ruler.style.marginLeft = lg; ruler.style.marginRight = rg;
+    tracks.forEach(t => { t.style.width = w + "px"; t.style.flex = "none"; });
+    names.forEach(n => { n.style.width = lg; });
+    lanes.forEach(l => { l.style.paddingRight = rg; });
+  }
+
+  /* The vertical half. Rather than fighting flex into whole heights, leave the
+     rows where they are and snap the MARK inside each one: work out where its
+     top and bottom would fall, round both, and hand the row the exact inset
+     and height that lands there. One height for every row -- rounding each on
+     its own gives one row a pixel more than its neighbours, which is far more
+     visible than any of them being half a pixel off centre. */
+  function snapRows(k, rows, inset){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !rows.length) return;
+    const info = [];
+    rows.forEach(({ row, track }) => {
+      if (!track) return;
+      const r = track.getBoundingClientRect();
+      const cs = getComputedStyle(track);
+      const bt = (parseFloat(cs.borderTopWidth) || 0) * unit;
+      const bb = (parseFloat(cs.borderBottomWidth) || 0) * unit;
+      const origin = r.top * d + bt;
+      const inner = r.height * d - bt - bb;
+      if (inner > 0) info.push({ row, origin, inner });
+    });
+    if (!info.length) return;
+    const want = inset * unit;
+    const minInner = Math.min(...info.map(x => x.inner));
+    const h = Math.max(1, Math.round(minInner - 2 * want));
+    info.forEach(x => {
+      const t = Math.round(x.origin + (x.inner - h) / 2);
+      x.row.style.setProperty("--nt", ((t - x.origin) / unit).toFixed(4) + "px");
+      x.row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
+    });
+  }
+
+  /* A grid of equal tiles -- a bank of pattern thumbnails, a pad matrix. The
+     tiles must stay EQUAL: one column a pixel wider than its neighbours is
+     exactly the unevenness being removed, so the cell is floored to whole
+     device pixels and the remainder goes to the margins, split two-a-side. */
+  function snapTiles(k, grid, cols, rows){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !grid) return;
+    grid.style.margin = "";
+    grid.style.columnGap = ""; grid.style.rowGap = "";
+    grid.style.gridTemplateColumns = ""; grid.style.gridTemplateRows = "";
+    grid.style.alignContent = "";
+    const cs = getComputedStyle(grid);
+    const colGap = Math.max(1, Math.round((parseFloat(cs.columnGap) || 0) * unit));
+    const rowGap = Math.max(1, Math.round((parseFloat(cs.rowGap)    || 0) * unit));
+    const r = grid.getBoundingClientRect();
+    const left = r.left * d, top = r.top * d;
+    const boxW = r.width * d, boxH = r.height * d;
+    const cellW = Math.floor((boxW - (cols - 1) * colGap) / cols);
+    const cellH = Math.floor((boxH - (rows - 1) * rowGap) / rows);
+    if (cellW <= 0 || cellH <= 0) return;
+    const slack = boxW - (cols * cellW + (cols - 1) * colGap);
+    // Centred, then rounded: the block's LEFT EDGE is what has to land on a
+    // pixel, because every later edge is that plus whole cells and whole gaps.
+    const lead = Math.round(left + slack / 2) - left;
+    const css = dev => (dev / unit).toFixed(4) + "px";
+    grid.style.columnGap = css(colGap);
+    grid.style.rowGap    = css(rowGap);
+    grid.style.gridTemplateColumns = "repeat(" + cols + "," + css(cellW) + ")";
+    grid.style.gridTemplateRows    = "repeat(" + rows + "," + css(cellH) + ")";
+    grid.style.marginLeft  = css(lead);
+    grid.style.marginRight = css(slack - lead);
+    grid.style.marginTop   = css(Math.round(top) - top);
+    grid.style.alignContent = "start";
+  }
+
+  /* A row of boxes that must span their container exactly with the slack
+     shared evenly -- panels in a control row. They may differ by a device
+     pixel; the BOUNDARIES are what get rounded. Rounding each width instead
+     lets the error accumulate and the row comes up short of its own edge. */
+  function snapFlexRow(k, row){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !row) return;
+    const kids = [...row.children];
+    if (!kids.length) return;
+    row.style.marginLeft = ""; row.style.marginRight = "";
+    kids.forEach(p => { p.style.flex = ""; });
+    const gap = Math.max(1, Math.round((parseFloat(getComputedStyle(row).columnGap) || 0) * unit));
+    const rr = row.getBoundingClientRect();
+    const start = Math.round(rr.left * d), end = Math.floor(rr.right * d);
+    const span = end - start - (kids.length - 1) * gap;
+    if (span <= 0) return;
+    const basis = kids.map(p => (parseFloat(getComputedStyle(p).flexBasis) || 0) * unit);
+    const sum = basis.reduce((a, b) => a + b, 0);
+    const share = (span - sum) / kids.length;
+    let edge = 0, prev = 0;
+    kids.forEach((p, i) => {
+      edge += basis[i] + share;
+      const cut = (i === kids.length - 1) ? span : Math.round(edge);
+      p.style.flex = "0 0 " + ((cut - prev) / unit).toFixed(4) + "px";
+      prev = cut;
+    });
+    row.style.marginLeft  = ((start - rr.left * d) / unit).toFixed(4) + "px";
+    row.style.marginRight = ((rr.right * d - end) / unit).toFixed(4) + "px";
+  }
+
+  return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
+           chosen, A0, A1, arcPath, dpr,
+           fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           snapFlexRow };
+})();
