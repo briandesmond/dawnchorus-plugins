@@ -681,7 +681,8 @@
      flares by going deeper and more saturated rather than brighter, because
      brighter against a light ground is invisible. */
   .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    will-change:opacity,transform;   /* keep the layer; see #plugin */
+    /* No will-change: a standing compositor layer per note lagged Shoal's
+       window; the animation promotes a layer only while it runs. */
     border:1px solid transparent;opacity:0;pointer-events:none}
   /* A tight core and a wider halo, not one soft blur: see --flare-lift in
      seabed for why the pop cannot come from opacity. */
