@@ -45,8 +45,10 @@ void Engine::readParams(const double* v) {
   if (!v) return;
   auto iv = [&](uint32_t id) { return static_cast<int>(std::lround(v[id])); };
 
-  const int r = std::clamp(iv(globalId(Global::RATE)), 0, 2);
-  globalRate = (r == 0) ? 0.5f : (r == 1) ? 0.25f : 0.125f;   // beats per step
+  // Swell's seven note values, 1/1 .. 1/64. Beats per step, a beat a quarter.
+  static constexpr float BEATS_PER_STEP[7] = { 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f };
+  const int r = std::clamp(iv(globalId(Global::RATE)), 0, 6);
+  globalRate = BEATS_PER_STEP[r];
   const int d = std::clamp(iv(globalId(Global::DIVISION)), 0, 2);
   divisionF = (d == 0) ? 1.0f : (d == 1) ? (2.0f / 3.0f) : 1.5f;
 
@@ -183,10 +185,17 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
              static_cast<int>(Stream::REPEATS) * LANES + lane, loop);
   double split = 0.0;
   if (flam) {
-    const double centre = 0.06 + 0.44 * (ln.flamTime / 100.0);
+    // Timing runs from the tightest audible flam to exactly half the step, and
+    // never past it: past half, the second attack is nearer the NEXT step than
+    // its own. The floor is in milliseconds, not step fractions -- 6% of a
+    // 1/16 at 120 was 7ms, which the ear hears as one thick hit, not a flam.
+    const double half  = 0.5 * stepSamples;
+    const double floor = std::min(half, 0.018 * sampleRate);        // 18 ms
+    const double t     = ln.flamTime / 100.0;
+    const double centre = floor + (half - floor) * t;
     const double w = weyl01(WEYL_B, weylIndex(
         static_cast<int>(Stream::FLAM_TIME) * LANES + lane, s.step)) * 2.0 - 1.0;
-    split = std::clamp(centre * (1.0 + 0.35 * w), 0.03, 0.6);
+    split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
   // A drum is a one-shot and the instrument owns the decay, so the gate is
@@ -204,7 +213,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
       const double h = weyl01(WEYL_B, weylIndex(
           static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
       at += static_cast<int32_t>(
-          std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.25));
+          std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
     }
     if (r > 0 || s.noteId >= 0) closeLane(lane, at, out);
 

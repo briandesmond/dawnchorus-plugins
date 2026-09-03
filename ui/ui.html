@@ -831,7 +831,7 @@
   <div class="row" id="bottom">
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div>
-        <button class="lock" id="lockFeel" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes">
+        <button class="lock" data-lock="feel" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes">
           <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg>
         </button></div>
       <div class="pbody"><div class="ctlrow" id="c-feel"></div></div>
@@ -841,15 +841,18 @@
       <div class="pbody"><div class="ctlrow" id="c-steps"></div></div>
     </div>
     <div class="panel" id="pFlam">
-      <div class="phead"><div class="ptitle">Flam</div></div>
+      <div class="phead"><div class="ptitle">Flam</div>
+        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
     </div>
     <div class="panel" id="pDyn">
-      <div class="phead"><div class="ptitle">Dynamics</div></div>
+      <div class="phead"><div class="ptitle">Dynamics</div>
+        <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-dyn"></div></div>
     </div>
     <div class="panel" id="pMotion">
-      <div class="phead"><div class="ptitle">Motion</div></div>
+      <div class="phead"><div class="ptitle">Motion</div>
+        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
     </div>
   </div>
@@ -1222,7 +1225,7 @@ const GLOBAL_SPEC2 = null;
 if (LANE_SPEC.length !== LANE_PARAMS)
   console.error("LANE_SPEC has " + LANE_SPEC.length + ", LANE_PARAMS is " + LANE_PARAMS);
 const GLOBAL_SPEC = [
-  {def:1,  lo:0, hi:2 },   /* 0 rate     */
+  {def:4,  lo:0, hi:6 },   /* 0 rate: 1/1 .. 1/64, default 1/16 */
   {def:0,  lo:0, hi:2 },   /* 1 division */
   {def:32, lo:1, hi:32},   /* 2 length   */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
@@ -1321,9 +1324,9 @@ const scaled = (percent, k) => Math.round(k * (percent / 100));
    ambiguous in a sequencer -- twice the speed or twice the time? -- and both
    readings are defensible, which is why it kept feeling wrong. A note value
    cannot be misread: at a 1/16 grid, a row one notch slower plays 1/8s. */
-const RATE_DENOM = [8, 16, 32];        /* global Rate index -> denominator */
+const RATE_DENOM = [1, 2, 4, 8, 16, 32, 64];   /* global Rate index -> denominator, Swell's seven */
 function rateText(rateIx){
-  const base = RATE_DENOM[Math.max(0, Math.min(2, Math.round(state[G.RATE])))];
+  const base = RATE_DENOM[Math.max(0, Math.min(6, Math.round(state[G.RATE])))];
   rateIx = Math.max(0, Math.min(RATE_MULT.length - 1, Math.round(rateIx)));
   const denom = Math.round(base / RATE_MULT[rateIx]);
   return "1/" + denom;
@@ -1418,7 +1421,7 @@ const modAmount = new Map();
 // Section locks. When a section is locked, a knob write on the selected lane
 // is repeated on every other lane, so one drag gives the whole kit the same
 // swing. Only Feel today; the mechanism is generic on purpose.
-const locked = { feel: false };
+const locked = { feel: false, flam: false, dyn: false, motion: false };
 function knobSet(which, id, v){
   setValue(id, v);
   if (which.link && locked[which.link] && which.lane !== undefined){
@@ -1507,7 +1510,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
 const drawKnobs = () => knobs.forEach(k => k.draw());
 
 /* ===== Header controls ===== */
-makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/8","1/16","1/32"]);
+makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
 makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
 makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
@@ -1537,18 +1540,18 @@ makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, ofHi
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
-makeKnob(document.getElementById("c-dyn"), "Velocity", {lane:LP.VELOCITY}, ACC, String);
-makeKnob(document.getElementById("c-dyn"), "Random", {lane:LP.RANDVEL}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane:LP.ACCENT}, ACC, ofHits,
+makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link: "dyn"}, ACC, String);
+makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
+makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    Euclid over the hits, like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC, ofHits,
+makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-flam"), "Timing", {lane:LP.FLAMTIME}, ACC, pct,
+makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC, pct,
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
 makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
@@ -1558,9 +1561,9 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
 const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
-makeKnob(document.getElementById("c-motion"), "Rotate", {lane:LP.DRIFT}, ACC,
+makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
          v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
-makeKnob(document.getElementById("c-motion"), "Cycle", {lane:LP.CYCLE}, ACC,
+makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
          v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
                 return t + (t === "1" ? " loop" : " loops"); },
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
@@ -1899,7 +1902,7 @@ function paint(){
         if (flam){
           const centre = 0.06 + 0.44 * (F.flamTime / 100);
           const w = weyl01(WEYL_B, weylIndex(4 * LANES + li, p)) * 2 - 1;
-          split = Math.max(0.03, Math.min(0.6, centre * (1 + 0.35 * w)));
+          split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
         }
         const reps = flam ? 2 : 1;
 
@@ -2043,12 +2046,10 @@ Shoal.onHello = function(total, globals, laneParams){
   if (!ok) b.textContent = "Plugin and interface are from different builds (plugin " + total + "/" + globals + "/" +
     laneParams + ", interface " + PARAMS.length + "/" + GLOBAL_COUNT + "/" + LANE_PARAMS + "). Remove and re-add Shoal.";
 };
-{
-  const b = document.getElementById("lockFeel");
-  if (b) b.addEventListener("click", () => {
-    locked.feel = !locked.feel; b.setAttribute("aria-pressed", String(locked.feel));
-  });
-}
+document.querySelectorAll(".lock[data-lock]").forEach(b => {
+  const g = b.dataset.lock;
+  b.addEventListener("click", () => { locked[g] = !locked[g]; b.setAttribute("aria-pressed", String(locked[g])); });
+});
 </script>
 </body>
 </html>

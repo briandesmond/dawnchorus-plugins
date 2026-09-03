@@ -56,7 +56,7 @@ static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");
 
 constexpr ParamInfo GLOBALS[] = {
-  { "global.rate",     "Rate",      "Global", 1, 0,  2, true  },
+  { "global.rate",     "Rate",      "Global", 4, 0, 6, true  },
   { "global.division", "Division",  "Global", 0, 0,  2, true  },
   { "global.length",   "Length",    "Global",32, 1, 32, true  },
   { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
@@ -68,7 +68,7 @@ constexpr ParamInfo GLOBALS[] = {
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");
 
-const char* RATE_TEXT[]     = { "1/8", "1/16", "1/32" };
+const char* RATE_TEXT[]     = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
 const char* DIVISION_TEXT[] = { "Straight", "Triplet", "Dotted" };
 // A TIME multiplier: x2 means the row takes twice as long, not that it fires
 // twice as often. Reading "x2" and hearing twice the notes was backwards.
@@ -120,7 +120,7 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
   const int iv = static_cast<int>(std::lround(v));
 
   if (id == globalId(Global::RATE)) {
-    snprintf(out, n, "%s", RATE_TEXT[iv < 0 ? 0 : (iv > 2 ? 2 : iv)]); return;
+    snprintf(out, n, "%s", RATE_TEXT[iv < 0 ? 0 : (iv > 6 ? 6 : iv)]); return;
   }
   if (id == globalId(Global::DIVISION)) {
     snprintf(out, n, "%s", DIVISION_TEXT[iv < 0 ? 0 : (iv > 2 ? 2 : iv)]); return;
@@ -179,7 +179,7 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
       if (strncasecmp(str, table[i], strlen(table[i])) == 0) { out = i; return true; }
     return false;
   };
-  if (id == globalId(Global::RATE))     return match(RATE_TEXT, 3);
+  if (id == globalId(Global::RATE))     return match(RATE_TEXT, 7);
   if (id == globalId(Global::DIVISION)) return match(DIVISION_TEXT, 3);
   if (id == globalId(Global::REALIGN) && strncasecmp(str, "free", 4) == 0) {
     out = 0; return true;

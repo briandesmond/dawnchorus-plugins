@@ -35,7 +35,7 @@ struct Row {
   const char* key;
   const char* name;
   const char* description;
-  double rate, division, length;      // the globals a preset carries
+  double rate, division, length;      // the globals a preset carries; rate 4 = 1/16
   LaneSet lane[8];                    // kick, rim, snare, clap, closed hat, low tom, open hat, ride
 };
 
@@ -47,7 +47,7 @@ struct Row {
 //                                  hits mutes rot flam acc  vel rvel swing hum  rate drift cyc ftime
 const Row ROWS[] = {
   { "slack", "Slack Water", "Barely moving. A pulse, a hat, a ride.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(4,  0, 0, 0, 0, 104),                       // kick
       OFF, OFF, OFF,
       L(8,  0, 0, 0, 0,  72),                       // closed hat
@@ -55,7 +55,7 @@ const Row ROWS[] = {
       L(16, 0, 0, 0, 4,  60, 15) } },               // ride
 
   { "ebb", "Ebb", "Half-time. The weight lands late and the hats keep it honest.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(4,  0, 0, 0, 0, 110),
       OFF,
       L(2,  0, 8, 0, 0, 112, 0, 0, 8),              // snare on three
@@ -66,7 +66,7 @@ const Row ROWS[] = {
       OFF } },
 
   { "flood", "Flood", "Four to the floor. Claps on two and four, open hat off the beat.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(8,  0, 0, 0, 0, 118),
       OFF, OFF,
       L(4,  0, 4, 0, 0, 108),
@@ -76,7 +76,7 @@ const Row ROWS[] = {
       OFF } },
 
   { "breaker", "Breaker", "A break. Seven kicks against a straight backbeat, rim in the gaps.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(7,  0, 0, 0, 3, 116, 6),
       L(5,  0, 3, 0, 0,  70, 20, 0, 12),
       L(4,  0, 4, 0, 0, 114),
@@ -85,7 +85,7 @@ const Row ROWS[] = {
       OFF, OFF, OFF } },
 
   { "backwash", "Backwash", "Tresillo under a clave. Everything pulls sideways.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(12, 0, 0, 0, 4, 108),
       L(11, 0, 0, 0, 0,  84, 10),
       OFF,
@@ -95,7 +95,7 @@ const Row ROWS[] = {
       L(8,  0, 0, 0, 2,  66, 12) } },
 
   { "chop", "Chop", "Fast and thin. Five kicks, flams on the snare, hats pushed.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(5,  0, 0, 0, 0, 120),
       OFF,
       L(4,  0, 4, 2, 0, 110, 0, 0, 0, 2, 0, 2, 35),
@@ -105,7 +105,7 @@ const Row ROWS[] = {
       L(16, 0, 0, 0, 4,  62, 10) } },
 
   { "eddy", "Eddy", "Lanes at different speeds, one of them turning. It never quite repeats.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(8,  0, 0, 0, 0, 108),
       L(5,  0, 0, 0, 0,  80, 10, 0, 0, 3, 1, 3),    // half speed, walking forward
       OFF,
@@ -115,7 +115,7 @@ const Row ROWS[] = {
       OFF, OFF } },
 
   { "spume", "Spume", "Sparse and loose. Flams, wide velocity, a lot of human.",
-    1, 0, 32, {
+    4, 0, 32, {
       L(6,  0, 0, 0, 0, 104, 20, 0, 30),
       OFF,
       L(3,  0, 5, 2, 0, 106, 15, 0, 30, 2, 0, 2, 70),

@@ -233,7 +233,7 @@ int main() {
       }
       gaps.clear();
       for (size_t i = 1; i < ons.size(); i++)
-        if (ons[i] - ons[i-1] < 3600) gaps.push_back(ons[i] - ons[i-1]);   /* < 60% of a step: a flam */
+        if (ons[i] - ons[i-1] < 9000) gaps.push_back(ons[i] - ons[i-1]);   /* < 75% of a step: a flam (its cap is half) */
       return (int)ons.size();
     };
     std::vector<long> g;
@@ -253,6 +253,15 @@ int main() {
              tight.empty() ? 0 : tAvg / (long)tight.size(), wide.empty() ? 0 : wAvg / (long)wide.size());
     check(!tight.empty() && !wide.empty() && wAvg / (long)wide.size() > 3 * (tAvg / (long)tight.size()),
           "Timing moves the second attack: 100% is far later than 0%", d);
+    /* Bounds: 1/16 at 120 is 6000 samples a step at 48k. Half is 3000; the
+       floor is 18 ms, 864 samples. A flam past half the step belongs to the
+       next step; one under the floor is one thick hit, not two. */
+    long tMin = 1L << 30, wMax = 0;
+    for (long x : tight) tMin = std::min(tMin, x);
+    for (long x : wide)  wMax = std::max(wMax, x);
+    snprintf(d, sizeof d, "min gap %ld @0%% (floor 864), max gap %ld @100%% (half 3000)", tMin, wMax);
+    check(!tight.empty() && tMin >= 864, "the tightest flam is still 18 ms apart", d);
+    check(!wide.empty() && wMax <= 3000, "and Timing never passes half the step", d);
   }
 
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
