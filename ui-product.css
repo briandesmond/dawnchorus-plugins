@@ -279,6 +279,12 @@
   .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
   .lane.silenced .note{opacity:.25}
 
+  /* A tiny arrow in the gap, pointing from the Random knob at the value it
+     varies. Swell's mark, ported whole: no arc, just the sign between the two
+     knobs, placed by measurement so it sits on the knob and not the cell. */
+  .link{position:absolute;width:8px;height:8px;pointer-events:none;
+    color:var(--ink-faint);opacity:.75}
+
   /* ---------- control row ---------- */
   #bottom{height:104px;flex:none}
   #bottom .phead{padding:0 6px;gap:6px}
@@ -287,8 +293,8 @@
   #bottom .panel{flex-grow:1}
   /* panel = 56px cells + 8px gaps + 18, the same arithmetic as Swell, so
      every panel carries the same margin. */
-  #pLane{flex:0 0 146px}   /* Note, Rate            */
-  #pSteps{flex:0 0 202px}  /* Hits, Mutes, Repeats  */
+  #pSteps{flex:0 0 146px}  /* Hits, Mutes           */
+  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pDyn{flex:0 0 202px}    /* Velocity, Random, Accent */
   #pFeel,#pMotion{flex:0 0 146px}
   /* The whole row is about the selected lane, and colour is what says so. */

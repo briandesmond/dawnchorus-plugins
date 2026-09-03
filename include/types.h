@@ -29,7 +29,7 @@ constexpr int STEPS_MAX = 32;
 // same streams to draw what the engine will play, so these must not be
 // renumbered without changing ui-preview.html to match.
 enum class Stream : int {
-  ACCENT = 1, DRIFT = 2, REPEATS = 3, RATCHET = 4, RAND_VEL = 5, HUMANIZE = 6
+  ACCENT = 1, DRIFT = 2, REPEATS = 3, FLAM_TIME = 4, RAND_VEL = 5, HUMANIZE = 6
 };
 
 // A lane's identity, in the order the interface presents it.
@@ -47,6 +47,7 @@ struct Lane {
   int     randVel  = 0;     // percent
   int     swing    = 0;     // percent
   int     humanize = 0;     // percent
+  int     flamTime = 50;    // percent: where the second attack lands
 };
 
 // The Rate ladder, as TIME multipliers. x2 stretches the row over twice the

@@ -77,6 +77,7 @@ void Engine::readParams(const double* v) {
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
+    ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -166,29 +167,37 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   s.firePos = pos;
   s.fireSeq++;
 
-  // Repeats picks WHICH hits ratchet rather than ratcheting all of them: a
-  // burst on every note is a texture, not a fill. How many attacks each one
-  // gets comes off a Weyl walk on the step, so bursts are 2, 3 or 4 instead of
-  // all the same length -- which is the other half of why this sounded uniform.
-  int reps = 1;
-  if (ln.repeats > 0 &&
+  // Flam: a DOUBLE, never a burst.
+  //
+  // WHICH hits flam is nested Euclid over the hits, rotated per loop by Weyl --
+  // the same chooser as Mutes and Accent, so "3 of 8" means three evenly
+  // spread hits become doubles, and which three walks from pass to pass.
+  //
+  // WHERE the second attack lands is the Timing knob, and it is a centre, not
+  // a position: a Weyl walk on the step spreads each flam a little either side
+  // of it, so no two flams in a bar are the same length. 0% is a tight grace
+  // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
+  // burst with the count drawn at random, which is a roll, not a flam.
+  const bool flam = ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, loop)) {
-    const double r = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::RATCHET) * LANES + lane, s.step));
-    reps = 2 + static_cast<int>(r * 3.0);
+             static_cast<int>(Stream::REPEATS) * LANES + lane, loop);
+  double split = 0.0;
+  if (flam) {
+    const double centre = 0.06 + 0.44 * (ln.flamTime / 100.0);
+    const double w = weyl01(WEYL_B, weylIndex(
+        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, s.step)) * 2.0 - 1.0;
+    split = std::clamp(centre * (1.0 + 0.35 * w), 0.03, 0.6);
   }
-  const double sub = stepSamples / reps;
-  // A ratchet is a run of separate attacks, so its notes are capped short of
-  // their slot -- otherwise a sustaining instrument renders the whole burst as
-  // one held note instead of several.
-  // A fixed short gate. Drums are one-shots -- the instrument owns the decay --
-  // and a ratchet's notes are capped short of their slot so a sustaining patch
-  // renders a burst as several attacks rather than one held note.
-  const double gate = std::max(1.0, sub * 0.5);
+  const int reps = flam ? 2 : 1;
+  // A drum is a one-shot and the instrument owns the decay, so the gate is
+  // short. A flam's first note is capped before its second, or a sustaining
+  // patch renders the pair as one held note.
+  const double gate = flam ? std::max(1.0, split * stepSamples * 0.9)
+                           : std::max(1.0, stepSamples * 0.5);
 
   for (int r = 0; r < reps; r++) {
-    int32_t at = offset + static_cast<int32_t>(std::lround(r * sub));
+    int32_t at = offset + (r == 0 ? 0 :
+        static_cast<int32_t>(std::lround(split * stepSamples)));
     if (r == 0 && ln.humanize > 0) {
       // Low-discrepancy jitter, never negative: a note may only ever be late,
       // because early would mean scheduling before the block it belongs to.

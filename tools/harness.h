@@ -10,14 +10,14 @@
 
 /* Shoal's parameter layout, mirroring src/parameters.cpp: four globals, then
    fifteen per lane. Arithmetic rather than 124 hand-written names. */
-enum { HZ_GLOBAL_COUNT = 4, HZ_LANE_PARAMS = 15, HZ_LANES = 8 };
+enum { HZ_GLOBAL_COUNT = 5, HZ_LANE_PARAMS = 16, HZ_LANES = 8 };
 enum {
-  HZ_G_RATE = 0, HZ_G_DIVISION, HZ_G_LENGTH, HZ_G_REALIGN
+  HZ_G_RATE = 0, HZ_G_DIVISION, HZ_G_LENGTH, HZ_G_REALIGN, HZ_G_APPEARANCE
 };
 enum {
   HZ_L_MUTE = 0, HZ_L_SOLO, HZ_L_NOTE, HZ_L_HITS, HZ_L_MUTES, HZ_L_ROTATE,
   HZ_L_REPEATS, HZ_L_ACCENT, HZ_L_RATE, HZ_L_VELOCITY, HZ_L_RANDVEL,
-  HZ_L_SWING, HZ_L_HUMANIZE, HZ_L_DRIFT, HZ_L_CYCLE
+  HZ_L_SWING, HZ_L_HUMANIZE, HZ_L_DRIFT, HZ_L_CYCLE, HZ_L_FLAM_TIME
 };
 static inline uint32_t hz_lane(int lane, int which) {
   return (uint32_t)(HZ_GLOBAL_COUNT + lane * HZ_LANE_PARAMS + which);

@@ -36,6 +36,9 @@ enum class LaneParam : uint32_t {
   // the control did nothing you could hear on a normal kit.
   MUTE = 0, SOLO, NOTE, HITS, MUTES, ROTATE, REPEATS, ACCENT, RATE,
   VELOCITY, RAND_VELOCITY, SWING, HUMANIZE, DRIFT, CYCLE,
+  // Where a flam's second attack lands. Appended rather than placed beside
+  // REPEATS so no existing parameter id moves; state loads by name anyway.
+  FLAM_TIME,
   COUNT
 };
 

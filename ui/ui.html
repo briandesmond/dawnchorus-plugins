@@ -696,6 +696,12 @@
   .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
   .lane.silenced .note{opacity:.25}
 
+  /* A tiny arrow in the gap, pointing from the Random knob at the value it
+     varies. Swell's mark, ported whole: no arc, just the sign between the two
+     knobs, placed by measurement so it sits on the knob and not the cell. */
+  .link{position:absolute;width:8px;height:8px;pointer-events:none;
+    color:var(--ink-faint);opacity:.75}
+
   /* ---------- control row ---------- */
   #bottom{height:104px;flex:none}
   #bottom .phead{padding:0 6px;gap:6px}
@@ -704,8 +710,8 @@
   #bottom .panel{flex-grow:1}
   /* panel = 56px cells + 8px gaps + 18, the same arithmetic as Swell, so
      every panel carries the same margin. */
-  #pLane{flex:0 0 146px}   /* Note, Rate            */
-  #pSteps{flex:0 0 202px}  /* Hits, Mutes, Repeats  */
+  #pSteps{flex:0 0 146px}  /* Hits, Mutes           */
+  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pDyn{flex:0 0 202px}    /* Velocity, Random, Accent */
   #pFeel,#pMotion{flex:0 0 146px}
   /* The whole row is about the selected lane, and colour is what says so. */
@@ -809,10 +815,6 @@
   </div>
 
   <div class="row" id="bottom">
-    <div class="panel" id="pLane">
-      <div class="phead"><div class="ptitle" id="selname">—</div></div>
-      <div class="pbody"><div class="ctlrow" id="c-lane"></div></div>
-    </div>
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div></div>
       <div class="pbody"><div class="ctlrow" id="c-feel"></div></div>
@@ -820,6 +822,10 @@
     <div class="panel" id="pSteps">
       <div class="phead"><div class="ptitle">Steps</div></div>
       <div class="pbody"><div class="ctlrow" id="c-steps"></div></div>
+    </div>
+    <div class="panel" id="pFlam">
+      <div class="phead"><div class="ptitle">Flam</div></div>
+      <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
     </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div></div>
@@ -1160,11 +1166,11 @@ Seabed.Size = (() => {
    names and every one of them a chance to put Lane 6's Rotate where Lane 7's
    should be. If this disagrees with parameters.cpp the interface silently
    drives the wrong control, so the two tables are written to be compared. */
-const GLOBAL_COUNT = 5, LANE_PARAMS = 15, LANES = 8, COLS = 32;
+const GLOBAL_COUNT = 5, LANE_PARAMS = 16, LANES = 8, COLS = 32;
 const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
              ACCENT:7, RATE:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
-             DRIFT:13, CYCLE:14 };
+             DRIFT:13, CYCLE:14, FLAMTIME:15 };
 const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
 
 /* The GM percussion map, ascending. Lane 0 is the lowest note and is drawn at
@@ -1472,14 +1478,12 @@ onChange(G.APPEARANCE, applyAppearance);
 const INK = "var(--ink)", ACC = "var(--anchor)";
 const pct = v => v + "%";
 
+/* (Lane panel removed: Rotate and Rate live in the gutter.)
 /* Rotate takes the slot the Note knob had. Note moved onto the lane, where you
    can drag it while looking at the grid; Rotate came OFF the panel earlier and
    was then reported broken twice -- it worked the whole time, but it was an 8px
    glyph at 30% opacity in the far gutter and nobody could find it. Both
    affordances now drive the same parameter. */
-makeKnob(document.getElementById("c-lane"), "Rotate", {lane:LP.ROTATE}, ACC, String);
-makeKnob(document.getElementById("c-lane"), "Rate", {lane:LP.RATE}, ACC,
-         v => rateText(Math.max(0, Math.min(4, Math.round(v)))));
 
 
 /* Steps: how many notes there are, and where. Hits lays them down, Mutes takes
@@ -1491,9 +1495,6 @@ makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
 makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC,
          v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
          () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-steps"), "Repeats", {lane:LP.REPEATS}, ACC,
-         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
-         () => state[lp(sel,LP.HITS)] === 0);
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
@@ -1503,6 +1504,15 @@ makeKnob(document.getElementById("c-dyn"), "Accent", {lane:LP.ACCENT}, ACC,
          v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
          () => state[lp(sel,LP.HITS)] === 0);
 
+/* Flam: doubles only. Count is how many of the hits become a double -- nested
+   Euclid over the hits, like Mutes. Timing is where the second attack lands,
+   as a centre that a Weyl walk spreads a little each flam. */
+makeKnob(document.getElementById("c-flam"), "Count", {lane:LP.REPEATS}, ACC,
+         v => v ? v + " of " + Math.round(state[lp(sel,LP.HITS)]) : "none",
+         () => state[lp(sel,LP.HITS)] === 0);
+makeKnob(document.getElementById("c-flam"), "Timing", {lane:LP.FLAMTIME}, ACC, pct,
+         () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
+
 makeKnob(document.getElementById("c-feel"), "Swing", {lane:LP.SWING}, ACC, pct);
 makeKnob(document.getElementById("c-feel"), "Humanize", {lane:LP.HUMANIZE}, ACC, pct);
 
@@ -1510,7 +1520,7 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane:LP.HUMANIZE}, ACC,
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
 const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
-makeKnob(document.getElementById("c-motion"), "Drift", {lane:LP.DRIFT}, ACC,
+makeKnob(document.getElementById("c-motion"), "Rotate", {lane:LP.DRIFT}, ACC,
          v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane:LP.CYCLE}, ACC,
          v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
@@ -1771,6 +1781,7 @@ function laneFigure(li){
   const mutes   = Math.round(state[lp(li,LP.MUTES)]);
   const rotate  = Math.round(state[lp(li,LP.ROTATE)]);
   const repeats = Math.round(state[lp(li,LP.REPEATS)]);
+  const flamTime= state[lp(li,LP.FLAMTIME)];
   const accent  = Math.round(state[lp(li,LP.ACCENT)]);
   const rateIx  = Math.round(state[lp(li,LP.RATE)]);
   const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
@@ -1782,7 +1793,7 @@ function laneFigure(li){
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
-  return {LEN, hits, mutes, rotate, repeats, accent, rateIx, mult, adv,
+  return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
           swing, humanize, drift, cycle, fig, k, muteFig};
 }
 
@@ -1841,11 +1852,18 @@ function paint(){
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
           chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, 1 * LANES + li, laneLoop);
-        const ratchet = F.repeats > 0 &&
+        /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
+           plugin does not play. Which hits: nested Euclid, rotated per loop.
+           Where the split falls: the Timing centre, spread by a Weyl walk. */
+        const flam = F.repeats > 0 &&
           chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, 3 * LANES + li, laneLoop);
-        const reps = ratchet
-          ? 2 + Math.floor(weyl01(WEYL_B, weylIndex(4 * LANES + li, p)) * 3)
-          : 1;
+        let split = 0;
+        if (flam){
+          const centre = 0.06 + 0.44 * (F.flamTime / 100);
+          const w = weyl01(WEYL_B, weylIndex(4 * LANES + li, p)) * 2 - 1;
+          split = Math.max(0.03, Math.min(0.6, centre * (1 + 0.35 * w)));
+        }
+        const reps = flam ? 2 : 1;
 
         const past = c >= LEN;
         if (!isMuted && !past) sounding++;
@@ -1876,8 +1894,9 @@ function paint(){
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
           if (reps > 1 || F.mult < 1){
-            const sub = span / reps;
-            n.style.left = (base + r * sub) + "%";
+            const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
+            const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
+            n.style.left = (base + off) + "%";
             n.style.width = "calc(" + sub + "% - 2px)";
             n.style.marginLeft = "1px";
           } else {
@@ -1901,8 +1920,6 @@ function paint(){
   document.getElementById("inactive").style.width =
     "calc((100% - 180px) * " + (1 - frac) + ")";
   document.getElementById("handle").style.left = (frac * 100) + "%";
-  document.getElementById("selname").textContent =
-    Math.round(state[lp(sel,LP.NOTE)]) + " " + pitch(Math.round(state[lp(sel,LP.NOTE)]));
   drawKnobs();
 }
 
@@ -1917,10 +1934,37 @@ paint();
    passes for a while and they never reached here, which is exactly the failure
    the shared core exists to stop. All four live in seabed now and both
    products call them. */
+/* The arrow from Random to Velocity. Swell's drawLinks, for the one pair
+   Shoal has. Measured rather than laid out, because it has to sit on the
+   KNOB: the arc is open at the bottom so its visible mass is above centre,
+   and a small mark beside a large ring reads low when level with it. */
+function drawLinks(){
+  const body = document.querySelector("#pDyn .pbody");
+  const rowEl = document.querySelector("#pDyn .ctlrow");
+  if (!body || !rowEl) return;
+  body.querySelectorAll(".link").forEach(n => n.remove());
+  const cells = [...rowEl.querySelectorAll(".ctl")];
+  if (cells.length < 2) return;
+  const base = body.getBoundingClientRect();
+  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const a = cells[0].getBoundingClientRect(), b = cells[1].getBoundingClientRect();
+  const knob = cells[1].querySelector(".knob").getBoundingClientRect();
+  const el = document.createElement("div");
+  el.className = "link";
+  el.innerHTML = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M5.4 1.6 L2.2 4 L5.4 6.4"/></svg>';
+  el.style.left = (((a.right + b.left) / 2 - base.left) / scale - 4) + "px";
+  const OPTICAL = 7;
+  el.style.top = (((knob.top + knob.height / 2) - base.top) / scale - 4 - OPTICAL) + "px";
+  body.appendChild(el);
+}
+
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
                              document.getElementById("plugin"), 960, 421);
   if (sizeCtl) sizeCtl.set(k * 100);
+  drawLinks();
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
   // 32 equal columns, every boundary on a pixel, the remainder split between

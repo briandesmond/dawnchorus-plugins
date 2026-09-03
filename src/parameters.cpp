@@ -41,7 +41,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "hits",     "Hits",      8,   0,  32,   true  },
   { "mutes",    "Mutes",     0,   0,  32,   true  },
   { "rotate",   "Rotate",    0,   0,  31,   true  },
-  { "repeats",  "Repeats",   0,   0,  32,   true  },
+  { "repeats",  "Flam Count",   0,   0,  32,   true  },
   { "accent",   "Accent",    0,   0,  32,   true  },
   { "rate",     "Rate",      2,   0,   4,   true  },   // index into RATE_TABLE
   { "velocity", "Velocity",100,   1, 127,   true  },
@@ -50,6 +50,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "humanize", "Humanize",  0,   0, 100,   false },
   { "drift",    "Drift",     0,  -1,   1,   true  },
   { "cycle",    "Cycle",     2,   0,   5,   true  },
+  { "flamtime", "Flam Timing", 50, 0, 100,   false },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");
@@ -153,7 +154,7 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::ACCENT:
         if (iv <= 0) { snprintf(out, n, "none"); return; }
         snprintf(out, n, "%d", iv); return;
-      case LaneParam::RAND_VELOCITY:
+      case LaneParam::RAND_VELOCITY: case LaneParam::FLAM_TIME:
       case LaneParam::SWING: case LaneParam::HUMANIZE:
         snprintf(out, n, "%d%%", iv); return;
       // Drift is a DIRECTION, as in Swell: the wave travels rather than being

@@ -191,6 +191,70 @@ int main() {
     check(at0 != at3, "and moves them: the engine honours Rotate");
   }
 
+  /* ---- Motion: Rotate walks one step per Cycle -------------------------- */
+  {
+    /* Reported "not working" twice. Fwd at Cycle "1 loop" must move the kick's
+       first hit later by exactly one step each loop. Measured by TIME, not by
+       figure index -- rotation leaves the figure index alone by construction. */
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::DRIFT)] = 1;      /* Fwd */
+    v[laneParamId(0, LaneParam::CYCLE)] = 2;      /* "1 loop" = 32 steps */
+    const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+    const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+    long first[3] = {-1, -1, -1};
+    for (int loop = 0; loop < 3; loop++)
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, (loop * blocks + i) * bpb, true, out);
+        for (const Note& n : out)
+          if (n.on && n.key == 36 && first[loop] < 0) first[loop] = (long)i * 128 + n.sampleOffset;
+      }
+    const long step = 6000;                        /* one sixteenth at 120bpm, 48k */
+    char d[96]; snprintf(d, sizeof d, "first hits at %ld, %ld, %ld", first[0], first[1], first[2]);
+    check(first[1] - first[0] == step && first[2] - first[1] == step,
+          "Motion Fwd moves the figure one step later each loop", d);
+  }
+
+  /* ---- Flam: a double, spread Euclidean, split by Weyl ------------------- */
+  {
+    auto flamsFor = [&](int count, int timing, std::vector<long>& gaps) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::REPEATS)]   = count;
+      v[laneParamId(0, LaneParam::FLAM_TIME)] = timing;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+      std::vector<long> ons;
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& n : out) if (n.on && n.key == 36) ons.push_back((long)i * 128 + n.sampleOffset);
+      }
+      gaps.clear();
+      for (size_t i = 1; i < ons.size(); i++)
+        if (ons[i] - ons[i-1] < 3600) gaps.push_back(ons[i] - ons[i-1]);   /* < 60% of a step: a flam */
+      return (int)ons.size();
+    };
+    std::vector<long> g;
+    const int plain = flamsFor(0, 50, g);
+    const int withFlam = flamsFor(3, 50, g);
+    char d[96];
+    snprintf(d, sizeof d, "%d hits alone, %d with 3 flams, %d doubles", plain, withFlam, (int)g.size());
+    check(withFlam == plain + 3 && (int)g.size() == 3,
+          "Flam 3 of 8 adds exactly three second attacks, never a burst", d);
+    bool varied = g.size() > 1 && (g[0] != g[1] || g[1] != g[2]);
+    check(varied, "and Weyl spreads them so no two flams are the same length");
+    std::vector<long> tight, wide;
+    flamsFor(3, 0, tight); flamsFor(3, 100, wide);
+    long tAvg = 0, wAvg = 0;
+    for (long x : tight) tAvg += x; for (long x : wide) wAvg += x;
+    snprintf(d, sizeof d, "avg gap %ld @0%% vs %ld @100%%",
+             tight.empty() ? 0 : tAvg / (long)tight.size(), wide.empty() ? 0 : wAvg / (long)wide.size());
+    check(!tight.empty() && !wide.empty() && wAvg / (long)wide.size() > 3 * (tAvg / (long)tight.size()),
+          "Timing moves the second attack: 100% is far later than 0%", d);
+  }
+
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
   {
     /* Bar three renders the same whether you played into it or paused at it and
@@ -287,11 +351,16 @@ int main() {
     }
     int ratcheted = 0; std::vector<int> lengths;
     for (int i = 0; i < 32; i++) if (perStep[i] > 1) { ratcheted++; lengths.push_back(perStep[i]); }
-    bool varied = false;
-    for (size_t i = 1; i < lengths.size(); i++) if (lengths[i] != lengths[0]) varied = true;
-    char d[64]; snprintf(d, sizeof d, "%d of 8 hits ratcheted", ratcheted);
-    check(ratcheted > 0 && ratcheted <= 4, "Repeats ratchets only some of the hits", d);
-    check(varied || lengths.size() < 2, "and the bursts are not all the same length");
+    /* A flam is exactly two attacks, every time. This check used to assert
+       the OPPOSITE -- that burst lengths varied -- back when Repeats drew a
+       2/3/4 roll off a Weyl walk. That is a roll, not a flam, and it was
+       replaced on request; what varies now is WHERE the second attack lands,
+       which the Flam checks below pin. */
+    bool allDoubles = true;
+    for (int L : lengths) if (L != 2) allDoubles = false;
+    char d[64]; snprintf(d, sizeof d, "%d of 8 hits flammed", ratcheted);
+    check(ratcheted > 0 && ratcheted <= 4, "Flam Count doubles only some of the hits", d);
+    check(allDoubles, "and every one of them is exactly two attacks, never a burst");
   }
 
   printf(failures ? "\n  FAIL %d check(s)\n\n" : "\n  OK  every check passed\n\n", failures);
