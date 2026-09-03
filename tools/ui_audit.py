@@ -181,8 +181,9 @@ def audit(root, peer=None):
     animated = re.findall(r"([.#][\w-]+(?:::\w+)?)\{[^}]*animation:", css)
     pinned = [a for a in animated
               if re.search(re.escape(a) + r"\{[^}]*will-change", css.replace("\n", " "))]
-    check("will-change:opacity" in css.replace(" ", ""),
-          "the animated overlay keeps its layer between firings")
+    check("will-change:opacity" not in css.replace(" ", ""),
+          "the animated overlay does NOT keep a layer per note",
+          "will-change on every note = hundreds of compositor layers; the window lagged")
 
     # ---- 6c. velocity ---------------------------------------------------
     # A quiet step has to look quiet standing still, not only when it fires.
