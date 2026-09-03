@@ -84,6 +84,20 @@ def audit(root, peer=None):
     else:
         check(True, "the assembled script parses", "(node not found; skipped)")
 
+    # Declared tables match their declared counts. Shoal's LANE_SPEC had 15
+    # rows under LANE_PARAMS = 16 for a whole afternoon: every lane past the
+    # first read its ranges one slot late, notes capped at 32, velocity moved
+    # in five steps, Motion lost a direction, and nothing said why. A count
+    # that is declared twice must agree with itself.
+    import re as _re
+    for table, count in (("LANE_SPEC", "LANE_PARAMS"), ("GLOBAL_SPEC", "GLOBAL_COUNT")):
+        mt = _re.search(r"const\s+" + table + r"\s*=\s*\[(.*?)\];", js, _re.S)
+        mc = _re.search(r"\b" + count + r"\s*=\s*(\d+)", js)
+        if not (mt and mc): continue
+        rows = sum(1 for l in mt.group(1).split("\n") if l.strip().startswith("{"))
+        check(rows == int(mc.group(1)), f"{table} has as many rows as {count} declares",
+              f"{rows} rows vs {count} = {mc.group(1)}")
+
     # TDZ: a const/let declared at top level, read by a top-level statement
     # that runs BEFORE the declaration. Function declarations hoist; these do
     # not, and `typeof` does not guard them -- it throws too.
