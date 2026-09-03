@@ -87,17 +87,9 @@ inline double divisionFactor(Division d) {
   }
 }
 
-// Deterministic 0..1 from two integers. Used for every "chance" decision so
-// the result is stable for a given (seed, step) and identical in the UI.
-// A std::mt19937 seeded per step would re-initialise 624 words inside the
-// audio callback, which is both slow and needless here.
-inline double hash01(uint32_t a, uint32_t b) {
-  uint32_t h = a * 2654435761u + b * 40503u;
-  h ^= h >> 16; h *= 2246822507u;
-  h ^= h >> 13; h *= 3266489909u;
-  h ^= h >> 16;
-  return static_cast<double>(h) / 4294967296.0;
-}
+// hash01 lived here until 2026-09-03. Its last caller was Random Timing;
+// every chance in Swell is now Weyl or Euclid, and a hash no one calls is
+// a hash someone will call.
 
 // Weyl moved to seabed/weyl.h on 2026-09-02, when Shoal turned out to need the
 // same two slopes for the same reason. Swell keeps the names it always used;

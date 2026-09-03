@@ -194,15 +194,6 @@ const SHAPES = [
  [2,1,1,0,0,0],[1,2,1,0,0,0],[2,2,1,0,0,0],[1,1,2,0,0,0],[1,2,2,0,0,0],[2,0],[2,0,0],[2,2,0]
  ];
 
-/* The engine's hash01(). Every XOR needs >>> 0: JS coerces ^= to signed int32,
-   which would let h go negative and pass every chance test. */
-function hash01(a, b){
-  let h = (Math.imul(a, 2654435761) + Math.imul(b, 40503)) >>> 0;
-  h = (h ^ (h >>> 16)) >>> 0; h = Math.imul(h, 2246822507) >>> 0;
-  h = (h ^ (h >>> 13)) >>> 0; h = Math.imul(h, 3266489909) >>> 0;
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const S_RATCHET = 0x85EBCA6B, S_COUNT = 0xC2B2AE35;
 
 /* The engine's weyl01(): a sawtooth of irrational slope, which is a Euclidean
    rhythm with the threshold taken off. Same two slopes and the same index
@@ -274,10 +265,7 @@ function buildSequence(){
     // wave's rotated step so a roll travels with the phrase.
     // 2 or 4 only: a step split in three lands off every subdivision the rest
     // of the pattern uses, so a stray triplet reads as a mistake.
-    const rolls = key => {
-      if (rRat <= 0 || hash01((seed ^ S_RATCHET) >>> 0, key) >= rRat) return 1;
-      return hash01((seed ^ S_COUNT) >>> 0, key) < 0.6 ? 2 : 4;
-    };
+    const rolls = () => 1;   // Divide retired: every step fires exactly once
     const nA = 1, nM = rolls(g);
 
     // Mirrors ModifierEngine::octaveJump exactly: Euclid over the 32-step span
@@ -322,7 +310,7 @@ function buildSequence(){
           vel:    Math.max(1, Math.min(127, baseVel +
                     (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
           lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
-          nudge:  (rTim > 0 ? hash01((seed ^ 0xCC9E2D51) >>> 0, k) * rTim * 0.33 : 0)
+          nudge:  (rTim > 0 ? weyl01(WEYL_A, wi + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
                   + (s % 2 === 1 ? swing : 0),
           // Mutes is a wave control, so the Anchor is never muted.
           muted:  voice === "a" ? false : !!muted,

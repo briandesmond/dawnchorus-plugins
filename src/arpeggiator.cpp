@@ -230,9 +230,9 @@ void Arpeggiator::stepSequencer() {
   // Humanise, Spread -- is thrown again together on each pass. Folding it into
   // one dial's key instead would have re-rolled that dial alone, which is not
   // what rolling the dice means.
-  const uint32_t seed = 0x5E9'1AB5u
-      ^ (static_cast<uint32_t>(chanceSeed) * 2654435761u)
-      ^ (rerollPerLoop ? static_cast<uint32_t>(loopCount) * 2246822507u : 0u);
+  // The seed used to feed a hash here. Every draw is Weyl now, indexed by
+  // step and phase, so the dice are the timeline itself; the Seed parameter
+  // survives only as the reroll toggle's partner.
 
   // The same dial, read the other way. Spread, Velocity Random and Length
   // Random are arrangements rather than scatterings now, so what Seed does to
@@ -359,7 +359,6 @@ void Arpeggiator::stepSequencer() {
 
     for (size_t i = 0; i < events.size(); i++) {
       const Note& n = events[i];
-      const uint32_t k = static_cast<uint32_t>(currentStep * 61 + i * 7 + 1);
 
       // The index the two even sequences are read at. Consecutive STEPS have to
       // be consecutive here or the spreading is wasted: it is the ordering that
@@ -435,8 +434,12 @@ void Arpeggiator::stepSequencer() {
       // ever late -- dragging a note earlier than its step would need to be
       // scheduled before the step, which the sequencer cannot do.
       double delay = n.sampleOffset * slotSamples + swing;
-      if (randTiming > 0.0f) {
-        delay += hash01(seed ^ 0xCC9E2D51u, k) * randTiming * slotSamples * 0.33;
+      if (weylTiming > 0.0f) {
+        // The same walk as Velocity and Length, one stream over: bit 20 of the
+        // index selects a Weyl stream, so Timing is its own sequence and not a
+        // rotation of Velocity's. This was the last hashed draw in either
+        // product; every chance in Swell and Shoal is now Weyl or Euclid.
+        delay += weyl01(WEYL_A, wi + (1 << 20)) * weylTiming * slotSamples * 0.33;
       }
 
       // Scheduled, not emitted. `delay` is measured from this step boundary and
@@ -817,7 +820,7 @@ void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
                                      bool rerollPerLoopIn) {
   randLength   = std::clamp(len,      0.0f, 1.0f);
   randVelocity = std::clamp(vel,      0.0f, 1.0f);
-  randTiming   = std::clamp(humanize, 0.0f, 1.0f);
+  weylTiming   = std::clamp(humanize, 0.0f, 1.0f);
   randOctave   = std::clamp(octave,   0.0f, 1.0f);
   octaveRange  = std::clamp(range,    0,    2);
   rerollPerLoop = rerollPerLoopIn;

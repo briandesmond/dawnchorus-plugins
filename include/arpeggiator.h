@@ -94,7 +94,7 @@ private:
   bool retrig;
   bool syncToSongPos;
 
-  float randLength = 0.0f, randVelocity = 0.0f, randTiming = 0.0f;
+  float randLength = 0.0f, randVelocity = 0.0f, weylTiming = 0.0f;
   float randOctave = 0.0f;
   float movementMutes = 0.0f;   // Euclidean, not a chance -- see movement.cpp
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
