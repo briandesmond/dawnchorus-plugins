@@ -1,0 +1,113 @@
+#pragma once
+#include <cstdint>
+#include <array>
+#include <cmath>
+#include "seabed/weyl.h"
+
+namespace Arpeggio {
+constexpr int MAX_VOICES = 128;
+constexpr int PATTERN_LENGTH_MAX = 32;
+// Both banks are GENERATED at 64 and then pruned to the 48 that are kept.
+// The generators are unchanged -- the seeds, the rotation-canonical dedup and
+// the evenness ranking all still run over the full set -- and a prune step
+// afterwards drops the ones tools/score identified as the weakest quarter.
+// Scoring the whole bank and then cutting is honest in a way that generating
+// 48 directly would not be: the survivors are chosen, not merely the first 48.
+constexpr int ANCHOR_GENERATED   = 64;
+constexpr int ANCHOR_PATTERNS    = 48;
+constexpr int MOVEMENT_GENERATED = 64;
+constexpr int MOVEMENT_SHAPES    = 48;
+constexpr double NOTE_FREQ_A4 = 440.0;
+constexpr int MIDI_NOTE_A4 = 69;
+
+struct Note {
+  uint8_t key;
+  uint8_t velocity;
+  int32_t noteId;
+  int16_t channel;
+  int32_t sampleOffset;
+  bool on;  // true = note-on, false = note-off
+  Note() : key(0), velocity(0), noteId(-1), channel(0), sampleOffset(0), on(true) {}
+  Note(uint8_t k, uint8_t v, int32_t id, int16_t ch = 0, int32_t offset = 0, bool isOn = true)
+    : key(k), velocity(v), noteId(id), channel(ch), sampleOffset(offset), on(isOn) {}
+};
+
+// Which of the two voices a note belongs to. Swell is duophonic: the Anchor
+// holds one note and Movement holds one, so each voice steals from itself and
+// no more than two notes ever sound together.
+enum class Voice : uint8_t { ANCHOR = 0, MOVEMENT = 1 };
+
+// A note-on awaiting its matching note-off.
+struct ActiveNote {
+  uint8_t key;
+  int32_t noteId;
+  int16_t channel;
+  double samplesRemaining;
+  Voice voice;
+};
+
+enum class HoldMode : uint8_t { HOLD_ALL = 0, LATCH = 1, CHORD = 2, TOGGLE = 3 };
+enum class PlaybackStyle : uint8_t { REPEAT = 0, ARPEGGIATE = 1 };
+// Note Length / Velocity / Velocity Mode are shared by both voices. The two
+// octave controls collapse into SPREAD: Anchor sits at 0 and SPREAD is how
+// many octaves Movement rides above (or below) it.
+enum class ParamID : uint32_t {
+  ANCHOR_PATTERN = 0, ANCHOR_ON = 1,
+
+  MOVEMENT_SHAPE = 2, MOVEMENT_ON = 3, MOVEMENT_STEPS = 4,
+
+  // Each base value sits beside the chance that varies it.
+  NOTE_LENGTH = 5, RAND_LENGTH = 6, VELOCITY = 7, RAND_VELOCITY = 8,
+
+  // How far Spread may throw a note, and how often it does.
+  SPREAD = 9, RAND_OCTAVE = 10,
+
+  HUMANIZE = 11,      // late-nudges the timing
+  MUTES = 12,         // how many of the wave's steps are dropped, spread Euclidean
+
+  RATE = 13, DIVISION = 14, STEPS = 15, SHUFFLE = 16,
+  RETRIG = 17, SYNC_TO_SONG = 18, MTS_ENABLE = 19,
+  WAVE_DRIFT = 20, WAVE_CYCLE = 21, SEED = 22,
+  REROLL_PER_LOOP = 23,
+  APPEARANCE = 24,
+
+  PARAM_COUNT = 25
+};
+
+
+// Rate multipliers for the Division control.
+enum class Division : uint8_t { STRAIGHT = 0, TRIPLET = 1, DOTTED = 2 };
+
+inline double divisionFactor(Division d) {
+  switch (d) {
+    case Division::TRIPLET: return 2.0 / 3.0;
+    case Division::DOTTED:  return 3.0 / 2.0;
+    case Division::STRAIGHT:
+    default:                return 1.0;
+  }
+}
+
+// Deterministic 0..1 from two integers. Used for every "chance" decision so
+// the result is stable for a given (seed, step) and identical in the UI.
+// A std::mt19937 seeded per step would re-initialise 624 words inside the
+// audio callback, which is both slow and needless here.
+inline double hash01(uint32_t a, uint32_t b) {
+  uint32_t h = a * 2654435761u + b * 40503u;
+  h ^= h >> 16; h *= 2246822507u;
+  h ^= h >> 13; h *= 3266489909u;
+  h ^= h >> 16;
+  return static_cast<double>(h) / 4294967296.0;
+}
+
+// Weyl moved to seabed/weyl.h on 2026-09-02, when Shoal turned out to need the
+// same two slopes for the same reason. Swell keeps the names it always used;
+// the definitions -- and the reasoning behind the two constants -- now live in
+// one place that both products compile against.
+using seabed::WEYL_A;
+using seabed::WEYL_B;
+using seabed::weyl01;
+
+inline double midiNoteToFrequency(uint8_t midiNote, double a4Hz = NOTE_FREQ_A4) {
+  return a4Hz * std::pow(2.0, (midiNote - MIDI_NOTE_A4) / 12.0);
+}
+} // namespace Arpeggio

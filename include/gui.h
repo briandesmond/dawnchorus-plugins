@@ -1,0 +1,36 @@
+#pragma once
+
+#include <cstdint>
+
+namespace Arpeggio {
+
+class SwellPlugin;
+
+// Opaque handle to the platform web view. Implemented in gui_mac.mm.
+// Every entry point here is main-thread only.
+struct Gui;
+
+namespace gui {
+
+// The design size, and also the minimum: the layout is dense and does not
+// reflow, so it scales up rather than shrinking below this.
+constexpr uint32_t WIDTH  = 960;
+// 520, not 548: the pattern preview strips are gone (36px), and the picker grid
+// gap went from 4px to the interface's standard 8px (+8px), so the window gives
+// the thumbnails back exactly the size they had.
+constexpr uint32_t HEIGHT = 520;
+
+Gui* create(SwellPlugin* owner);
+void destroy(Gui* g);
+
+// parent is the host's NSView*, from clap_window.cocoa.
+bool setParent(Gui* g, void* parent);
+void setSize(Gui* g, uint32_t w, uint32_t h);
+// The colour WebKit paints behind the page, so a window growing faster than the
+// page repaints shows the interface's ground rather than the host's.
+void setGround(Gui* g, int r, int gr, int b);
+void show(Gui* g);
+void hide(Gui* g);
+
+} // namespace gui
+} // namespace Arpeggio

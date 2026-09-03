@@ -1,0 +1,110 @@
+
+
+<div id="stage">
+<div id="plugin">
+  <div id="hdr">
+    <div id="brand">SWELL</div>
+    <div class="clabel">Duophonic note generator</div>
+    <div class="spacer"></div>
+<div id="gearwrap"><button id="gear" class="power" aria-label="Settings"
+        aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
+        stroke-width="1.15" stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2
+        l1.5-1.1-1.4-2.4-1.8.6a5.5 5.5 0 0 0-1.9-1.1L9.5 1h-3l-.3 1.9a5.5 5.5 0 0 0-1.9 1.1
+        l-1.8-.6L1.1 5.8l1.5 1.1a5.5 5.5 0 0 0 0 2.2l-1.5 1.1 1.4 2.4 1.8-.6a5.5 5.5 0 0 0 1.9 1.1
+        L6.5 15h3l.3-1.9a5.5 5.5 0 0 0 1.9-1.1l1.8.6 1.4-2.4z"/>
+        <circle cx="8" cy="8" r="2.1"/></svg></button><div id="gearmenu" hidden></div></div>
+  </div>
+
+  <div class="panel sb-display" id="seq">
+    <div class="phead">
+      <div class="ptitle">Sequence</div>
+      <div class="field h"><div class="clabel">Rate</div><div id="s-rate"></div></div>
+      <div class="field h"><div class="clabel">Division</div><div id="s-div"></div></div>
+      <div class="spacer"></div>
+    </div>
+    <div class="pbody" id="seqbody" style="padding:6px var(--pad) var(--gap)">
+      <div id="ruler"></div>
+      <div id="lanes"></div>
+    </div>
+  </div>
+
+  <div class="row" id="pickers">
+    <div class="panel anchor sb-display" id="pAnchor">
+      <div class="phead">
+        <div class="ptitle"><span class="hglyph" id="hg-a"></span>Anchor</div>
+        <div class="spacer"></div>
+        <div id="pw-anchor"></div>
+      </div>
+      <div class="pbody">
+        <div class="grid" id="aGrid"></div>
+        <div class="banks" id="aBanks"></div>
+      </div>
+    </div>
+
+    <div class="panel move sb-display" id="pMove">
+      <div class="phead">
+        <div class="ptitle"><span class="hglyph" id="hg-m"></span>Waves</div>
+        <div class="spacer"></div>
+        <div id="pw-move"></div>
+      </div>
+      <div class="pbody">
+        <div class="grid" id="mGrid"></div>
+        <div class="banks" id="mBanks"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" id="bottom">
+    <div class="panel" id="note">
+      <div class="phead"><div class="ptitle">Voices</div></div>
+      <div class="pbody">
+        <div class="ctlrow">
+          <div id="k-len"></div><div id="k-rlen"></div>
+          <div id="k-vel"></div><div id="k-rvel"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- The two dice: how many times a step fires, and whether it sounds at all
+         this pass. Both read 0% = nothing happens, like every other chance
+         control here -- which is why Chance became Skip. -->
+    <div class="panel" id="timing">
+      <div class="phead"><div class="ptitle">Feel</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-swing"></div><div id="k-hum"></div>
+      </div></div>
+    </div>
+
+    <!-- Octave Spread moves the wave and never the Anchor, which holds the root
+         on one rung by design -- so Range carries the wave mark, and sits with
+         the other wave-only sections at the right of the row. -->
+    <div class="panel" id="variation">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-spread"></div><div id="k-roct"></div>
+      </div></div>
+    </div>
+
+    <!-- Which of the grid's steps the wave plays on. Steps lays down k hits,
+         spread Euclidean; Mutes drops m of those, spread Euclidean across the
+         hits themselves. One decision, so one panel -- they were two
+         single-knob panels either side of a divider for a long time, which
+         made a pair of controls look like two unrelated ideas. -->
+    <div class="panel" id="wavepos">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-pos"></span>Steps</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-dens"></div><div id="k-prob"></div>
+      </div></div>
+    </div>
+
+    <!-- And how it travels on its own. -->
+    <div class="panel" id="chance">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-drift"></div><div id="k-cycle"></div>
+      </div></div>
+    </div>
+  </div>
+</div>
+</div>
+

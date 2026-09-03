@@ -1,0 +1,322 @@
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+#import <QuartzCore/QuartzCore.h>   // CATransaction, to stop implicit animation
+
+#include <dlfcn.h>
+#include <array>
+#include <cmath>
+
+#include "gui.h"
+#include "plugin.h"
+
+using Arpeggio::SwellPlugin;
+using Arpeggio::ParameterManager;
+
+// ---------------------------------------------------------------------------
+// Script message handler: the page posts {type,id,value} to
+// window.webkit.messageHandlers.swell. Runs on the main thread.
+// ---------------------------------------------------------------------------
+// A plain WKWebView answers NO to acceptsFirstMouse:, so a click arriving while
+// the plugin window is not key is swallowed by the activation -- which is why
+// the interface needed clicking twice: once to focus the window, once to reach
+// the control. Accepting the first mouse makes that first click land.
+@interface SwellWebView : WKWebView
+@end
+@implementation SwellWebView
+- (BOOL)acceptsFirstMouse:(NSEvent*)event { (void)event; return YES; }
+@end
+
+@interface SwellBridge : NSObject <WKScriptMessageHandler>
+@property (nonatomic, assign) SwellPlugin* owner;
+@end
+
+@implementation SwellBridge
+- (void)userContentController:(WKUserContentController*)controller
+      didReceiveScriptMessage:(WKScriptMessage*)message {
+  (void)controller;
+  if (!self.owner) return;
+  if (![message.body isKindOfClass:[NSDictionary class]]) return;
+
+  NSDictionary* d = (NSDictionary*)message.body;
+  NSString* type  = d[@"type"];
+  if (![type isKindOfClass:[NSString class]]) return;
+
+  // The two messages that are about the window rather than a parameter, so
+  // they carry no parameter id and are answered before one is required.
+  if ([type isEqualToString:@"resize"]) {
+    NSNumber* s = d[@"scale"];
+    if ([s isKindOfClass:[NSNumber class]]) self.owner->uiRequestScale(s.doubleValue);
+    return;
+  }
+  if ([type isEqualToString:@"designheight"]) {
+    NSNumber* h = d[@"h"];
+    if ([h isKindOfClass:[NSNumber class]])
+      self.owner->uiSetDesignHeight(h.unsignedIntValue);
+    return;
+  }
+  if ([type isEqualToString:@"ground"]) {
+    NSNumber* r = d[@"r"], *g = d[@"g"], *b = d[@"b"];
+    if ([r isKindOfClass:[NSNumber class]] && [g isKindOfClass:[NSNumber class]] &&
+        [b isKindOfClass:[NSNumber class]])
+      self.owner->uiGround(r.intValue, g.intValue, b.intValue);
+    return;
+  }
+
+  NSNumber* pid = d[@"id"];
+  if (![pid isKindOfClass:[NSNumber class]]) return;
+
+  const uint32_t id = pid.unsignedIntValue;
+  if ([type isEqualToString:@"param"]) {
+    NSNumber* v = d[@"value"];
+    if ([v isKindOfClass:[NSNumber class]]) self.owner->uiParam(id, v.doubleValue);
+  } else if ([type isEqualToString:@"gestureBegin"]) {
+    self.owner->uiGesture(id, true);
+  } else if ([type isEqualToString:@"gestureEnd"]) {
+    self.owner->uiGesture(id, false);
+  } else if ([type isEqualToString:@"contextmenu"]) {
+    // Coordinates are page pixels from the web view, which is the plugin's own
+    // window -- exactly what popup() wants for an embedded GUI.
+    NSNumber* x = d[@"x"]; NSNumber* y = d[@"y"];
+    if ([x isKindOfClass:[NSNumber class]] && [y isKindOfClass:[NSNumber class]])
+      self.owner->uiContextMenu(id, x.intValue, y.intValue);
+  }
+}
+@end
+
+namespace Arpeggio {
+
+struct Gui {
+  SwellPlugin*  owner   = nullptr;
+  WKWebView*     web     = nil;
+  SwellBridge*  bridge  = nil;
+  NSTimer*       timer   = nil;
+  // The size the host last asked for, which is what get_size has to answer.
+  uint32_t       w       = gui::WIDTH;
+  uint32_t       h       = gui::HEIGHT;
+  bool           loaded  = false;
+  std::array<double, ParameterManager::TOTAL_PARAMS> lastSent{};
+  // 0xFF so the first pump always sends, even when the answer is "nothing set".
+  std::array<uint8_t, ParameterManager::TOTAL_PARAMS> lastInd{};
+  std::array<double,  ParameterManager::TOTAL_PARAMS> lastMod{};
+  int lastDrift = 0;
+  int lastStep = -2;
+  int lastLoop = -1;
+  int lastMts = -1;
+};
+
+namespace {
+
+// The bundle is found from this dylib's own path rather than by identifier, so
+// it works no matter how the host loaded us:
+//   .../Swell.clap/Contents/MacOS/<binary>  ->  .../Contents/Resources
+NSString* resourceDirectory() {
+  Dl_info info;
+  if (dladdr(reinterpret_cast<const void*>(&resourceDirectory), &info) == 0) return nil;
+  if (info.dli_fname == nullptr) return nil;
+
+  NSString* binary   = [NSString stringWithUTF8String:info.dli_fname];
+  NSString* macosDir = [binary stringByDeletingLastPathComponent];
+  NSString* contents = [macosDir stringByDeletingLastPathComponent];
+  return [contents stringByAppendingPathComponent:@"Resources"];
+}
+
+// Push any parameter the audio thread has changed out to the page. Values the
+// page itself just sent are already correct there, and lastSent keeps us from
+// echoing them back mid-drag.
+void pumpToPage(Gui* g) {
+  if (!g || !g->loaded || g->web == nil || g->owner == nullptr) return;
+
+  NSMutableString* js = nil;
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    const double v = g->owner->mirrorValue(i);
+    if (std::fabs(v - g->lastSent[i]) < 1e-9) continue;
+    g->lastSent[i] = v;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
+  }
+  // The playhead moves far more often than any parameter, so it is diffed
+  // separately and only sent when the step actually changes.
+  const int step  = g->owner->playStep();
+  const int loop  = g->owner->playLoop();
+  // Rotate's position comes from the engine rather than being recomputed in
+  // the page. Two implementations of the same sum are two chances to disagree,
+  // and they did.
+  const int drift = g->owner->playDrift();
+  if (step != g->lastStep || loop != g->lastLoop || drift != g->lastDrift) {
+    g->lastStep = step; g->lastLoop = loop; g->lastDrift = drift;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Swell.onPlayhead(%d,%d,%d);", step, loop, drift];
+  }
+
+  // How far modulation has pushed each control. Diffed like the values.
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    const double m = g->owner->modMirrorValue(i);
+    if (std::fabs(m - g->lastMod[i]) < 1e-9) continue;
+    g->lastMod[i] = m;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Swell.onMod(%u,%.10g);", i, m];
+  }
+
+  // What the host has done to each control: mapped to hardware, or automated.
+  // Diffed like everything else here, so it costs nothing when nothing changed.
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    const uint8_t ind = g->owner->indicationValue(i);
+    if (ind == g->lastInd[i]) continue;
+    g->lastInd[i] = ind;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Swell.onIndication(%u,%u);", i, (unsigned)ind];
+  }
+
+  const int mts = g->owner->mtsConnected();
+  if (mts != g->lastMts) {
+    g->lastMts = mts;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Swell.onTuning(%d);", mts];
+  }
+
+  if (js != nil) [g->web evaluateJavaScript:js completionHandler:nil];
+}
+
+} // namespace
+
+namespace gui {
+
+// The colour behind the page, in both places WebKit can paint it: the layer
+// itself, and -- on the systems that have it -- the colour WebKit fills around
+// and under the document while it is catching up with a new size.
+void setGround(Gui* g, int r, int gr, int b) {
+  if (!g || g->web == nil) return;
+  NSColor* c = [NSColor colorWithSRGBRed:r / 255.0 green:gr / 255.0
+                                    blue:b / 255.0 alpha:1.0];
+  g->web.wantsLayer = YES;
+  g->web.layer.backgroundColor = c.CGColor;
+  if ([g->web respondsToSelector:@selector(setUnderPageBackgroundColor:)])
+    g->web.underPageBackgroundColor = c;
+}
+
+Gui* create(SwellPlugin* owner) {
+  if (![NSThread isMainThread]) return nullptr;
+
+  Gui* g = new Gui();
+  g->owner = owner;
+
+  WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
+  g->bridge = [[SwellBridge alloc] init];
+  g->bridge.owner = owner;
+  [cfg.userContentController addScriptMessageHandler:g->bridge name:@"swell"];
+
+  const NSRect frame = NSMakeRect(0, 0, WIDTH, HEIGHT);
+  g->web = [[SwellWebView alloc] initWithFrame:frame configuration:cfg];
+  g->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+
+  // The page paints its own background; stop WebKit drawing white behind it.
+  if ([g->web respondsToSelector:@selector(setValue:forKey:)]) {
+    @try { [g->web setValue:@NO forKey:@"drawsBackground"]; } @catch (...) {}
+  }
+
+  // Transparent is the right answer for a view that has painted, and the wrong
+  // one for a view that is one frame behind a resize: the strip the window has
+  // just grown into shows whatever the host has back there until the page
+  // paints into it. Give the view the interface's own ground colour so that
+  // gap is the same colour as the plugin. The page sends the real value once
+  // it knows its theme -- this is only what stands there until it does.
+  setGround(g, 11, 11, 14);
+
+  NSString* resDir = resourceDirectory();
+  if (resDir == nil) { destroy(g); return nullptr; }
+
+  NSString* htmlPath = [resDir stringByAppendingPathComponent:@"ui.html"];
+  if (![[NSFileManager defaultManager] fileExistsAtPath:htmlPath]) { destroy(g); return nullptr; }
+
+  [g->web loadFileURL:[NSURL fileURLWithPath:htmlPath]
+      allowingReadAccessToURL:[NSURL fileURLWithPath:resDir]];
+
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    g->lastSent[i] = owner->mirrorValue(i);
+    g->lastInd[i]  = 0xFF;                 // force one send after the page loads
+  }
+
+  // 30 Hz is plenty for reflecting host automation; the page owns its own
+  // redraw while the user is interacting.
+  // 60Hz, not 30. A step at 1/8 and 120bpm lasts 250ms, so a 33ms poll put the
+  // playhead up to an eighth of a step behind the sound it was marking.
+  g->timer = [NSTimer scheduledTimerWithTimeInterval:1.0/60.0
+                                             repeats:YES
+                                               block:^(NSTimer* t) {
+    (void)t;
+    if (!g->loaded) {
+      // Wait for the first load to finish before scripting into the page.
+      if (g->web.isLoading) return;
+      g->loaded = true;
+      NSMutableString* js = [NSMutableString string];
+      for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+        const double v = g->owner->mirrorValue(i);
+        g->lastSent[i] = v;
+        [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
+      }
+      [g->web evaluateJavaScript:js completionHandler:nil];
+      return;
+    }
+    pumpToPage(g);
+  }];
+
+  return g;
+}
+
+void destroy(Gui* g) {
+  if (!g) return;
+  if (g->timer) { [g->timer invalidate]; g->timer = nil; }
+  if (g->web) {
+    [g->web.configuration.userContentController removeScriptMessageHandlerForName:@"swell"];
+    [g->web removeFromSuperview];
+    g->web = nil;
+  }
+  if (g->bridge) { g->bridge.owner = nullptr; g->bridge = nil; }
+  delete g;
+}
+
+bool setParent(Gui* g, void* parent) {
+  if (!g || g->web == nil || parent == nullptr) return false;
+  NSView* host = (__bridge NSView*)parent;
+  [g->web removeFromSuperview];
+
+  // Take the container's size, whatever it is. This used to fall back to
+  // 960x520 whenever the container was smaller, which is how the interface
+  // ended up clipped against the right and bottom edges in a host that opens
+  // its window smaller than the design size. The page scales down as happily
+  // as it scales up, so the honest answer is to fill what we were given.
+  //
+  // Tracking it after this point is the autoresizing mask's job and nobody
+  // else's. Watching the container for frame changes and re-setting the frame
+  // from the notification made every resize step land twice, which read as
+  // choppy in a host that resizes smoothly.
+  NSRect b = host.bounds;
+  if (b.size.width < 1.0 || b.size.height < 1.0)
+    b = NSMakeRect(0, 0, g->w, g->h);
+  g->web.frame = NSMakeRect(0, 0, b.size.width, b.size.height);
+
+  [host addSubview:g->web];
+  return true;
+}
+
+void setSize(Gui* g, uint32_t w, uint32_t h) {
+  if (!g || g->web == nil) return;
+  g->w = w; g->h = h;
+
+  // A layer-backed view animates its bounds by default, so every step of a
+  // drag started a quarter-second implicit animation that the next step
+  // interrupted -- the view was always chasing a frame it never reached, which
+  // is what read as flicker. Setting the frame inside a transaction with
+  // actions disabled makes each step land immediately.
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  g->web.frame = NSMakeRect(0, 0, w, h);
+  [CATransaction commit];
+  // The page scales itself from its own resize handler; nothing to push here.
+}
+
+void show(Gui* g) { if (g && g->web) g->web.hidden = NO; }
+void hide(Gui* g) { if (g && g->web) g->web.hidden = YES; }
+
+} // namespace gui
+} // namespace Arpeggio

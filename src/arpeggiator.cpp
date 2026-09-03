@@ -1,0 +1,826 @@
+#include "arpeggiator.h"
+#include <algorithm>
+#include <cmath>
+#include <random>
+
+namespace Arpeggio {
+
+Arpeggiator::Arpeggiator(double sr)
+  : sampleRate(sr), tempo(120.0), samplesPerStep(0.0), sampleCounter(0.0),
+    anchorPattern(0), anchorNoteLength(1.0f), anchorVelocity(100), anchorOctave(0),
+    movementShape(0), movementDensity(0.5f),
+    movementNoteLength(1.0f), movementVelocity(100), movementOctave(1),
+    rate(0.25f), patternLength(16), shuffle(0.5f), retrig(false), syncToSongPos(false),
+    currentStep(0), nextNoteId(0), wasPlaying(false) {
+  // Never allocate on the audio thread. Two voices x 4 ratchet slots is the
+  // worst case in flight; the rest is headroom.
+  activeNotes.reserve(64);
+  pendingNotes.reserve(64);
+  scratchChord.reserve(32);
+  scratchAnchorNotes.reserve(8);
+  scratchPool.reserve(32);
+  scratchAnchorEvents.reserve(8);
+  scratchMovementEvents.reserve(16);
+  computeSamplesPerStep();
+}
+
+void Arpeggiator::setSampleRate(double sr) {
+  sampleRate = sr;
+  computeSamplesPerStep();
+}
+
+void Arpeggiator::setTempo(double bpm) {
+  if (bpm <= 0.0) return;
+  // Called every block, so do nothing at all while the tempo is steady --
+  // otherwise the re-phase below would run continuously.
+  if (bpm == tempo) return;
+
+  const double oldSamplesPerStep = samplesPerStep;
+  tempo = bpm;
+  computeSamplesPerStep();
+
+  // Put the step boundary back on the beat, exactly as a Rate or Division
+  // change does. A tempo change alters how many samples a step is worth while
+  // one is already part-way through, so the count that was accumulating no
+  // longer means what it did. Left alone during a tempo ramp the sequencer
+  // recomputed the target underneath the running step every block and each
+  // step finished early -- about 0.49 of a beat instead of 0.5 at 1/8 -- so
+  // the pattern walked steadily off the grid for as long as the ramp lasted.
+  if (hadNotes && samplesPerStep != oldSamplesPerStep)
+    rephaseToBeat(oldSamplesPerStep);
+}
+
+// The base wait before the first step. It has to be long enough to CATCH the
+// second note of a roll -- once one extra key lands inside the window, each
+// further key extends it and the whole strum gathers. Too short and the chain
+// never starts, which is exactly how a 32 ms roll slipped through a 22 ms
+// window and sounded its third as the root.
+double Arpeggiator::settleWindow() const {
+  return std::min(sampleRate * 0.035, samplesPerStep * 0.5);
+}
+
+void Arpeggiator::computeSamplesPerStep() {
+  if (sampleRate <= 0.0 || tempo <= 0.0 || rate <= 0.0f) {
+    samplesPerStep = 0.0;
+    return;
+  }
+  // rate is a fraction of a whole note: 0.25 = quarter note.
+  const double samplesPerWhole = (60.0 * sampleRate / tempo) * 4.0;
+  samplesPerStep = samplesPerWhole * static_cast<double>(rate);
+}
+
+void Arpeggiator::setTransportInfo(double posBeats, bool isPlaying, bool valid) {
+  if (!isPlaying && wasPlaying) {
+    currentStep = 0;
+    sampleCounter = 0.0;
+  }
+
+  // A transport that JUMPS -- the host looping a section, or someone dragging
+  // the playhead -- re-anchors Rotate.
+  //
+  // The drift is "the song step the pattern was armed to, plus the steps taken
+  // since", and a jump leaves that describing a place the song has already
+  // left. Looping is not an edge case: a DAW does it every few bars, all day.
+  // Left alone, the turn walked by however long the loop was, every time it
+  // came round.
+  //
+  // Detected rather than assumed: a backward move of any size is a jump, and so
+  // is a forward one larger than a beat -- far more than the fraction of a beat
+  // one block advances, and far less than any seek worth the name.
+  const double beatsPerStep = static_cast<double>(rate) * 4.0;
+  if (valid && songPosValid && songStepKnown && hadNotes && beatsPerStep > 0.0) {
+    const double delta = posBeats - songPosBeats;
+    if (delta < -1e-6 || delta > 1.0) {
+      // +1 for the same reason rephaseToBeat carries one: floor() is the step
+      // the transport is INSIDE, and the step that actually sounds next is the
+      // one after it. Without it the turn landed half a beat early -- one step
+      // at 1/8 -- which is precisely the off-by-one this engine has produced
+      // three times now under three different names.
+      const long long whole =
+          static_cast<long long>(std::floor(posBeats / beatsPerStep));
+      songStepAtStart = whole + 1 - stepsElapsed;
+    }
+  }
+
+  wasPlaying = isPlaying;
+  songPosBeats = posBeats;
+  songPosValid = valid;
+}
+
+void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) {
+  outputNotes.clear();
+
+  // A voice that has just been switched off closes out whatever it is holding.
+  // Letting the note play out its length instead meant powering a voice down
+  // could leave it sounding for up to four steps, and with the chord still held
+  // there is nothing else coming along to stop it.
+  if (anchorReleasePending) {
+    releaseVoice(outputNotes, Voice::ANCHOR, 0);
+    anchorReleasePending = false;
+  }
+  if (movementReleasePending) {
+    releaseVoice(outputNotes, Voice::MOVEMENT, 0);
+    movementReleasePending = false;
+  }
+
+  if (samplesPerStep <= 0.0) {
+    return;
+  }
+
+  if (!chordState.hasNotes()) {
+    // Chord released: close out anything still ringing.
+    releaseAllNotes(outputNotes, 0);
+    hadNotes = false;
+    settling = false;
+    lastFired = -1;
+    return;
+  }
+
+  // First key of a new chord. Without this the first step waits for the next
+  // step boundary, which is up to a whole step away -- half a second at 1/4 and
+  // 120bpm -- so the arpeggio appears to start late, or not at all on a short
+  // press. Marking the step as already due sounds it on this very sample.
+  if (!hadNotes) {
+    // Sync to Song Position: start where the timeline already is, so the
+    // pattern lines up with the grid however late you come in. Without a
+    // valid host position this falls back to starting at step 1.
+    loopCount = 0;
+    lastFiredLoop = 0;
+    lastFiredDrift = 0;
+    stepsElapsed = 0;
+    // Synced, the timeline decides the step AND its phase -- see armFirstStep.
+    if (!(syncToSongPos && songPosValid && wasPlaying) && retrig) {
+      currentStep = 0;
+    }
+
+    // Hold the first step until the chord has stopped arriving, so a rolled
+    // chord is complete before the Anchor picks a root. Without this the arp
+    // fires on whichever key landed first -- roll a C major from the third and
+    // the first Anchor note is an E.
+    armFirstStep(settleWindow());
+    settling = true;
+    settleSpent = settleWindow();
+    settleChordSize = chordState.getNoteCount();
+  }
+  hadNotes = true;
+
+  // Still gathering: every key that joins restarts the window, up to a ceiling,
+  // so a slow strum lands whole while a single note still starts promptly.
+  if (settling) {
+    const int size = chordState.getNoteCount();
+    if (size > settleChordSize) {
+      settleChordSize = size;
+      if (settleSpent + settleWindow() <= sampleRate * 0.12) {
+        settleSpent += settleWindow();
+        // Re-aimed, not simply pushed back: shoving the counter to a fixed
+        // distance from NOW would throw away the grid alignment that
+        // armFirstStep just established, and a rolled chord would land off the
+        // beat by however long the roll took.
+        armFirstStep(settleWindow());
+      }
+    }
+  }
+
+  double consumed = 0.0;
+  const double blockLength = static_cast<double>(sampleCount);
+
+  while (consumed < blockLength) {
+    const double untilNextStep = samplesPerStep - sampleCounter;
+    const double remaining = blockLength - consumed;
+
+    // Strictly less-than: a step landing exactly on the block boundary belongs
+    // to the NEXT block at offset 0. Firing it here would emit an event at
+    // time == frames_count, which is out of range, and sound the step twice.
+    if (untilNextStep < remaining) {
+      advanceActiveNotes(outputNotes, untilNextStep, static_cast<int32_t>(consumed));
+      advancePendingNotes(outputNotes, untilNextStep, static_cast<int32_t>(consumed));
+      consumed += untilNextStep;
+      sampleCounter = 0.0;
+      stepSequencer();
+      // Anything the step scheduled for the step boundary itself is due now.
+      advancePendingNotes(outputNotes, 0.0, static_cast<int32_t>(consumed));
+    } else {
+      advanceActiveNotes(outputNotes, remaining, static_cast<int32_t>(consumed));
+      advancePendingNotes(outputNotes, remaining, static_cast<int32_t>(consumed));
+      sampleCounter += remaining;
+      consumed = blockLength;
+    }
+  }
+
+  std::stable_sort(outputNotes.begin(), outputNotes.end(),
+                   [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
+}
+
+// Decides what this step plays and schedules it. Nothing is emitted here: the
+// notes of a step are spread across the step, which is far wider than a host
+// buffer, so they go into the pending queue and surface in the buffer they land
+// in. See PendingNote.
+void Arpeggiator::stepSequencer() {
+  chordState.collectActiveNotes(scratchChord);
+  const std::vector<uint8_t>& chordNotes = scratchChord;
+  if (chordNotes.empty()) return;
+
+  // One seed for every chance decision, and it is the Seed control -- nothing
+  // else. It used to be derived from anchorPattern and movementShape, so
+  // browsing Anchor patterns silently re-rolled everything; choosing a pattern
+  // should change that pattern and nothing else. Seed is the one dial that is
+  // ALLOWED to re-roll the lot, which is the whole point of it.
+  // Re-roll Each Loop moves the seed itself rather than any one decision, so
+  // every chance in the plugin -- Skip, Length Random, Velocity Random,
+  // Humanise, Spread -- is thrown again together on each pass. Folding it into
+  // one dial's key instead would have re-rolled that dial alone, which is not
+  // what rolling the dice means.
+  const uint32_t seed = 0x5E9'1AB5u
+      ^ (static_cast<uint32_t>(chanceSeed) * 2654435761u)
+      ^ (rerollPerLoop ? static_cast<uint32_t>(loopCount) * 2246822507u : 0u);
+
+  // The same dial, read the other way. Spread, Velocity Random and Length
+  // Random are arrangements rather than scatterings now, so what Seed does to
+  // them is ROTATE: neighbouring values are neighbouring rotations of one
+  // figure instead of unrelated draws. Only Humanise still takes the hash --
+  // its whole job is to have no pattern, and an evenly spread set of timing
+  // offsets is a wobble you can hear coming.
+  //
+  // A variant is five steps of rotation. Five because it is coprime with the
+  // 32-step span, so the eight variants land on eight genuinely different
+  // rotations instead of folding onto each other the way a stride of four
+  // would -- at a Spread of eight thrown steps the figure repeats every four,
+  // and all eight variants would have come out identical.
+  //
+  // Change Each Loop then means exactly what it says: the next pass plays the
+  // next variant. One control picks where to start and the other decides
+  // whether it stays there, which is one idea rather than two.
+  const int variant = chanceSeed
+      + (rerollPerLoop ? static_cast<int>(loopCount % 4096) : 0);
+  const int phase = variant * 5;
+
+  // --- Anchor ---
+  scratchAnchorNotes.clear();
+  if (anchorEnabled)
+    anchor.collectStep(anchorPattern, currentStep, chordNotes, anchorOctave,
+                       scratchAnchorNotes);
+  const std::vector<uint8_t>& anchorNotes = scratchAnchorNotes;
+
+  // Velocity is the value the control is set to, full stop -- a MIDI velocity
+  // in 1..127 rather than a signed offset on however hard the key was struck.
+  //
+  // The consequence is deliberate and worth naming: the plugin no longer passes
+  // your playing dynamics through. Every note it emits carries the set value.
+  // For an arpeggiator that is usually what you want, because you hold a chord
+  // and the sequencer decides the rhythm; if you want the keyboard back, that is
+  // a separate control, not this one.
+  auto velFor = [](uint8_t /*chordNote*/, int value) {
+    return static_cast<uint8_t>(std::clamp(value, 1, 127));
+  };
+
+  std::vector<Note>& anchorEvents = scratchAnchorEvents;
+  anchorEvents.clear();
+  for (uint8_t note : anchorNotes) {
+    const int unshifted = static_cast<int>(note) - (anchorOctave * 12);
+    const uint8_t src = static_cast<uint8_t>(std::clamp(unshifted, 0, 127));
+    anchorEvents.emplace_back(note, velFor(src, anchorVelocity), nextNoteId++);
+  }
+
+  // --- Movement ---
+  // Everything above the root, every step. The Anchor owns the root and only
+  // the root, so the two voices never contend for the same note.
+  // Rotate plus whatever Drift is adding this loop. Everything the wave does --
+  // its gate, its slot, its octave jumps, its ratchets -- keys off this single
+  // number, so the phrase moves as one piece.
+  const int thisDrift = driftOffset();
+  const int effRotate = thisDrift;
+
+  // The wave's own timeline, wrapped like its gate so every chance decision
+  // rides the same carousel. Without the wrap the rolls and octave jumps kept
+  // walking into new ground while the triggers came round, so a rotation that
+  // should have repeated exactly came back wearing different ornaments.
+  const int waveSpan = PATTERN_LENGTH_MAX;   // the grid, not the loop length
+  int waveStep = (currentStep - effRotate) % waveSpan;
+  if (waveStep < 0) waveStep += waveSpan;
+
+  MovementEngine::collectDanceNotes(chordNotes, scratchPool);
+  const std::vector<uint8_t>& movementPool = scratchPool;
+  std::vector<Note>& movementEvents = scratchMovementEvents;
+  movementEvents.clear();
+  if (movementEnabled)
+    movement.collectMovement(
+      movementShape, currentStep, patternLength, movementDensity,
+      effRotate, movementPool, movementMutes, movementOctave,
+      velFor(0, movementVelocity),
+      nextNoteId++, movementEvents);
+
+  // --- Chance ---------------------------------------------------------------
+  // Every one of these applies to both voices; there is no per-voice targeting.
+  //
+
+  // Mutes used to live here, as a dice roll against the wave's rotated step.
+  // It is Euclidean now and belongs to the gate, so it is applied in
+  // movement.cpp alongside Steps -- the two are one decision about which of
+  // the wave's steps sound, and splitting them across two files was the reason
+  // Rotate appeared to shuffle notes rather than slide them.
+
+  // Octave Jump moves MOVEMENT only. It used to move the Anchor too, which
+  // relocated the root by whole octaves at random -- the same note name in a
+  // different register, which reads as the Anchor "changing note". The Anchor
+  // exists to be the fixed reference, and the graph draws it on one rung, so
+  // it stays put.
+  // Keyed on the ROTATED step, like the gate and the slot choice. Octave Spread
+  // belongs to Movement alone, so it has to travel with the phrase: keyed on
+  // absolute time, rotating slid the notes along but left the jumps nailed to
+  // the timeline, and a phrase you had shaped came apart as you turned Rotate.
+  //
+  // Ratchet and Probability stay on absolute time deliberately -- both voices
+  // share them, and keying them to Movement's rotation would pull the Anchor's
+  // ratchets around with a control that is meant to move Movement only.
+  const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveStep, phase);
+  if (jump != 0) {
+    for (auto& n : movementEvents) {
+      n.key = static_cast<uint8_t>(
+          std::clamp(static_cast<int>(n.key) + jump * 12, 0, 127));
+    }
+  }
+
+  // --- Emit -----------------------------------------------------------------
+  // A ratchet marks its repeats with a slot index. Divide the step by the
+  // number of slots so the repeats land in sequence; without this they would
+  // all fire on the same sample and sound like one stacked chord.
+  // Swing: hold every second step back. This was stored and never read, so
+  // the Shuffle control did nothing at all until now.
+  const double swing = (currentStep % 2 == 1)
+      ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
+
+  auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice) {
+    if (events.empty()) return;
+
+    int slots = 1;
+    for (const auto& n : events) slots = std::max(slots, n.sampleOffset + 1);
+
+    const double slotSamples = samplesPerStep / slots;
+
+    for (size_t i = 0; i < events.size(); i++) {
+      const Note& n = events[i];
+      const uint32_t k = static_cast<uint32_t>(currentStep * 61 + i * 7 + 1);
+
+      // The index the two even sequences are read at. Consecutive STEPS have to
+      // be consecutive here or the spreading is wasted: it is the ordering that
+      // stops three loud notes landing in a row, not the distribution alone.
+      // A ratchet's repeats are offset by a stride rather than given their own
+      // sequence, so they differ from each other without breaking that order.
+      const long long wi = static_cast<long long>(currentStep) + phase
+                         + static_cast<long long>(i) * 13;
+
+      // Random Velocity: +/- up to 45 either side, scaled by the amount.
+      // Evenly spread rather than hashed, so the amount you dial is the range
+      // you actually hear used, instead of a range the draws happen to clump in.
+      int vel = n.velocity;
+      if (randVelocity > 0.0f) {
+        vel += static_cast<int>((weyl01(WEYL_A, wi) * 2.0 - 1.0)
+                                * randVelocity * 45.0);
+      }
+
+      // Random Length: up to +/-75% around the set length.
+      //
+      // A ratchet is a run of separate attacks, so its notes are capped short
+      // of their slot. At Note Length 1.0 they would otherwise butt up against
+      // each other and a sustaining patch would render the whole ratchet as
+      // one held note instead of a burst.
+      // A rolled note is the same length whatever the roll's count. It used to
+      // be a fraction of its SLOT, so a two-hit roll played notes twice as long
+      // as a four-hit one -- the graph drew them at 10.1, 6.4 and 4.55 pixels
+      // and the bursts read as three different objects rather than the same
+      // gesture repeated. The count is carried by how many marks there are.
+      //
+      // MAX_ROLL is the tightest a roll gets, so the reference length is the
+      // one a four-hit roll always had; the shorter counts come down to meet it.
+      constexpr int MAX_DIVIDE = 4;
+      const double scale = slots > 1
+          ? std::min(static_cast<double>(lengthScale), 0.85)
+          : static_cast<double>(lengthScale);
+      const double unit = slots > 1 ? samplesPerStep / MAX_DIVIDE : slotSamples;
+      double len = unit * scale;
+      if (randLength > 0.0f) {
+        // A different slope from Velocity's, not the same one at an offset:
+        // two controls sharing a slope are rotations of one walk, and would
+        // rise and fall together in a way you can hear.
+        const double h = weyl01(WEYL_B, wi) * 2.0 - 1.0;          // -1..1
+        // Land on the same quarter-step grid the Length control itself moves
+        // on. Unquantised, Random handed out lengths like 0.83 of a step --
+        // values Length cannot be set to by hand, so a result you liked was not
+        // reachable, and against a grid of quarters the notes read as slightly
+        // wrong rather than deliberately varied.
+        //
+        // Only when there is a whole step to divide: a ratchet's notes are a
+        // fraction of a slot and are all shorter than the quantum, so rounding
+        // them would stretch every one to the same length.
+        if (slots == 1 && samplesPerStep > 0.0) {
+          const double quantum = 0.25 * samplesPerStep;
+          // Scale the RANGE in quarter-steps, not the length. Rounding the
+          // result of a continuous scaling meant a small Random moved a note by
+          // less than half a quantum and rounded straight back, so the first
+          // third of this knob's travel did nothing at all -- and at short
+          // Lengths, the first two thirds.
+          //
+          // A floor of one quantum makes the smallest setting audible: at a
+          // range of one, half the notes hold and the rest go a quarter-step
+          // either way, which is what a gentle Random should sound like.
+          const double range = std::max(1.0, len * randLength * 0.75 / quantum);
+          const double q = std::round(len / quantum) + std::round(h * range);
+          len = std::max(1.0, q) * quantum;
+        } else {
+          len *= 1.0 + h * randLength * 0.75;
+        }
+      }
+
+      // Random Timing: push the note late by up to a third of its slot. Only
+      // ever late -- dragging a note earlier than its step would need to be
+      // scheduled before the step, which the sequencer cannot do.
+      double delay = n.sampleOffset * slotSamples + swing;
+      if (randTiming > 0.0f) {
+        delay += hash01(seed ^ 0xCC9E2D51u, k) * randTiming * slotSamples * 0.33;
+      }
+
+      // Scheduled, not emitted. `delay` is measured from this step boundary and
+      // is routinely larger than the whole host buffer, so the note has to wait
+      // for the buffer it actually belongs in.
+      scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
+                   std::max(1.0, len), delay, voice);
+    }
+  };
+
+  emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR);
+  emit(movementEvents, movementNoteLength, Voice::MOVEMENT);
+
+  settling = false;          // the pattern is under way; stop gathering
+  lastFired = currentStep;
+  lastFiredLoop = loopCount;
+  lastFiredDrift = thisDrift;      // what THIS step played, not the next one
+  stepsElapsed++;
+  currentStep++;
+  if (currentStep >= patternLength) {
+    currentStep = 0;
+    loopCount++;          // fresh probability roll on the next pass
+  }
+}
+
+void Arpeggiator::startNote(std::vector<Note>& out, uint8_t key, uint8_t velocity,
+                            double lengthSamples, int32_t sampleOffset, double delay,
+                            Voice voice) {
+  stealVoice(out, voice, sampleOffset);
+
+  const int32_t id = nextNoteId++;
+  out.emplace_back(key, velocity, id, 0, sampleOffset, true);
+
+  // The countdown runs from the step boundary, not from the note. A note that
+  // begins `delay` samples into the step must carry that delay or it loses
+  // exactly that much sounding time -- which silenced the last note of every
+  // ratchet outright, and quietly shortened every swung or humanised note.
+  activeNotes.push_back(ActiveNote{key, id, 0,
+                                   std::max(1.0, delay + lengthSamples), voice});
+}
+
+void Arpeggiator::scheduleNote(uint8_t key, uint8_t velocity,
+                               double lengthSamples, double delay, Voice voice) {
+  pendingNotes.push_back(PendingNote{key, velocity, std::max(0.0, delay),
+                                     lengthSamples, voice});
+}
+
+// Swell is duophonic: one note from the Anchor, one from Movement, and never
+// more. A Note Length above 1 runs a note past the start of the next one on the
+// same voice, which stacked two, three, four copies of the Anchor -- audible as
+// a chord where the design promises a line. Each voice therefore ends what it
+// is holding at the instant it starts something new.
+void Arpeggiator::stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset) {
+  for (auto it = activeNotes.begin(); it != activeNotes.end();) {
+    if (it->voice == voice) {
+      // Same sample as the new note-on, emitted first. Events at equal times
+      // keep the order they were pushed in, so the instrument sees the release
+      // before the retrigger.
+      out.emplace_back(it->key, 0, it->noteId, it->channel, sampleOffset, false);
+      it = activeNotes.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void Arpeggiator::advancePendingNotes(std::vector<Note>& out, double samples, int32_t blockOffset) {
+  for (auto it = pendingNotes.begin(); it != pendingNotes.end();) {
+    it->samplesUntil -= samples;
+    if (it->samplesUntil <= 0.0) {
+      // Where inside this chunk it falls. samplesUntil has gone negative by the
+      // overshoot, so adding it back gives the exact position.
+      const double into = std::clamp(samples + it->samplesUntil, 0.0, samples);
+      const int32_t off = blockOffset + static_cast<int32_t>(into);
+
+      // The active-note pass for this chunk has already run, so the new note's
+      // countdown does not start ticking until the chunk ends. Rather than hand
+      // startNote a negative credit -- which max(1.0, ...) then swallowed, so a
+      // note SHORTER than the rest of the chunk could not end inside it and was
+      // left ringing until the next note stole it -- give the note its full
+      // length and settle the rest of this chunk right here.
+      startNote(out, it->key, it->velocity, it->lengthSamples, off, 0.0, it->voice);
+      const double left = samples - into;          // chunk still to account for
+      if (!activeNotes.empty() && left > 0.0) {
+        ActiveNote& an = activeNotes.back();
+        an.samplesRemaining -= left;
+        if (an.samplesRemaining <= 0.0) {
+          // It begins and ends inside this chunk, so its note-off belongs here.
+          const int32_t end = off + static_cast<int32_t>(it->lengthSamples);
+          out.emplace_back(an.key, 0, an.noteId, an.channel, end, false);
+          activeNotes.pop_back();
+        }
+      }
+      it = pendingNotes.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void Arpeggiator::advanceActiveNotes(std::vector<Note>& out, double samples, int32_t blockOffset) {
+  for (auto it = activeNotes.begin(); it != activeNotes.end();) {
+    it->samplesRemaining -= samples;
+    if (it->samplesRemaining <= 0.0) {
+      const int32_t offset = blockOffset + static_cast<int32_t>(std::max(0.0, samples + it->samplesRemaining));
+      out.emplace_back(it->key, 0, it->noteId, it->channel, offset, false);
+      it = activeNotes.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void Arpeggiator::releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset) {
+  for (const auto& an : activeNotes) {
+    out.emplace_back(an.key, 0, an.noteId, an.channel, sampleOffset, false);
+  }
+  activeNotes.clear();
+
+  // Drop anything still waiting its turn. Letting a scheduled note through
+  // after the keys are up would sound a note out of nowhere.
+  pendingNotes.clear();
+}
+
+void Arpeggiator::releaseVoice(std::vector<Note>& out, Voice voice,
+                               int32_t sampleOffset) {
+  stealVoice(out, voice, sampleOffset);
+  // Anything of that voice's still waiting its turn goes too, or a note the
+  // sequencer decided on before the switch sounds after it.
+  for (auto it = pendingNotes.begin(); it != pendingNotes.end();) {
+    it = (it->voice == voice) ? pendingNotes.erase(it) : it + 1;
+  }
+}
+
+// deactivate() hands us no output stream, so there is nothing to emit into --
+// the most we can do is make sure none of this survives to confuse a later
+// activate(). Whether the notes already sounding downstream get stopped is the
+// host's call at that point, not ours.
+void Arpeggiator::panic() {
+  activeNotes.clear();
+  pendingNotes.clear();
+  chordState.allNotesOff();
+  hadNotes = false;
+  settling = false;
+  lastFired = -1;
+}
+
+void Arpeggiator::updateAnchorParams(int pattern, bool enabled, float noteLength,
+                                     uint8_t velocity, int8_t octave) {
+  anchorPattern = std::clamp(pattern, 0, ANCHOR_PATTERNS - 1);
+  if (anchorEnabled && !enabled) anchorReleasePending = true;
+  anchorEnabled = enabled;
+  anchorNoteLength = std::clamp(noteLength, 0.1f, 4.0f);
+  anchorVelocity = velocity;
+  anchorOctave = std::clamp<int8_t>(octave, -2, 2);
+}
+
+void Arpeggiator::updateMovementParams(int shape, bool enabled, float density,
+                                       float mutes, float noteLength,
+                                       uint8_t velocity, int8_t octave) {
+  movementShape = std::clamp(shape, 0, MOVEMENT_SHAPES - 1);
+  if (movementEnabled && !enabled) movementReleasePending = true;
+  movementEnabled = enabled;
+  movementDensity = std::clamp(density, 0.0f, 1.0f);
+  movementMutes = std::clamp(mutes, 0.0f, 1.0f);
+  movementNoteLength = std::clamp(noteLength, 0.1f, 4.0f);
+  movementVelocity = velocity;
+  movementOctave = std::clamp<int8_t>(octave, -2, 2);
+}
+
+// Changing Rate or Division changes how long a step lasts. The counter that
+// measures the current step does not know that, so it carried on holding a
+// count taken against the OLD length: switch 1/8 to 1/16 halfway through a step
+// and the count is already past the new step's end, so the sequencer fires at
+// once and every step after that sits wherever that accident left it. The
+// pattern kept playing, just no longer on the beat.
+//
+// Re-derive the phase from the host's timeline instead, so the next step lands
+// on the grid. Only when the length actually changed -- this runs on every
+// parameter edit, and re-phasing on all of them would nudge the sequencer
+// every time any knob moved.
+// Where the first step of a new chord lands, given the chord needs `wait`
+// samples to gather before anything sounds.
+//
+// Unsynced this is simply `wait` from now: the pattern starts when you play,
+// which is what an arpeggiator with no timeline should do.
+//
+// Synced, the step has to land on the GRID. This used to take only the step
+// INDEX from the song position and then set the phase to `wait` from the key
+// press, so pressing a third of a step late ran every note a third of a step
+// late for as long as the chord was held, and nothing ever pulled it back --
+// the pattern was in time with your fingers instead of with the bar. Even a
+// press exactly on the beat came out a settle window late.
+//
+// Aim at the next grid line instead -- INCLUDING the one we are standing on.
+//
+// It briefly skipped forward to the next line whenever the current one was
+// closer than the settle window, so the chord always had its full gathering
+// time. That is wrong for the way the plugin is actually driven: notes from a
+// clip land exactly on grid lines, so the skip fired on every one of them and
+// cost the downbeat a whole step. Notes from a clip also arrive together, in
+// one block, so there is nothing to gather -- the wait was buying protection
+// that was not needed and paying for it with the first note.
+//
+// A chord rolled by hand still gathers, because a roll does not begin exactly
+// on a line: the first key lands somewhere inside the step, the line is some
+// distance off, and the keys that follow arrive before it -- and if they are
+// slow, the settle extension above re-aims at a later line. The case this
+// gives up is a roll begun precisely on a grid line, which fires on that line
+// with whatever was held at the time. That is the correct reading of playing
+// exactly on the beat.
+void Arpeggiator::armFirstStep(double wait) {
+  const double beatsPerStep = static_cast<double>(rate) * 4.0;
+  if (syncToSongPos && songPosValid && wasPlaying &&
+      samplesPerStep > 0.0 && beatsPerStep > 0.0) {
+    const double inSteps = songPosBeats / beatsPerStep;
+    const double frac    = inSteps - std::floor(inSteps);
+    // ceil, not floor+1: standing exactly on a line, THAT line is the next one
+    // and the note sounds now.
+    const double line   = std::ceil(inSteps);
+    const double toNext = (line - inSteps) * samplesPerStep;
+    const double index  = line;
+    (void)frac;
+    currentStep = static_cast<int>(std::fmod(index, static_cast<double>(patternLength)));
+    if (currentStep < 0) currentStep += patternLength;
+    // The song step this pattern begins on. Rotate is reckoned from here, so
+    // its turns land on the song's divisions rather than on whatever the
+    // transport happened to read when the question was asked.
+    songStepAtStart = static_cast<long long>(line);
+    songStepKnown = true;
+    sampleCounter = samplesPerStep - toNext;
+    return;
+  }
+  songStepKnown = false;          // free-running: count from the chord instead
+  sampleCounter = samplesPerStep - wait;
+}
+
+void Arpeggiator::rephaseToBeat(double oldSamplesPerStep) {
+  if (samplesPerStep <= 0.0) return;
+
+  if (songPosValid && wasPlaying) {
+    const double beatsPerStep = static_cast<double>(rate) * 4.0;
+    if (beatsPerStep > 0.0) {
+      const double inSteps = songPosBeats / beatsPerStep;
+      const double whole = std::floor(inSteps);
+      sampleCounter = (inSteps - whole) * samplesPerStep;
+      if (syncToSongPos) {
+        // whole is the step the transport is INSIDE. The counter above still
+        // has (1 - frac) of a step to run, and stepSequencer plays currentStep
+        // when it gets there -- so the step that actually sounds next is the
+        // one AFTER this one.
+        //
+        // Setting it to `whole` put the pattern one step behind the bar on
+        // every rate change. It survived because the check for this only
+        // measured PHASE, which stayed perfect: the notes were still exactly on
+        // the grid, just playing the wrong step of the pattern. Reported by
+        // hand as the Anchor no longer being where it should be after going
+        // 1/8 -> 1/16 and back.
+        int s = static_cast<int>(std::fmod(whole + 1.0, static_cast<double>(patternLength)));
+        if (s < 0) s += patternLength;
+        currentStep = s;
+
+        // Re-anchor Rotate to the song at the same moment.
+        //
+        // The drift is "the song step the pattern was armed to, plus the steps
+        // taken since". A Rate change breaks that sum: it alters what a step is
+        // WORTH, so the steps counted before the change no longer measure the
+        // same distance as the ones after, and the turn slides -- 1/8 to 1/16
+        // and back moved it from beat 16 to beat 14.
+        //
+        // Adjust the ANCHOR, not the counter. stepsElapsed is still the
+        // free-running clock for the unsynced case, and resetting it here would
+        // restart Rotate for anyone playing without a transport; shifting the
+        // anchor by the same amount leaves that alone and makes the sum come
+        // out right again.
+        //
+        // Length is safe either way and always was: it moves where the loop
+        // ends, not how long a step lasts.
+        songStepAtStart = static_cast<long long>(whole) + 1 - stepsElapsed;
+        songStepKnown = true;
+      }
+      return;
+    }
+  }
+
+  // Free-running, with no timeline to consult: keep the same fraction of the
+  // way through the step, so it neither fires instantly nor stalls.
+  const double frac = oldSamplesPerStep > 0.0
+      ? std::min(1.0, sampleCounter / oldSamplesPerStep) : 0.0;
+  sampleCounter = frac * samplesPerStep;
+}
+
+void Arpeggiator::updateGlobalParams(float r, int steps, float sh,
+                                     bool rt, bool sync) {
+  const float newRate = std::clamp(r, 0.015625f, 1.0f);
+  const bool lengthChanged = (newRate != rate);
+  const double oldSamplesPerStep = samplesPerStep;
+  rate = newRate;                          // 1/64 .. 1/1
+  patternLength = std::clamp(steps, 4, PATTERN_LENGTH_MAX);
+  shuffle = std::clamp(sh, 0.5f, 0.75f);
+  retrig = rt;
+  syncToSongPos = sync;
+  if (currentStep >= patternLength) currentStep = 0;
+  computeSamplesPerStep();
+
+  if (lengthChanged && hadNotes) rephaseToBeat(oldSamplesPerStep);
+}
+
+void Arpeggiator::setChanceSeed(int s) { chanceSeed = std::clamp(s, 0, 7); }
+
+void Arpeggiator::updateDriftParams(int drift, int cycle) {
+  waveDrift = std::clamp(drift, -1, 1);     // -1 back, 0 off, +1 forward
+  waveCycle = std::clamp(cycle,  0, 5);     // index into DRIFT_CYCLES
+}
+
+// How much of a pattern passes between one step of the walk and the next.
+// Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
+// one rotation and the back at the next -- the two halves phase against each
+// other instead of the whole moving as a body. That is a different effect from
+// the whole-loop settings, and a deliberate one.
+const double Arpeggiator::DRIFT_CYCLES[6] = { 0.25, 0.5, 1.0, 2.0, 3.0, 4.0 };
+
+// Drift walks the wave through the pattern: every `cycle` loops the rotation
+// takes one more step, forward or back. It accumulates rather than oscillating,
+// so the phrase keeps travelling in the direction you set.
+//
+// It advances ONCE PER CYCLE, never inside a loop. Changing the rotation partway
+// through would rotate each step by a different amount, which warps the pattern
+// rather than moving it; holding it for whole loops moves the phrase as a body,
+// which is what Rotate means and what a wave travelling looks like.
+//
+// The count resets with each new chord, because loopCount does -- press again
+// and the walk starts from where you left the Rotate knob.
+int Arpeggiator::driftOffset() const {
+  if (waveDrift == 0) return 0;
+
+  // Reckoned against the 32-step GRID, like the gate and Steps are -- not
+  // against the Length setting. Measuring it in loops meant one dial changed
+  // the meaning of another: at Length 16 a quarter-cycle was half a bar, at
+  // Length 32 it was a whole one, so the same setting turned at a different
+  // place depending on a control that is supposed to decide only where the
+  // pattern repeats. A quarter of the grid is a quarter of the grid.
+  // Counted in steps elapsed, NOT in loops. Reckoning it as
+  // loopCount * patternLength meant the Length handle was inside the sum, so
+  // dragging it changed how far Rotate had walked and the whole wave jumped.
+  // Length decides where the loop ends; it has no business moving the wave.
+  const int perStep = std::max(1,
+      static_cast<int>(std::lround(DRIFT_CYCLES[waveCycle] * PATTERN_LENGTH_MAX)));
+
+  // Reckoned against the SONG when there is one, and only against steps
+  // elapsed when there is not.
+  //
+  // stepsElapsed starts at zero when the chord starts, so on its own it
+  // measures time since your fingers landed. But when Sync to Song is on the
+  // PATTERN is aligned to the song -- armFirstStep sets currentStep from
+  // songPosBeats -- and the two clocks then disagree by however far into the
+  // bar you happened to play. Reported as "rotate was happening on the 3rd and
+  // 7th beat not the 4th and 8th", and that is exactly what it was: the turn
+  // sitting wherever the chord had been pressed, for ever after.
+  //
+  // Rotate says "every two grids". Two grids of what is only a question if the
+  // answer is not the song.
+  // The absolute song step of the step being played -- the line the pattern was
+  // armed to, plus the steps taken since. NOT the transport read at the moment
+  // the question is asked: that moves within a step, and it can sit before zero
+  // during a count-in, which put the very first step one turn behind.
+  if (songStepKnown) {
+    const long long here = songStepAtStart + stepsElapsed;
+    const long long q = (here >= 0) ? here / perStep
+                                    : -((-here + perStep - 1) / perStep);
+    return waveDrift * static_cast<int>(q);
+  }
+  return waveDrift * static_cast<int>(stepsElapsed / perStep);
+}
+
+void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
+                                     float octave, int range,
+                                     bool rerollPerLoopIn) {
+  randLength   = std::clamp(len,      0.0f, 1.0f);
+  randVelocity = std::clamp(vel,      0.0f, 1.0f);
+  randTiming   = std::clamp(humanize, 0.0f, 1.0f);
+  randOctave   = std::clamp(octave,   0.0f, 1.0f);
+  octaveRange  = std::clamp(range,    0,    2);
+  rerollPerLoop = rerollPerLoopIn;
+}
+
+} // namespace Arpeggio
