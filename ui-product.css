@@ -144,7 +144,7 @@
      of the sequence 20px right of where the Anchor and Waves panels meet below.
      Matching that gutter on the right re-centres it -- with equal margins the
      midpoint lands on the panel's centre whatever the gutter's width. */
-  #ruler{height:18px;position:relative;flex:none;margin:0 45px}
+  #ruler{height:18px;position:relative;flex:none;margin:0 90px}
   .tick{position:absolute;top:2px;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);padding-left:3px;border-left:1px solid var(--line)}
   .tick.dim{opacity:.35}
@@ -181,7 +181,7 @@
      border is the divider; the gap was drawing a second one. */
   #lanes{flex:1;min-height:0;display:flex;flex-direction:column}
   .lane{flex:1;display:flex;align-items:stretch;min-height:0;padding-right:45px}
-  .lname{width:45px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
+  .lname{width:90px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);display:flex;align-items:center}
   .lname span{opacity:.75}
   .lglyph{width:9px;height:9px;flex:none}

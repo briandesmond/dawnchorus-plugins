@@ -50,7 +50,11 @@ const PCT = new Set([P.RAND_LENGTH, P.RAND_VELOCITY,
 // Velocity is an absolute MIDI value now, so nothing here reads as signed.
 const SIGNED = new Set();
 const COLS = 32;                       // the grid never rescales
-const GUTTER = 45;                     // lane label column; must match .lname/#ruler in CSS
+const GUTTER = 90;   // lane label column; must match .lname/#ruler in CSS.
+                     // 90, the same as Shoal's --gutter: both panels are the
+                     // same width inside, so the same gutter gives both the
+                     // same track and the same 23px cell. The two products are
+                     // a set, and a set shares its ruler before anything else.
 
 /* ===== Bridge ===== */
 const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.swell;
@@ -588,9 +592,14 @@ function renderSequence(){
     // not, so the ratio came out 2.04 and 0.98 instead of 2 and 1. The
     // percentage stays as the CLAMP: a note still stops at the next note and
     // at the end of the grid, whichever comes first.
-    const limit = Math.min(untilStolen, 100 - left);
-    n.style.width = "min(calc(var(--nh, 13px) * " + (2 * lenSteps).toFixed(4) +
-                    "), calc(" + limit + "% - var(--hair, 1px)))";
+    // Both candidates in the same units, so the clamp lands exactly on the
+    // next note instead of a percentage's-worth away from it: a cell is
+    // 2 x --nh + one hairline by construction, so S steps of room is
+    // S x that, less the hairline the note stops against.
+    const S = Math.min(untilStolen, 100 - left) / w;
+    n.style.width = "min(calc(var(--nh, 13px) * " + (2 * lenSteps).toFixed(4) + "), " +
+                    "calc(var(--nh, 13px) * " + (2 * S).toFixed(4) +
+                    " + var(--hair, 1px) * " + (S - 1).toFixed(4) + "))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
