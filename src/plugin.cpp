@@ -38,6 +38,8 @@ bool SwellPlugin::init() {
   // the one a host uses every time it opens a song, was missed.
   notifyHostParamValues();
   return true;
+  // Before the host trusts anything it remembers about us.
+  notifyHostParamInfo();
 }
 
 // ---------------------------------------------------------------------------
@@ -695,6 +697,13 @@ void SwellPlugin::notifyHostParamValues() {
   const auto* hp = static_cast<const clap_host_params_t*>(
       host->get_extension(host, CLAP_EXT_PARAMS));
   if (hp && hp->rescan) hp->rescan(host, CLAP_PARAM_RESCAN_VALUES);
+}
+
+void SwellPlugin::notifyHostParamInfo() {
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->rescan)
+    hp->rescan(host, CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
 }
 
 bool SwellPlugin::loadPresetByKey(const char* loadKey) {

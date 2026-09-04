@@ -50,6 +50,11 @@ public:
   bool stateLoadContext(const clap_istream* stream, uint32_t contextType);
   // Tell the host our values moved under it -- after a preset or a state load.
   void notifyHostParamValues();
+  // Tell the host to re-read what the parameters ARE, not just their values.
+  // A host caches name, range and flags; when a range changes between builds
+  // it keeps the old one and clamps to it -- which is a control that silently
+  // stops working, with nothing wrong on this side of the boundary.
+  void notifyHostParamInfo();
   // Ask the host to come and collect what the UI just changed. CLAP's own
   // parameter documentation names this as step three of "turning a knob on the
   // plugin interface", and without it a queued edit waits for the host to
