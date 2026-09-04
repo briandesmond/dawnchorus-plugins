@@ -26,6 +26,10 @@ PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
 step(){ printf '\n==> %s\n' "$1"; }
 
 step "Building"
+# From the product directory: stage-ui.py reads its inputs by relative path,
+# the same trap install.sh had when it was called by path rather than from
+# inside the repo.
+cd "$ROOT"
 python3 "$ROOT/stage-ui.py"
 cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$ROOT/build" --config Release >/dev/null
@@ -41,7 +45,8 @@ cp "$ROOT/ui/ui.html" "$DIST/$NAME/Contents/Resources/ui.html"
 # missing, so the first notarised build with presets shipped without any.
 c++ -std=c++17 -O1 -o "$ROOT/tools/gen-presets" "$ROOT/tools/gen-presets.cpp" \
     "$ROOT/src/presets.cpp" "$ROOT/src/parameters.cpp" \
-    -I"$ROOT/include" -I"$ROOT/vendor/clap/include"
+    -I"$ROOT/include" -I"$ROOT/../seabed/include" \
+    -I"$ROOT/../seabed/vendor/clap/include"   # the SDK moved to seabed; install.sh already knew
 mkdir -p "$DIST/$NAME/Contents/Resources/Presets"
 "$ROOT/tools/gen-presets" "$DIST/$NAME/Contents/Resources/Presets" | sed 's/^/    /' 
 # The project lives on an iCloud-synced Desktop, which re-applies quarantine to
