@@ -76,7 +76,9 @@
   #handle::before{content:"";position:absolute;left:4px;top:26px;
     height:var(--handle-line, 187px);width:1px;background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
-  #grip{position:absolute;left:1px;top:0;width:7px;height:14px;border-radius:2px;
+  /* The grip ends where the line begins (26px): the two are one control,
+     and a gap between them reads as two. */
+  #grip{position:absolute;left:1px;top:12px;width:7px;height:14px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px}
@@ -84,7 +86,9 @@
   #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
   #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
 
-  #gridwrap{position:relative;flex:none}
+  /* One line around the whole dark ground. Outside the box, so the cover that
+     dims the steps past the handle cannot dim the edge as well. */
+  #gridwrap{position:relative;flex:none;box-shadow:0 0 0 var(--hair,1px) var(--line)}
   #lanes{display:flex;flex-direction:column}
   /* The steps past the sequence length. They are DRAWN and then greyed, not
      omitted: what is in the figure and simply not being played is worth
