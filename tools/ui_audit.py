@@ -192,6 +192,30 @@ def audit(root, peer=None):
     check(bool(vel) or bool(velv), "velocity changes how a step is drawn at rest",
           "css" if vel else ("js" if velv else "NOT DRAWN"))
 
+    # The page's Weyl stream numbers ARE the engine's enum. They were written
+    # out by hand as 0..6 while the enum starts at 1, so every "how many of
+    # them, and which" answer on screen came from a different Weyl position
+    # than the engine played: Shoal drew flams on the wrong hit. A number that
+    # exists in two languages is checked in one place.
+    th = pathlib.Path(root) / "include" / "types.h"
+    if th.exists():
+        src = th.read_text()
+        me = re.search(r"enum class Stream\s*:\s*int\s*\{(.*?)\}", src, re.S)
+        mj = re.search(r"const STREAM = \{([^}]*)\}", js)
+        if me and mj:
+            want, nxt = {}, 0
+            for tok in re.sub(r"//[^\n]*", "", me.group(1)).replace("\n", " ").split(","):
+                tok = tok.strip()
+                if not tok: continue
+                if "=" in tok:
+                    name, v = tok.split("="); name, nxt = name.strip(), int(v.strip())
+                else:
+                    name = tok
+                want[name] = nxt; nxt += 1
+            got = {k.strip(): int(v) for k, v in re.findall(r"(\w+)\s*:\s*(\d+)", mj.group(1))}
+            check(got == want, "the page's Weyl streams are the engine's enum",
+                  f"page {got} vs engine {want}")
+
     # ---- 6d. the lane gutter --------------------------------------------
     # A product with a per-lane comparison gutter has a rule about what may go
     # in it: what the figure IS, not what happens to it. The rule is written

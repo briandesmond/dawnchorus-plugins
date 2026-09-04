@@ -63,7 +63,14 @@ inline double weyl01(double alpha, long long i) {
 // a small additive offset. This helper reserves the high bits for the stream
 // and leaves 16 bits (65536 positions) for position within it.
 inline long long weylIndex(int stream, long long position) {
-  return (static_cast<long long>(stream) << 16) | (position & 0xFFFF);
+  // The constants above are the layout, and this is the only place that builds
+  // it. It said `stream << 16` with `position & 0xFFFF` long after those
+  // constants moved to 20 bits: the C++ and the JS mirror in ui/core.js then
+  // built DIFFERENT indices from the same arguments, so every "how many of
+  // them, and which" answer on screen came from a different Weyl position than
+  // the one the engine played. Shoal drew a flam on the wrong hit.
+  return ((static_cast<long long>(stream) & WEYL_STREAM_MASK) << WEYL_POS_BITS)
+       | (position & WEYL_POS_MASK);
 }
 
 } // namespace seabed
