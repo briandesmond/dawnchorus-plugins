@@ -2166,7 +2166,10 @@ function fit(){
       const cs = getComputedStyle(document.documentElement);
       const hair = parseFloat(cs.getPropertyValue("--hair")) || 1;
       const cellw = first.getBoundingClientRect().width / k / COLS;
-      const nh = Math.max(2, (cellw - hair) / 2);
+      // Exactly what a half-length note is drawn at: half a cell, less the
+      // line it stops against. Anything else and a 0.50 note is not the square
+      // Shoal draws, which is the whole reason the two share a grid.
+      const nh = Math.max(2, cellw / 2 - hair);
       document.querySelectorAll(".lane").forEach(row => {
         const t = row.querySelector(".ltrack"); if (!t) return;
         const inner = t.getBoundingClientRect().height / k;
