@@ -1903,12 +1903,15 @@ function renderSequence(){
     // up untouched, including a full step, which still fills its cell minus
     // the hairline. Below that the square is a floor rather than a measurement.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    // Never narrower than it is tall. --nh IS the height, so the floor is the
-    // height itself and a note that reaches it is exactly square -- the shape
-    // a Shoal step is, which at Length 0.50 is where this lands. Anything from
-    // about 0.53 up is untouched, a full step included: it still fills its cell
-    // from the inside of one grid line to the outside of the next.
-    n.style.width = "max(var(--nh, 13px), calc(" + drawnW + "% - var(--hair, 1px)))";
+    // The width is a MULTIPLE OF THE HEIGHT: 1.00 is exactly twice as wide as
+    // tall, 0.50 exactly square, 0.25 exactly half. A percentage cannot say
+    // that -- the height is snapped to whole device pixels and a percentage is
+    // not, so the ratio came out 2.04 and 0.98 instead of 2 and 1. The
+    // percentage stays as the CLAMP: a note still stops at the next note and
+    // at the end of the grid, whichever comes first.
+    const limit = Math.min(untilStolen, 100 - left);
+    n.style.width = "min(calc(var(--nh, 13px) * " + (2 * lenSteps).toFixed(4) +
+                    "), calc(" + limit + "% - var(--hair, 1px)))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -1919,6 +1922,8 @@ function renderSequence(){
     // -- it already accounts for a note cut short by the next one stealing the
     // lane, and for one clipped at the end of the loop, neither of which a
     // second calculation from lenSteps would have known about.
+    // (drawnW is the same number in percent, to within the half-pixel the
+    // device snapping moves the drawn width by -- far below a step.)
     n.dataset.until = (left + drawnW) / w;
     // Velocity reads as weight, on opacity alone. Height was tried as a second
     // channel and dropped: shrinking a note vertically made it look like a
@@ -2432,11 +2437,30 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: GUTTER
   });
-  // Inset 4, the same as Shoal: both lane tracks are 22px, so the same inset
-  // gives both products the same note. They are a set and should look it.
+  // A fallback height, from the row. The real one comes from the COLUMN,
+  // just below: a note is exactly twice as wide as it is tall at Length 1.00,
+  // so 0.50 is a square and 0.25 is half as wide as tall -- the drawing says
+  // what the number says. Half of what a full step is drawn at, which is the
+  // cell less the grid line it stops against.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
     row, track: row.querySelector(".ltrack")
   })), 4);
+  {
+    const d = Seabed.dpr(), unit = k * d;
+    const first = document.querySelector(".ltrack");
+    if (first && unit > 0){
+      const hair = parseFloat(getComputedStyle(document.documentElement)
+                     .getPropertyValue("--hair")) || 1;
+      const stepDev = first.getBoundingClientRect().width * d / COLS;
+      const hDev = Math.max(2, Math.round((stepDev - hair * unit) / 2));
+      document.querySelectorAll(".lane").forEach(row => {
+        const t = row.querySelector(".ltrack"); if (!t) return;
+        const innerDev = t.getBoundingClientRect().height * d;
+        row.style.setProperty("--nh", (hDev / unit).toFixed(4) + "px");
+        row.style.setProperty("--nt", (Math.round((innerDev - hDev) / 2) / unit).toFixed(4) + "px");
+      });
+    }
+  }
   document.querySelectorAll(".grid").forEach(g =>
     Seabed.snapTiles(k, g, 4, PICKER_LAYOUTS[pickerLayout].rows));
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
