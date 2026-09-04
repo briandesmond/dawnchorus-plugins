@@ -1951,12 +1951,13 @@ function renderSequence(){
     // twice as wide as tall; longer notes are out by that one hairline, which
     // is the line itself.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    // (cell - hair) is what a full-length note is drawn at, and the height is
-    // half of it. Scaling THAT by the length makes 0.50 exactly the square a
-    // Shoal step is and 1.00 exactly twice as wide as tall. Taking the hairline
-    // off once at the end instead left 0.50 half a hairline narrow -- a device
-    // pixel, and visible against Shoal.
-    n.style.width = "calc((var(--cellw, 1px) - var(--hair, 1px)) * " + (drawnW / w).toFixed(5) + ")";
+    // The hairline comes off ONCE, at the end, so every note ends exactly on a
+    // column line and the space to the next one is that line, whatever the
+    // length. Scaling the hairline with the length instead made the gap after
+    // a two-cell note twice the gap after a one-cell note -- visible along the
+    // anchor row, where lengths differ from note to note. The height below is
+    // what a half-length note is drawn at, so that one is still exactly square.
+    n.style.width = "calc(var(--cellw, 1px) * " + (drawnW / w).toFixed(5) + " - var(--hair, 1px))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -2508,7 +2509,10 @@ function fit(){
       const cs = getComputedStyle(document.documentElement);
       const hair = parseFloat(cs.getPropertyValue("--hair")) || 1;
       const cellw = first.getBoundingClientRect().width / k / COLS;
-      const nh = Math.max(2, (cellw - hair) / 2);
+      // Exactly what a half-length note is drawn at: half a cell, less the
+      // line it stops against. Anything else and a 0.50 note is not the square
+      // Shoal draws, which is the whole reason the two share a grid.
+      const nh = Math.max(2, cellw / 2 - hair);
       document.querySelectorAll(".lane").forEach(row => {
         const t = row.querySelector(".ltrack"); if (!t) return;
         const inner = t.getBoundingClientRect().height / k;
