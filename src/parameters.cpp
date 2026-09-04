@@ -59,7 +59,7 @@ static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
 constexpr ParamInfo GLOBALS[] = {
   { "global.rate",     "Rate",      "Global", 4, 0, 6, true  },
   { "global.division", "Division",  "Global", 0, 0,  2, true  },
-  { "global.length",   "Length",    "Global",32, 1, 32, true  },
+  { "global.length",   "Length",    "Global",32, 2, 32, true  },   // two steps is the shortest sequence
   { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
   // Default 2 = Dark, matching Swell. It was 0 (System), so on a light Mac
   // Shoal opened light while Swell opened dark -- the same pair of plugins

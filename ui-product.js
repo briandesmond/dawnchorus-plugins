@@ -51,7 +51,7 @@ if (LANE_SPEC.length !== LANE_PARAMS)
 const GLOBAL_SPEC = [
   {def:4,  lo:0, hi:6 },   /* 0 rate: 1/1 .. 1/64, default 1/16 */
   {def:0,  lo:0, hi:2 },   /* 1 division */
-  {def:32, lo:1, hi:32},   /* 2 length   */
+  {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
 ];
@@ -932,7 +932,7 @@ function fit(){
     const lanesEl = document.getElementById("lanes"), rulerEl = document.getElementById("ruler");
     if (lanesEl && rulerEl){
       const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
-      const top = 26;                                   // where the line starts, inside the ruler
+      const top = 21;                                   // where the line starts, inside the ruler
       // getBoundingClientRect returns SCALED pixels; the variable is read in
       // design pixels, under the same scale. Without the divide the line was
       // right at 100% and ran k times too far at any other zoom -- past the

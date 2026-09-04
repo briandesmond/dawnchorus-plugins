@@ -87,7 +87,10 @@
      Swell is 960x520, Shoal 960x410. Everything else about the chassis is
      the same object. */
   #plugin{width:var(--design-w);height:var(--design-h);background:var(--ground);
-    border:1px solid var(--line);border-radius:var(--radius-panel);
+    border:1px solid var(--line);
+    /* Square at the top: that edge sits against the host's title bar, and a
+       rounded corner there shows the bar through it. */
+    border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
     gap:var(--gap);padding:var(--pad);overflow:hidden;
     /* The chassis is permanently on its own compositing layer.
@@ -430,7 +433,8 @@
   }
 
 /* ---------- masthead ---------- */
-  #hdr{height:17px;flex:none;display:flex;align-items:center;gap:10px;
+  #hdr{height:16px;   /* Swell's, to the pixel: the row above sets where every panel starts */
+       flex:none;display:flex;align-items:center;gap:10px;
     padding:0 4px}
   #brand{font-size:var(--brand);font-weight:700;
     letter-spacing:var(--track-brand);color:var(--ink);white-space:nowrap}
@@ -458,7 +462,7 @@
      siblings they took 90px each out of the row, and snapColumns then applied
      the ruler's own gutter margins on top -- so the ruler was 180px narrower
      than the grid beneath it and every tick number sat left of its column. */
-  #rulerrow{height:29px;flex:none;position:relative;
+  #rulerrow{height:24px;flex:none;position:relative;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
     color:var(--ink-faint)}
   /* Each label sits over the column it names, at the same widths the readings
@@ -472,8 +476,8 @@
   #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
   #rulerrow .gh-r i:nth-child(1){width:34px}
   #rulerrow .gh-r i:nth-child(2){width:30px}
-  #ruler{height:29px;position:relative;margin:0 var(--gutter)}
-  .tick{position:absolute;top:13px;font-family:var(--mono);
+  #ruler{height:24px;position:relative;margin:0 var(--gutter)}
+  .tick{position:absolute;top:12px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-faint);padding-left:3px;
     border-left:1px solid var(--line)}
   .tick.dim{opacity:.35;border-left-color:var(--line-soft)}
@@ -490,12 +494,12 @@
      row, and --handle-line is measured off the lanes themselves in fit() --
      the cell snaps to whole device pixels, so 8 x --cell is not the height the
      rows actually take. */
-  #handle::before{content:"";position:absolute;left:4px;top:26px;
+  #handle::before{content:"";position:absolute;left:4px;top:21px;
     height:var(--handle-line, 187px);width:1px;background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   /* The grip ends where the line begins (26px): the two are one control,
      and a gap between them reads as two. */
-  #grip{position:absolute;left:1px;top:12px;width:7px;height:14px;border-radius:2px;
+  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px}
@@ -1289,7 +1293,7 @@ if (LANE_SPEC.length !== LANE_PARAMS)
 const GLOBAL_SPEC = [
   {def:4,  lo:0, hi:6 },   /* 0 rate: 1/1 .. 1/64, default 1/16 */
   {def:0,  lo:0, hi:2 },   /* 1 division */
-  {def:32, lo:1, hi:32},   /* 2 length   */
+  {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
 ];
@@ -2170,7 +2174,7 @@ function fit(){
     const lanesEl = document.getElementById("lanes"), rulerEl = document.getElementById("ruler");
     if (lanesEl && rulerEl){
       const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
-      const top = 26;                                   // where the line starts, inside the ruler
+      const top = 21;                                   // where the line starts, inside the ruler
       // getBoundingClientRect returns SCALED pixels; the variable is read in
       // design pixels, under the same scale. Without the divide the line was
       // right at 100% and ran k times too far at any other zoom -- past the

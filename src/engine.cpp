@@ -53,7 +53,7 @@ void Engine::readParams(const double* v) {
   const int d = std::clamp(iv(globalId(Global::DIVISION)), 0, 2);
   divisionF = (d == 0) ? 1.0f : (d == 1) ? (2.0f / 3.0f) : 1.5f;
 
-  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 1, STEPS_MAX);
+  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 2, STEPS_MAX);   // two steps is the shortest sequence
   // Dragging the handle changes where every lane is IN its loop, so every lane
   // would find a new step index and fire -- a burst of drum hits under the
   // mouse. Resync silently instead: adopt the new indices without playing them.
