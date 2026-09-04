@@ -261,7 +261,9 @@
     opacity:.2}
 
   /* A ratchet is a run of separate attacks, so it adds marks. */
-  .note.rep{border-radius:0}
+  /* A split note keeps its corners. Squaring them was meant to say "this is
+     one step divided", but next to a half-height ghost it just read as a
+     rectangle that had lost its shape. */
 
   .lane.muted .note{background:none !important;
     border-color:var(--ink-faint) !important;box-shadow:none !important;

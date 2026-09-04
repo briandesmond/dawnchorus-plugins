@@ -14,7 +14,7 @@ const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
 const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
 /* Weyl streams, in the engine's enum order (types.h: enum Stream). A literal
    here drifted from the enum once and the page marked the wrong hits. */
-const STREAM = { ACCENT:0, DRIFT:1, REPEATS:2, FLAM_TIME:3, RAND_VEL:4, HUMANIZE:5, GHOSTS:6 };
+const STREAM = { ACCENT:1, DRIFT:2, REPEATS:3, FLAM_TIME:4, RAND_VEL:5, HUMANIZE:6, GHOSTS:7 };
 
 /* The GM percussion map, ascending. Lane 0 is the lowest note and is drawn at
    the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
@@ -820,9 +820,12 @@ function paint(){
           if (reps > 1 || F.mult < 1){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
-            n.style.left = Math.min(base + off, 100 - sub) + "%";
-            n.style.width = "calc(" + sub + "% - 2px)";
-            n.style.marginLeft = "1px";
+            /* One hairline between the halves -- the same gap Swell leaves
+               between two full-length notes, so a 50/50 flam and a pair of
+               Swell steps are spaced identically. It was 2px, which read as
+               a wider gap than anything in the other product. */
+            n.style.left = "calc(" + Math.min(base + off, 100 - sub) + "% + var(--hair,1px))";
+            n.style.width = "calc(" + sub + "% - var(--hair,1px))";
           } else {
             n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
           }
