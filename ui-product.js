@@ -933,8 +933,12 @@ function fit(){
     if (lanesEl && rulerEl){
       const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
       const top = 26;                                   // where the line starts, inside the ruler
+      // getBoundingClientRect returns SCALED pixels; the variable is read in
+      // design pixels, under the same scale. Without the divide the line was
+      // right at 100% and ran k times too far at any other zoom -- past the
+      // grid and down through the panels at a large window.
       document.documentElement.style.setProperty(
-        "--handle-line", Math.max(0, lb.bottom - (rb.top + top)) + "px");
+        "--handle-line", Math.max(0, (lb.bottom - rb.top) / k - top) + "px");
     }
   }
   // The control row's panels.
