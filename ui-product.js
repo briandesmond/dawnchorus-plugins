@@ -602,7 +602,12 @@ function renderSequence(){
     // twice as wide as tall; longer notes are out by that one hairline, which
     // is the line itself.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    n.style.width = "calc(var(--cellw, 1px) * " + (drawnW / w).toFixed(5) + " - var(--hair, 1px))";
+    // (cell - hair) is what a full-length note is drawn at, and the height is
+    // half of it. Scaling THAT by the length makes 0.50 exactly the square a
+    // Shoal step is and 1.00 exactly twice as wide as tall. Taking the hairline
+    // off once at the end instead left 0.50 half a hairline narrow -- a device
+    // pixel, and visible against Shoal.
+    n.style.width = "calc((var(--cellw, 1px) - var(--hair, 1px)) * " + (drawnW / w).toFixed(5) + ")";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -1142,18 +1147,24 @@ function fit(){
     row, track: row.querySelector(".ltrack")
   })), 4);
   {
-    const d = Seabed.dpr(), unit = k * d;
     const first = document.querySelector(".ltrack");
-    if (first && unit > 0){
-      const hair = parseFloat(getComputedStyle(document.documentElement)
-                     .getPropertyValue("--hair")) || 1;
-      const stepDev = first.getBoundingClientRect().width * d / COLS;
-      const hDev = Math.max(2, Math.round((stepDev - hair * unit) / 2));
+    if (first && k > 0){
+      // The note is EXACTLY half of what a full-length note is drawn at, with
+      // no rounding. Rounding it to a whole device pixel is what kept the two
+      // products a pixel apart: the width comes from the cell (a percentage of
+      // a snapped track) and the height came from a rounded halving, so a
+      // 0.50-length note was never quite the square a Shoal step is. A filled
+      // rectangle can sit on a half pixel; a hairline cannot, and this is not
+      // a hairline.
+      const cs = getComputedStyle(document.documentElement);
+      const hair = parseFloat(cs.getPropertyValue("--hair")) || 1;
+      const cellw = first.getBoundingClientRect().width / k / COLS;
+      const nh = Math.max(2, (cellw - hair) / 2);
       document.querySelectorAll(".lane").forEach(row => {
         const t = row.querySelector(".ltrack"); if (!t) return;
-        const innerDev = t.getBoundingClientRect().height * d;
-        row.style.setProperty("--nh", (hDev / unit).toFixed(4) + "px");
-        row.style.setProperty("--nt", (Math.round((innerDev - hDev) / 2) / unit).toFixed(4) + "px");
+        const inner = t.getBoundingClientRect().height / k;
+        row.style.setProperty("--nh", nh.toFixed(4) + "px");
+        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
       });
     }
   }
