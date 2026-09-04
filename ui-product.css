@@ -167,7 +167,8 @@
      because that is exactly what a note looks like here -- so it is wider than
      it is tall, ruled with grip lines, and stays neutral grey while every note
      is orange or blue. Shape, proportion and colour all say "handle". */
-  #grip{position:absolute;left:1px;top:0;width:7px;height:14px;border-radius:2px;
+  /* Ends where the line begins (15px), so grip and line read as one. */
+  #grip{position:absolute;left:1px;top:1px;width:7px;height:14px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
@@ -179,7 +180,7 @@
      took the outer one as the edge of the cell, so the cell read taller than the
      track really was and the note inside it looked to be sitting high. The
      border is the divider; the gap was drawing a second one. */
-  #lanes{flex:1;min-height:0;display:flex;flex-direction:column}
+  #lanes{box-shadow:0 0 0 var(--hair,1px) var(--line);flex:1;min-height:0;display:flex;flex-direction:column}
   /* The row's ground runs the full width, so the strip beyond the last step is
      the same dark as the track -- what Shoal's right gutter does with an
      element. It ended at the last step and left the panel showing through,
@@ -235,8 +236,13 @@
   /* Past the end of the pattern the grid goes DARKER, never lighter. It was
      --panel over the track, which lifts it -- so dragging Steps in made the
      hidden part glow. Shoal's numbers, exactly. */
-  .inactive{position:absolute;top:0;bottom:0;right:0;background:var(--ground);
-    opacity:.62;pointer-events:none}
+  /* Covers the track's own top border too, not just the space inside it. It
+     started below the border, so shortening the pattern dimmed the vertical
+     lines and left the horizontal ones at full strength. The last row closes
+     its bottom edge the same way. */
+  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;right:0;
+    background:var(--ground);opacity:.62;pointer-events:none}
+  .lane:last-child .inactive{bottom:calc(-1 * var(--hair,1px))}
   /* playhead: the column the sequencer is on right now */
   .playhead{position:absolute;top:0;bottom:0;pointer-events:none;
     background:var(--playhead)}

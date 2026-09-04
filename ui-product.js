@@ -19,7 +19,7 @@ const PARAMS = [
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
   {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
   {id:4, name:"Hits",         def:1,   min:0.1,      max:1,   step:false},
-  {id:5, name:"Length",       def:1,   min:0.25,     max:2,   step:false, q:0.25},
+  {id:5, name:"Length",       def:1,   min:0.25,     max:4,   step:false, q:0.25},
   {id:6, name:"Random",       def:0,   min:0,        max:1,   step:false},
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
   {id:8, name:"Random",       def:0,   min:0,        max:1,   step:false},
@@ -587,24 +587,16 @@ function renderSequence(){
     // line itself rather than by a gap on one side only.
     // A note is never drawn narrower than it is tall. At Length 0.50 that
     // makes it exactly the square a Shoal step is -- the two products draw the
-    // same shape for the same idea -- and it leaves everything from about 0.53
-    // up untouched, including a full step, which still fills its cell minus
-    // the hairline. Below that the square is a floor rather than a measurement.
+    // A note spans its LENGTH IN CELLS, less the grid line it stops against --
+    // so the space between one note and the next is that line and nothing
+    // more. Making the width a multiple of the height instead was exact in
+    // ratio and wrong on screen: the height rounds down to a whole device
+    // pixel, and the note fell short of the next one by twice the rounding at
+    // Length 2. The height is half a cell, so a full step is still exactly
+    // twice as wide as tall; longer notes are out by that one hairline, which
+    // is the line itself.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    // The width is a MULTIPLE OF THE HEIGHT: 1.00 is exactly twice as wide as
-    // tall, 0.50 exactly square, 0.25 exactly half. A percentage cannot say
-    // that -- the height is snapped to whole device pixels and a percentage is
-    // not, so the ratio came out 2.04 and 0.98 instead of 2 and 1. The
-    // percentage stays as the CLAMP: a note still stops at the next note and
-    // at the end of the grid, whichever comes first.
-    // Both candidates in the same units, so the clamp lands exactly on the
-    // next note instead of a percentage's-worth away from it: a cell is
-    // 2 x --nh + one hairline by construction, so S steps of room is
-    // S x that, less the hairline the note stops against.
-    const S = Math.min(untilStolen, 100 - left) / w;
-    n.style.width = "min(calc(var(--nh, 13px) * " + (2 * lenSteps).toFixed(4) + "), " +
-                    "calc(var(--nh, 13px) * " + (2 * S).toFixed(4) +
-                    " + var(--hair, 1px) * " + (S - 1).toFixed(4) + "))";
+    n.style.width = "calc(" + drawnW + "% - var(--hair, 1px))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -615,8 +607,6 @@ function renderSequence(){
     // -- it already accounts for a note cut short by the next one stealing the
     // lane, and for one clipped at the end of the loop, neither of which a
     // second calculation from lenSteps would have known about.
-    // (drawnW is the same number in percent, to within the half-pixel the
-    // device snapping moves the drawn width by -- far below a step.)
     n.dataset.until = (left + drawnW) / w;
     // Velocity reads as weight, on opacity alone. Height was tried as a second
     // channel and dropped: shrinking a note vertically made it look like a

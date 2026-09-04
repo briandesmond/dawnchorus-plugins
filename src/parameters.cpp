@@ -54,7 +54,7 @@ void ParameterManager::initializeParams() {
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
-  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  2.0, false);
+  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
   set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Voices",      0.0,  0.0,   1.0, false);
   set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Voices",    100.0,   1.0, 127.0, true);
   set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Voices",     0.0,  0.0,   1.0, false);
