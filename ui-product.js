@@ -441,7 +441,12 @@ const GLYPH_A = '<svg class="lglyph" viewBox="0 0 12 12" fill="none" stroke="var
   + '<path d="M6 3.6V10.4M3.2 5.2h5.6M2.4 7.9c.3 1.9 1.7 2.6 3.6 2.6s3.3-.7 3.6-2.6"/></svg>';
 const GLYPH_M = '<svg class="lglyph" viewBox="0 0 12 12" fill="none" stroke="var(--move)" '
   + 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">'
-  + '<path d="M1 8.5L4 3.5L7.5 8.5L11 3"/></svg>';
+  // The two peaks are arcs of about one unit rather than points. round joins
+  // only ever give half the stroke width, which at 1.4 is 0.7 and still reads
+  // sharp; backing off a unit along each segment and turning the corner with a
+  // quadratic gives the mark an edge you can see is deliberate.
+  + '<path d="M1 8.5 L3.486 4.357 Q4 3.5 4.573 4.319 '
+  +          'L6.927 7.681 Q7.5 8.5 8.037 7.656 L11 3"/></svg>';
 
 /* A fixed ladder, so the graph never resizes as notes move around.
    The rows are not arbitrary pitches -- they are exactly what each voice can

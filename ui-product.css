@@ -180,7 +180,13 @@
      track really was and the note inside it looked to be sitting high. The
      border is the divider; the gap was drawing a second one. */
   #lanes{flex:1;min-height:0;display:flex;flex-direction:column}
-  .lane{flex:1;display:flex;align-items:stretch;min-height:0;padding-right:45px}
+  /* The row's ground runs the full width, so the strip beyond the last step is
+     the same dark as the track -- what Shoal's right gutter does with an
+     element. It ended at the last step and left the panel showing through,
+     which read as unfinished. The padding is set by snapColumns at runtime;
+     the value here is the fallback and matches --gutter. */
+  .lane{flex:1;display:flex;align-items:stretch;min-height:0;padding-right:90px;
+    background-color:var(--sunk)}
   .lname{width:90px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);display:flex;align-items:center}
   .lname span{opacity:.75}
