@@ -10,6 +10,7 @@
 #
 # ~/Library is not synced, so clearing xattrs there sticks.
 set -euo pipefail
+cd "$(dirname "$0")"   # so it works when run by path, as Shoal's does
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="$HOME/Library/Audio/Plug-Ins/CLAP"

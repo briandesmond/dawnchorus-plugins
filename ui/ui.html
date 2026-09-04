@@ -1398,6 +1398,7 @@ const modAmount = new Map();
 const modRedraw = new Map();
 // Base plus whatever the host is modulating it by -- what the ENGINE plays, and
 // so what the graph must draw.
+
 function effective(id){
   return Math.max(PARAMS[id].min,
          Math.min(PARAMS[id].max, state[id] + (modAmount.get(id) || 0)));
@@ -1896,8 +1897,18 @@ function renderSequence(){
     // next boundary: the note fills its cell from the inside of one line to the
     // outside of the next. Consecutive notes are then separated by the grid
     // line itself rather than by a gap on one side only.
+    // A note is never drawn narrower than it is tall. At Length 0.50 that
+    // makes it exactly the square a Shoal step is -- the two products draw the
+    // same shape for the same idea -- and it leaves everything from about 0.53
+    // up untouched, including a full step, which still fills its cell minus
+    // the hairline. Below that the square is a floor rather than a measurement.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    n.style.width = "calc(" + drawnW + "% - var(--hair, 1px))";
+    // Never narrower than it is tall. --nh IS the height, so the floor is the
+    // height itself and a note that reaches it is exactly square -- the shape
+    // a Shoal step is, which at Length 0.50 is where this lands. Anything from
+    // about 0.53 up is untouched, a full step included: it still fills its cell
+    // from the inside of one grid line to the outside of the next.
+    n.style.width = "max(var(--nh, 13px), calc(" + drawnW + "% - var(--hair, 1px)))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
