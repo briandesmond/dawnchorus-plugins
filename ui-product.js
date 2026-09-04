@@ -19,7 +19,7 @@ const PARAMS = [
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
   {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
   {id:4, name:"Hits",         def:1,   min:0.1,      max:1,   step:false},
-  {id:5, name:"Length",       def:1,   min:0.25,     max:4,   step:false, q:0.25},
+  {id:5, name:"Length",       def:1,   min:0.25,     max:2,   step:false, q:0.25},
   {id:6, name:"Random",       def:0,   min:0,        max:1,   step:false},
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
   {id:8, name:"Random",       def:0,   min:0,        max:1,   step:false},

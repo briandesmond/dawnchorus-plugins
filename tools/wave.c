@@ -107,7 +107,11 @@ int main(int argc, char** argv){
      closes that same note id. */
   {
     double got[5]; int idx = 0; int bad = 0;
-    const double lens[5] = { 0.25, 0.5, 1.0, 2.0, 4.0 };
+    /* 4.0 was the old ceiling. It is 2.0 now: past two steps a note is
+       stolen by the next one in any pattern dense enough to hear it, so the
+       knob promised what it could not do. The last entry asks for MORE than
+       the maximum, and must come back as the maximum. */
+    const double lens[5] = { 0.25, 0.5, 1.0, 1.5, 2.0 };
     for (int i = 0; i < 5; i++){
       fresh(path);
       hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, 32); hz_param(HZ_HUMANIZE, 0.0);
@@ -137,8 +141,8 @@ int main(int argc, char** argv){
       /* Within 3%: humanise is off, so the only slack is block quantisation. */
       if (got[idx-1] < 0 || fabs(got[idx-1] - want) > want * 0.03) bad++;
     }
-    hz_checkf(bad == 0, "Note Length is linear from 0.25 to 4 steps",
-              "0.25->%.0f 0.5->%.0f 1->%.0f 2->%.0f 4->%.0f (step %.0f)",
+    hz_checkf(bad == 0, "Note Length is linear from 0.25 to its 2-step maximum",
+              "0.25->%.0f 0.5->%.0f 1->%.0f 1.5->%.0f 2->%.0f (step %.0f)",
               got[0], got[1], got[2], got[3], got[4], SPS);
   }
 

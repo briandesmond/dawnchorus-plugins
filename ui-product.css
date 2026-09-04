@@ -199,7 +199,12 @@
      exact fraction -- so the lines and the notes disagreed by up to a pixel and
      nothing quite sat on the grid. */
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
-    background-color:var(--sunk)}
+    background-color:var(--sunk);
+    /* The edge between the grid and the strip beyond it -- what Shoal draws
+       with its right gutter's border-left. A box-shadow, not a border: the
+       track's width is set to the pixel by snapColumns and a border would
+       take a pixel out of the grid the two products now share. */
+    box-shadow:1px 0 0 var(--line)}
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
@@ -227,8 +232,11 @@
      The column-0 line separates the labels from the track perfectly well. */
   .lname{color:var(--move);background:var(--sunk);padding:0 6px}
   .anchor-lane .lname{color:var(--anchor)}
-  .inactive{position:absolute;top:0;bottom:0;right:0;background:var(--panel);
-    opacity:.5;pointer-events:none}
+  /* Past the end of the pattern the grid goes DARKER, never lighter. It was
+     --panel over the track, which lifts it -- so dragging Steps in made the
+     hidden part glow. Shoal's numbers, exactly. */
+  .inactive{position:absolute;top:0;bottom:0;right:0;background:var(--ground);
+    opacity:.62;pointer-events:none}
   /* playhead: the column the sequencer is on right now */
   .playhead{position:absolute;top:0;bottom:0;pointer-events:none;
     background:var(--playhead)}
