@@ -243,7 +243,8 @@
      started below the border, so shortening the pattern dimmed the vertical
      lines and left the horizontal ones at full strength. The last row closes
      its bottom edge the same way. */
-  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;right:0;
+  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;
+    right:var(--hair,1px);
     background:var(--ground);opacity:.62;pointer-events:none}
   /* The first and last rows have no border of their own -- the ring around the
      block is their edge -- so the cover stops at them rather than reaching a
