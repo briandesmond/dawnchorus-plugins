@@ -72,7 +72,7 @@ void Engine::readParams(const double* v) {
     ln.note     = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::NOTE)), 0, 127));
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
     ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, STEPS_MAX);
-    ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), 0, 31);
+    ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
     ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
     ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
     ln.rate     = RATE_TABLE[std::clamp(iv(laneParamId(L, LaneParam::RATE)), 0, RATE_COUNT - 1)];

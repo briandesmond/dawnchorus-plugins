@@ -25,7 +25,7 @@ bool ready = false;
 // recognisable beat on any GM-mapped kit rather than eight copies of C1.
 constexpr uint8_t DEFAULT_NOTE[LANES] = { 36, 37, 38, 39, 42, 45, 46, 51 };
 constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  0 };
-constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, 24,  0,  0, 12,  0 };
+constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
 // GM's own names, so a lane says what it will hit on a standard kit.
 constexpr const char* LANE_NAME[LANES] = {
   "Kick","Rim","Snare","Clap","Closed HH","Low Tom","Open HH","Ride" };
@@ -40,7 +40,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
   { "hits",     "Hits",      8,   0,  32,   true  },
   { "mutes",    "Mutes",     0,   0,  32,   true  },
-  { "rotate",   "Rotate",    0,   0,  31,   true  },
+  { "rotate",   "Rotate",    0, -16,  16,   true  },   // signed: left or right of where the figure sits
   { "repeats",  "Flam Count",   0,   0,  32,   true  },
   { "accent",   "Accent",    0,   0,  32,   true  },
   { "rate",     "Rate",      2,   0,   4,   true  },   // index into RATE_TABLE

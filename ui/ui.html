@@ -463,8 +463,8 @@
   #gutterhead .gh-r{width:var(--gutter);margin-left:auto;display:flex;
     gap:4px;padding:0 4px;justify-content:flex-end}
   #gutterhead .gh-r i{font-style:normal;text-align:right;flex:none}
-  #gutterhead .gh-r i:nth-child(1){width:19px}
-  #gutterhead .gh-r i:nth-child(2){width:23px}
+  #gutterhead .gh-r i:nth-child(1){width:34px}
+  #gutterhead .gh-r i:nth-child(2){width:30px}
   #ruler{height:18px;position:relative;flex:none;margin:0 var(--gutter)}
   .tick{position:absolute;top:2px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-faint);padding-left:3px;
@@ -544,7 +544,9 @@
   .lsig{width:var(--gutter);flex:none;background:var(--sunk);
     border-left:1px solid var(--line);
     display:flex;align-items:center;justify-content:flex-end;gap:7px;
-    padding:0 7px;font-family:var(--mono);font-size:var(--label);
+    /* The same size as the note number on the left: both are values you
+       drag, and a control you can grab should not be set in caption type. */
+    padding:0 7px;font-family:var(--mono);font-size:var(--value);
     color:var(--ink-faint);font-variant-numeric:tabular-nums}
   .lsig .kn{color:var(--move)}
   .lane.sel .lsig .kn{color:var(--anchor)}
@@ -590,8 +592,8 @@
   .lsig > *{flex:none;text-align:right;font-variant-numeric:tabular-nums}
   .lsig .kn{width:15px}
   .lsig .q-mute{width:15px}
-  .lsig .q-rot{width:19px}
-  .lsig .q-rate{width:23px}
+  .lsig .q-rot{width:34px}
+  .lsig .q-rate{width:30px}
 
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
@@ -845,7 +847,7 @@
     <div class="pbody" id="seqbody">
       <div id="gutterhead">
         <span class="gh-l">Note</span>
-        <span class="gh-r"><i>Rot</i><i>Rate</i></span>
+        <span class="gh-r"><i>Rotate</i><i>Rate</i></span>
       </div>
       <div id="ruler"></div>
       <div id="gridwrap">
@@ -1229,7 +1231,7 @@ const STREAM = { ACCENT:0, DRIFT:1, REPEATS:2, FLAM_TIME:3, RAND_VEL:4, HUMANIZE
    src/parameters.cpp. */
 const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
 const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
-const DEFAULT_ROT  = [ 0, 2, 8,24, 0, 0,12, 0];
+const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
 const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 
 const LANE_SPEC = [        /* one line each, in LaneParam order */
@@ -1238,7 +1240,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
   {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
-  {def:0,   lo:0,  hi:31 },   /* 5  rotate   */
+  {def:0,   lo:-16,hi:16 },   /* 5  rotate   */
   {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
   {def:0,   lo:0,  hi:32 },   /* 7  accent   */
   {def:2,   lo:0,  hi:4  },   /* 8  rate     */
@@ -2039,7 +2041,7 @@ function paint(){
       }
     }
 
-    R.sRot.textContent = "↻" + F.rotate;
+    R.sRot.textContent = (F.rotate > 0 ? "+" : "") + F.rotate;   // signed, so the direction reads at a glance
     R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
     R.sRate.textContent = rateText(F.rateIx);
     R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 2 ? " zero" : "");

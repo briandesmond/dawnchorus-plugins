@@ -21,7 +21,7 @@ const STREAM = { ACCENT:0, DRIFT:1, REPEATS:2, FLAM_TIME:3, RAND_VEL:4, HUMANIZE
    src/parameters.cpp. */
 const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
 const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
-const DEFAULT_ROT  = [ 0, 2, 8,24, 0, 0,12, 0];
+const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
 const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 
 const LANE_SPEC = [        /* one line each, in LaneParam order */
@@ -30,7 +30,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
   {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
-  {def:0,   lo:0,  hi:31 },   /* 5  rotate   */
+  {def:0,   lo:-16,hi:16 },   /* 5  rotate   */
   {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
   {def:0,   lo:0,  hi:32 },   /* 7  accent   */
   {def:2,   lo:0,  hi:4  },   /* 8  rate     */
@@ -831,7 +831,7 @@ function paint(){
       }
     }
 
-    R.sRot.textContent = "↻" + F.rotate;
+    R.sRot.textContent = (F.rotate > 0 ? "+" : "") + F.rotate;   // signed, so the direction reads at a glance
     R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
     R.sRate.textContent = rateText(F.rateIx);
     R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 2 ? " zero" : "");
