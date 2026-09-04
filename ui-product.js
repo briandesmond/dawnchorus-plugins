@@ -1100,9 +1100,11 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: GUTTER
   });
+  // Inset 4, the same as Shoal: both lane tracks are 22px, so the same inset
+  // gives both products the same note. They are a set and should look it.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
     row, track: row.querySelector(".ltrack")
-  })), 2);
+  })), 4);
   document.querySelectorAll(".grid").forEach(g =>
     Seabed.snapTiles(k, g, 4, PICKER_LAYOUTS[pickerLayout].rows));
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
