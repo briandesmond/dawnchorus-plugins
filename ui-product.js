@@ -384,7 +384,11 @@ makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link:
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
 makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, ofHits);
+makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, ofHits,
+  /* Accent takes its hits first and Ghosts takes from what is left, so with
+     Accent at or above Hits there is nothing to ghost. Greyed, the way Cycle
+     greys when Rotate is Off, rather than a knob that silently does nothing. */
+  () => Math.round(state[lp(sel,LP.ACCENT)]) >= Math.round(state[lp(sel,LP.HITS)]));
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
@@ -684,6 +688,16 @@ function laneFigure(li){
 function paint(){
   const LEN = Math.round(state[G.LENGTH]);
   const colW = 100 / COLS;
+  /* How far right a note may start and still land inside the track. Swing and
+     Humanize push a note right by up to half a column; on the LAST column that
+     put its right edge past the grid, and clipping it (which is what stops it
+     spilling into the gutter) sliced the square. The note stops at the edge
+     instead -- the shift is a hint, not a measurement. */
+  const cs = getComputedStyle(document.documentElement);
+  const cellPx = parseFloat(cs.getPropertyValue("--cell")) || 23;
+  const ntPx   = parseFloat(cs.getPropertyValue("--nt"))   || 4;
+  const nhPx   = parseFloat(cs.getPropertyValue("--nh"))   || 15;
+  const maxBase = 100 * (1 - (ntPx + nhPx) / (COLS * cellPx));
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
@@ -804,11 +818,11 @@ function paint(){
           if (reps > 1 || F.mult < 1){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
-            n.style.left = (base + off) + "%";
+            n.style.left = Math.min(base + off, 100 - sub) + "%";
             n.style.width = "calc(" + sub + "% - 2px)";
             n.style.marginLeft = "1px";
           } else {
-            n.style.left = "calc(" + base + "% + var(--nt,4px))";
+            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
           }
           R.notes.appendChild(n);
         }
