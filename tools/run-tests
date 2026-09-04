@@ -16,6 +16,7 @@ add presets "eight files, discovered, named, loadable, and different"
 # The two audits: what the interface promises, and what the format expects.
 echo
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell-clap" || AUDIT=1
+"$R/../seabed/tools/parity" || AUDIT=1
 cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
 echo
 

@@ -62,8 +62,15 @@
      of the sequence all the way down. */
   #handle{position:absolute;top:0;bottom:0;width:9px;margin-left:-4px;
     cursor:ew-resize;touch-action:none;z-index:3}
-  #handle::before{content:"";position:absolute;left:4px;top:15px;
-    height:187px;width:1px;background:var(--ink-dim);opacity:.7}
+  /* The handle sits IN the ruler, so these are measured from the ruler's top.
+     They were 15px/187px, written when the ruler was 18px tall and the header
+     was a row of its own; the merged row is 29px and the line started inside
+     the numbers and stopped short of the last lane. Stated in terms of the
+     row, and --handle-line is measured off the lanes themselves in fit() --
+     the cell snaps to whole device pixels, so 8 x --cell is not the height the
+     rows actually take. */
+  #handle::before{content:"";position:absolute;left:4px;top:26px;
+    height:var(--handle-line, 187px);width:1px;background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   #grip{position:absolute;left:1px;top:0;width:7px;height:14px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
