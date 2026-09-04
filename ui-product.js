@@ -165,7 +165,23 @@ const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 let sel = 0, playStep = -1, playLoop = 0;
 const playheadEl = () => document.getElementById("playhead");
 
+/* The figure on screen depends on the playhead through Motion. One key per
+   paint says which drift phase every lane is in; when it changes, repaint. */
+let lastDriftKey = "";
+function driftPhaseKey(step, loop){
+  let key = "";
+  for (let li = 0; li < LANES; li++){
+    const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
+    const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
+    const mult = RATE_MULT[Math.round(state[lp(li,LP.RATE)])] || 1;
+    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
+    const LEN = Math.round(state[G.LENGTH]);
+    key += Math.floor(Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / mult) / perStep) + ",";
+  }
+  return key;
+}
 function setPlayhead(step, loop){
+  { const k = driftPhaseKey(step, loop); if (k !== lastDriftKey){ lastDriftKey = k; scheduleRender(); } }
   /* Move the column marker directly -- one property write, no render(). */
   const ph = playheadEl();
   if (ph){
@@ -691,9 +707,14 @@ function paint(){
        accumulates. Mirrors engine.cpp. */
     let rot = F.rotate;
     if (F.drift !== 0){
+      /* The engine walks by LANE step: rot += drift * floor(s.step / perStep),
+         and s.step counts every step, not every loop. Counting loops here made
+         Cycle "1/4 loops" a figure that moved four times per loop in the ear
+         and never on screen. The lane step is the grid step over the lane's
+         rate multiplier. */
       const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
-      const elapsed = Math.max(0, playLoop) * F.LEN;
-      rot += F.drift * Math.floor(elapsed / perStep);
+      const laneStep = Math.floor((Math.max(0, playLoop) * F.LEN + Math.max(0, playStep)) / F.mult);
+      rot += F.drift * Math.floor(laneStep / perStep);
     }
 
     R.notes.textContent = "";
@@ -712,33 +733,24 @@ function paint(){
            not hearing. Only the columns before the handle are played, and for
            those p < LEN and this is the same index the engine computes. */
         const pos = ((p - rot) % 32 + 32) % 32;
-        if (!F.fig[pos]){
-          /* Ghosts: a hit's companion on the empty step just BEFORE it; which
-             hits, chosen as Accent chooses. 35% of Velocity. Mirrors engine.cpp. */
-          if (F.ghosts <= 0 || F.k <= 0) continue;
-          const next = (pos + 1) % 32;
-          if (!F.fig[next]) continue;
-          if (!chosen(Math.min(F.ghosts, F.k), F.k, hitsBefore(F.fig, next), WEYL_A, STREAM.GHOSTS * LANES + li, Math.max(0, playLoop))) continue;
-          const gPast = c >= LEN;
-          const g = document.createElement("div");
-          g.className = "note ghost" + (gPast ? " past" : "");
-          g.dataset.p = pos;
-          const gv = Math.max(1, Math.round(Math.round(state[lp(li,LP.VELOCITY)]) * 0.35));
-          g.style.setProperty("--vel", (gv / 127).toFixed(3));
-          g.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(gv / 127, 1.6)).toFixed(3));
-          let gs = 0;
-          if (F.swing > 0 && (p & 1) === 1) gs += (F.swing / 100) * 0.5;
-          g.style.left = "calc(" + (c * colW + ((p - from) / F.adv) * colW + gs * F.mult * colW) + "% + var(--nt,4px))";
-          R.notes.appendChild(g);
-          if (!gPast) sounding++;
-          continue;
-        }
+        if (!F.fig[pos]) continue;
         const laneLoop = Math.max(0, playLoop);
 
         const ord = hitsBefore(F.fig, pos);
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
           chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop);
+        /* Ghosts converts hits into ghosts as Accent converts hits into accents,
+           chosen among the hits Accent did not take. Mirrors engine.cpp. */
+        let ghost = false;
+        if (F.ghosts > 0 && !hard){
+          const nAcc = Math.min(F.accent, F.k);
+          let accBefore = 0;
+          for (let o = 0; o < ord; o++)
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop)) accBefore++;
+          const nonAcc = F.k - nAcc;
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, laneLoop);
+        }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
@@ -770,12 +782,14 @@ function paint(){
           const n = document.createElement("div");
           let cls = "note";
           if (hard && !isMuted) cls += " acc";
+          if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
           if (reps > 1 || F.mult < 1) cls += " rep";
           n.className = cls;
           n.dataset.p = pos;
-          const vel = Math.min(127, Math.round(state[lp(li,LP.VELOCITY)]) + (hard ? 30 : 0));
+          const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
+          const vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));

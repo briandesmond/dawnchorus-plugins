@@ -645,12 +645,12 @@
   /* A ghost is an accent's opposite, and looks it: hollow where an accent is
      solid, its mark in the OPPOSITE corner (bottom-left), and the mark is
      the brightest part of it rather than the border. */
-  .note.ghost{background:none;border-color:var(--move-soft);
-    background-image:linear-gradient(45deg, var(--move) 0 4px, transparent 4px)}
-  .lane.sel .note.ghost{border-color:var(--anchor-soft);
-    background-image:linear-gradient(45deg, var(--anchor) 0 4px, transparent 4px)}
+  .note.ghost{background:none;border:1px dashed var(--move);
+    background-image:linear-gradient(45deg, var(--move) 0 5px, transparent 5px)}
+  .lane.sel .note.ghost{border-color:var(--anchor);
+    background-image:linear-gradient(45deg, var(--anchor) 0 5px, transparent 5px)}
   .lane.muted .note.ghost,.lane.silenced .note.ghost{border-color:var(--ink-faint);
-    background-image:linear-gradient(45deg, var(--ink-faint) 0 4px, transparent 4px)}
+    background-image:linear-gradient(45deg, var(--ink-faint) 0 5px, transparent 5px)}
   .note.mute{background:none !important;box-shadow:none !important;
     border-style:dashed;opacity:.34}
 
@@ -776,10 +776,14 @@
 /* Section lock: a 14px control like .lbtn, no synthetic bold, no native chrome. */
 .lock{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;margin-left:auto;
   width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
-  color:var(--ink-dim);cursor:pointer;border-radius:3px;}
+  color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
 .lock[aria-pressed="true"]{color:var(--on);}
-.lock[aria-pressed="false"] .shackle{transform:translateX(1.5px) rotate(-14deg);transform-origin:7.5px 5px}
+/* Open: the shackle sits to the right, its right leg lifted clear of the body
+   -- the shape every padlock icon uses. Closed: both legs in the body. Two
+   paths, no transforms; a rotated shackle read as a broken glyph. */
+.lock[aria-pressed="false"] .shackle-closed{display:none}
+.lock[aria-pressed="true"] .shackle-open{display:none}
 .phead{display:flex;align-items:center}
 /* Build-mismatch banner: hidden unless the handshake fails. */
 #mismatch{display:none;position:absolute;left:0;right:0;top:0;z-index:9;padding:6px 10px;
@@ -844,7 +848,7 @@
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div>
         <button class="lock" data-lock="feel" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes">
-          <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg>
         </button></div>
       <div class="pbody"><div class="ctlrow" id="c-feel"></div></div>
     </div>
@@ -854,17 +858,17 @@
     </div>
     <div class="panel" id="pFlam">
       <div class="phead"><div class="ptitle">Flam</div>
-        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
     </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div>
-        <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-dyn"></div></div>
     </div>
     <div class="panel" id="pMotion">
       <div class="phead"><div class="ptitle">Motion</div>
-        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path class="shackle" d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
     </div>
   </div>
@@ -1357,7 +1361,23 @@ const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 let sel = 0, playStep = -1, playLoop = 0;
 const playheadEl = () => document.getElementById("playhead");
 
+/* The figure on screen depends on the playhead through Motion. One key per
+   paint says which drift phase every lane is in; when it changes, repaint. */
+let lastDriftKey = "";
+function driftPhaseKey(step, loop){
+  let key = "";
+  for (let li = 0; li < LANES; li++){
+    const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
+    const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
+    const mult = RATE_MULT[Math.round(state[lp(li,LP.RATE)])] || 1;
+    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
+    const LEN = Math.round(state[G.LENGTH]);
+    key += Math.floor(Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / mult) / perStep) + ",";
+  }
+  return key;
+}
 function setPlayhead(step, loop){
+  { const k = driftPhaseKey(step, loop); if (k !== lastDriftKey){ lastDriftKey = k; scheduleRender(); } }
   /* Move the column marker directly -- one property write, no render(). */
   const ph = playheadEl();
   if (ph){
@@ -1883,9 +1903,14 @@ function paint(){
        accumulates. Mirrors engine.cpp. */
     let rot = F.rotate;
     if (F.drift !== 0){
+      /* The engine walks by LANE step: rot += drift * floor(s.step / perStep),
+         and s.step counts every step, not every loop. Counting loops here made
+         Cycle "1/4 loops" a figure that moved four times per loop in the ear
+         and never on screen. The lane step is the grid step over the lane's
+         rate multiplier. */
       const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
-      const elapsed = Math.max(0, playLoop) * F.LEN;
-      rot += F.drift * Math.floor(elapsed / perStep);
+      const laneStep = Math.floor((Math.max(0, playLoop) * F.LEN + Math.max(0, playStep)) / F.mult);
+      rot += F.drift * Math.floor(laneStep / perStep);
     }
 
     R.notes.textContent = "";
@@ -1904,33 +1929,24 @@ function paint(){
            not hearing. Only the columns before the handle are played, and for
            those p < LEN and this is the same index the engine computes. */
         const pos = ((p - rot) % 32 + 32) % 32;
-        if (!F.fig[pos]){
-          /* Ghosts: a hit's companion on the empty step just BEFORE it; which
-             hits, chosen as Accent chooses. 35% of Velocity. Mirrors engine.cpp. */
-          if (F.ghosts <= 0 || F.k <= 0) continue;
-          const next = (pos + 1) % 32;
-          if (!F.fig[next]) continue;
-          if (!chosen(Math.min(F.ghosts, F.k), F.k, hitsBefore(F.fig, next), WEYL_A, STREAM.GHOSTS * LANES + li, Math.max(0, playLoop))) continue;
-          const gPast = c >= LEN;
-          const g = document.createElement("div");
-          g.className = "note ghost" + (gPast ? " past" : "");
-          g.dataset.p = pos;
-          const gv = Math.max(1, Math.round(Math.round(state[lp(li,LP.VELOCITY)]) * 0.35));
-          g.style.setProperty("--vel", (gv / 127).toFixed(3));
-          g.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(gv / 127, 1.6)).toFixed(3));
-          let gs = 0;
-          if (F.swing > 0 && (p & 1) === 1) gs += (F.swing / 100) * 0.5;
-          g.style.left = "calc(" + (c * colW + ((p - from) / F.adv) * colW + gs * F.mult * colW) + "% + var(--nt,4px))";
-          R.notes.appendChild(g);
-          if (!gPast) sounding++;
-          continue;
-        }
+        if (!F.fig[pos]) continue;
         const laneLoop = Math.max(0, playLoop);
 
         const ord = hitsBefore(F.fig, pos);
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
           chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop);
+        /* Ghosts converts hits into ghosts as Accent converts hits into accents,
+           chosen among the hits Accent did not take. Mirrors engine.cpp. */
+        let ghost = false;
+        if (F.ghosts > 0 && !hard){
+          const nAcc = Math.min(F.accent, F.k);
+          let accBefore = 0;
+          for (let o = 0; o < ord; o++)
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop)) accBefore++;
+          const nonAcc = F.k - nAcc;
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, laneLoop);
+        }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
@@ -1962,12 +1978,14 @@ function paint(){
           const n = document.createElement("div");
           let cls = "note";
           if (hard && !isMuted) cls += " acc";
+          if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
           if (reps > 1 || F.mult < 1) cls += " rep";
           n.className = cls;
           n.dataset.p = pos;
-          const vel = Math.min(127, Math.round(state[lp(li,LP.VELOCITY)]) + (hard ? 30 : 0));
+          const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
+          const vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));

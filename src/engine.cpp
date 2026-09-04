@@ -139,33 +139,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // length.
   const int inLoop = static_cast<int>(((s.step % LEN) + LEN) % LEN);
   const int pos = ((inLoop - rot) % STEPS_MAX + STEPS_MAX) % STEPS_MAX;
+  if (!seabed::hit(figure, pos)) return;
   const int k = seabed::popcount32(figure);
-  const bool isHit = seabed::hit(figure, pos);
-  // Ghosts: soft notes on the EMPTY steps, placed by Euclid over the empties
-  // the way Mutes is placed over the hits. A ghost is 35% of the lane's
-  // Velocity, so it follows the knob; never accented, never flammed, and not
-  // subject to Mutes, which counts hits.
-  bool ghost = false;
-  if (!isHit) {
-    // A ghost is a hit's companion: Ghosts says how many of the k hits get
-    // one, chosen the way Accent chooses, and it lands on the empty step just
-    // BEFORE its hit -- the drummer's ghost note into the backbeat. A hit whose
-    // previous step is itself a hit has nowhere to put one, and gets none.
-    if (ln.ghosts <= 0 || k <= 0) return;
-    const int next = (pos + 1) % STEPS_MAX;
-    if (!seabed::hit(figure, next)) return;
-    const int nextOrd = seabed::hitsBefore(figure, next);
-    if (!chosen(std::min(ln.ghosts, k), k, nextOrd, WEYL_A,
-                static_cast<int>(Stream::GHOSTS) * LANES + lane, s.step / LEN)) return;
-    ghost = true;
-  }
-
-  // Mutes is a NESTED Euclid: it drops m of the k hits, spread across the HITS
-  // themselves rather than across the steps. Indexing it by the step would make
-  // it a second gate; indexing it by the hit ordinal makes it a second
-  // distribution, which is the thing that sounds deliberate.
-  const int ord = isHit ? seabed::hitsBefore(figure, pos) : 0;
-  if (!ghost && ln.mutes > 0 && k > 0) {
+  const int ord = seabed::hitsBefore(figure, pos);
+  if (ln.mutes > 0 && k > 0) {
     const uint32_t muteFig = seabed::euclid(std::min(ln.mutes, k), k);
     if (seabed::hit(muteFig, ord % k)) return;
   }
@@ -182,9 +159,25 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // it, and identically again offline, with no random state to save.
   const long long loop = s.step / LEN;
 
-  const bool hard = !ghost && ln.accent > 0 &&
+  const bool hard = ln.accent > 0 &&
       chosen(std::min(ln.accent, k), k, ord, WEYL_B,
              static_cast<int>(Stream::ACCENT) * LANES + lane, loop);
+
+  // Ghosts converts hits into ghost notes the way Accent converts hits into
+  // accents: Ghosts of the k hits, chosen by the same mechanism on its own
+  // stream. Chosen among the hits Accent did NOT take, so the two never land
+  // on one hit and the counts are exact: Accent 3 and Ghosts 2 of 8 is three
+  // loud, two soft, three plain.
+  bool ghost = false;
+  if (ln.ghosts > 0 && !hard) {
+    const int nAcc = std::min(ln.accent, k);
+    int accBefore = 0;
+    for (int o = 0; o < ord; o++)
+      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, loop)) accBefore++;
+    const int nonAcc = k - nAcc;
+    ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
+                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, loop);
+  }
 
   s.firePos = pos;
   s.fireSeq++;
@@ -200,7 +193,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // of it, so no two flams in a bar are the same length. 0% is a tight grace
   // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
   // burst with the count drawn at random, which is a roll, not a flam.
-  const bool flam = !ghost && ln.repeats > 0 &&
+  const bool flam = ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
              static_cast<int>(Stream::REPEATS) * LANES + lane, loop);
   double split = 0.0;

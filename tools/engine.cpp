@@ -264,12 +264,13 @@ int main() {
     check(!wide.empty() && wMax <= 3000, "and Timing never passes half the step", d);
   }
 
-  /* ---- Ghosts: soft hits on the EMPTY steps, placed by Euclid ------------ */
+  /* ---- Ghosts: chosen hits play soft, as Accent's chosen hits play loud --- */
   {
-    auto play = [&](int ghosts, std::vector<Note>& ons) {
+    auto play = [&](int ghosts, int accent, std::vector<Note>& ons) {
       Engine e; e.setSampleRate(48000);
       auto v = defaults();
       v[laneParamId(0, LaneParam::GHOSTS)] = ghosts;
+      v[laneParamId(0, LaneParam::ACCENT)] = accent;
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
       const int blocks = static_cast<int>(std::lround(16.0 / bpb));  /* 16 beats: two 32-step loops */
       ons.clear();
@@ -279,25 +280,23 @@ int main() {
         for (const Note& n : out) if (n.on && n.key == 36) { Note m = n; m.sampleOffset += i * 128; ons.push_back(m); }
       }
     };
-    std::vector<Note> plain, ghosted;
-    play(0, plain); play(4, ghosted);
+    std::vector<Note> plain, ghosted, both;
+    play(0, 0, plain); play(4, 0, ghosted); play(4, 3, both);
     int soft = 0, loud = 0;
     for (const Note& n : ghosted) (n.velocity < 60 ? soft : loud)++;
     char d[96];
-    snprintf(d, sizeof d, "%d hits alone; with 4 ghosts: %d loud + %d soft", (int)plain.size(), loud, soft);
-    check(loud == (int)plain.size() && soft == 8, "Ghosts 4 of 8 adds exactly four soft notes a loop and moves no hit", d);
-    /* Each ghost is a companion: exactly one step (6000 samples) before a hit. */
-    int companions = 0;
-    for (size_t a = 0; a < ghosted.size(); a++) {
-      if (ghosted[a].velocity >= 60) continue;
-      for (size_t b = 0; b < ghosted.size(); b++)
-        if (ghosted[b].velocity >= 60 && ghosted[b].sampleOffset - ghosted[a].sampleOffset == 6000) { companions++; break; }
-    }
-    snprintf(d, sizeof d, "%d of %d ghosts sit one step before a hit", companions, soft);
-    check(companions == soft - 1, "and every ghost sits on the step before its hit (the last one's hit is in the loop after the run)", d);
+    snprintf(d, sizeof d, "%d hits alone; with Ghosts 4: %d plain + %d soft", (int)plain.size(), loud, soft);
+    check((int)ghosted.size() == (int)plain.size() && soft == 8, "Ghosts 4 of 8 turns four hits a loop soft and adds none", d);
+    bool sameTimes = ghosted.size() == plain.size();
+    for (size_t i = 0; sameTimes && i < plain.size(); i++) sameTimes = ghosted[i].sampleOffset == plain[i].sampleOffset;
+    check(sameTimes, "and every note stays exactly where the hit was");
     bool relative = true;
     for (const Note& n : ghosted) if (n.velocity < 60 && (n.velocity < 30 || n.velocity > 40)) relative = false;
     check(relative, "and a ghost is 35% of the lane's Velocity (100 -> 35)");
+    int acc = 0, gh = 0, mid = 0;
+    for (const Note& n : both) (n.velocity > 110 ? acc : (n.velocity < 60 ? gh : mid))++;
+    snprintf(d, sizeof d, "Accent 3 + Ghosts 4 of 8, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
+    check(acc == 6 && gh == 8 && mid == 2, "Accent and Ghosts never take the same hit: 3 loud, 4 soft, 1 plain a loop", d);
   }
 
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
