@@ -205,7 +205,7 @@
        with its right gutter's border-left. A box-shadow, not a border: the
        track's width is set to the pixel by snapColumns and a border would
        take a pixel out of the grid the two products now share. */
-    box-shadow:var(--hair,1px) 0 0 var(--line)}
+    }
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
@@ -245,7 +245,11 @@
      its bottom edge the same way. */
   .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;right:0;
     background:var(--ground);opacity:.62;pointer-events:none}
-  .lane:last-child .inactive{bottom:calc(-1 * var(--hair,1px))}
+  /* The first and last rows have no border of their own -- the ring around the
+     block is their edge -- so the cover stops at them rather than reaching a
+     pixel past and dimming the ring. */
+  .lane:first-child .inactive{top:0}
+  .lane:last-child .inactive{bottom:0}
   /* playhead: the column the sequencer is on right now */
   .playhead{position:absolute;top:0;bottom:0;pointer-events:none;
     background:var(--playhead)}
