@@ -210,11 +210,14 @@
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
   .lane.band-start .ltrack{border-top:1px solid var(--line)}
+  .lane:first-child .ltrack{border-top:0}
   /* The closing edge along the bottom. Each track draws the line ABOVE it, so
      the last row had nothing beneath it and the grid ran off into the panel --
      three sides drawn and one open, which reads as unfinished rather than as a
      deliberate edge. Same weight as the row dividers it terminates. */
-  .lane:last-child .ltrack{border-bottom:1px solid var(--line-soft)}
+  /* The ring around the ground draws the outermost edges; a row that drew
+     its own as well made them two pixels thick. */
+  .lane:last-child .ltrack{border-bottom:0}
   /* Which voice owns a band is carried by the gutter tint and the note colour,
      not by an icon repeated on all six rows. */
   /* No opacity on the row: it dimmed the voice mark along with the text, and

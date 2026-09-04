@@ -579,7 +579,13 @@ function renderSequence(){
     // 182.99 for both the note and its line, against a cell interior beginning
     // at 184.98. Every note was one hairline too far left, which is what reads
     // as the notes not sitting in the grid.
-    n.style.left = "calc(" + left + "% + var(--hair, 1px))";
+    // In CELLS, not in percent. The cell is a whole number of device pixels
+    // (snapColumns floors the track to a multiple of the column count), so a
+    // note placed and sized in cells lands on device pixels at both edges and
+    // every gap between neighbours is the same. As a percentage the right edge
+    // fell on a fraction and rounded up or down by turns -- which is the gap
+    // between two full-length notes looking a pixel wider here than there.
+    n.style.left = "calc(var(--cellw, 1px) * " + (left / w).toFixed(5) + " + var(--hair, 1px))";
     const untilStolen = Math.max(0.35, nextOn.get(e) - left);
     // Width loses the same hairline, so the right edge lands exactly ON the
     // next boundary: the note fills its cell from the inside of one line to the
@@ -596,7 +602,7 @@ function renderSequence(){
     // twice as wide as tall; longer notes are out by that one hairline, which
     // is the line itself.
     const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
-    n.style.width = "calc(" + drawnW + "% - var(--hair, 1px))";
+    n.style.width = "calc(var(--cellw, 1px) * " + (drawnW / w).toFixed(5) + " - var(--hair, 1px))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -1120,6 +1126,13 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: GUTTER
   });
+  // One cell, in design pixels, for anything that must land on the grid.
+  {
+    const t = document.querySelector(".ltrack");
+    if (t && k > 0)
+      document.documentElement.style.setProperty(
+        "--cellw", (t.getBoundingClientRect().width / k / COLS).toFixed(5) + "px");
+  }
   // A fallback height, from the row. The real one comes from the COLUMN,
   // just below: a note is exactly twice as wide as it is tall at Length 1.00,
   // so 0.50 is a square and 0.25 is half as wide as tall -- the drawing says
