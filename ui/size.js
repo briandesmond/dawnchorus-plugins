@@ -5,7 +5,9 @@
    answer for a laptop screen; Shoal grew a fourteen-step ladder down to 50%
    and Swell never saw it. Same control, one definition. */
 Seabed.Size = (() => {
-  const LADDER = [50, 75, 90, 100, 110, 125, 133, 150, 175, 200, 250, 300, 350, 400];
+  /* 50 and 75 were unreadable, and past 200 the window is larger than the
+     screens these run on. The ladder is what a person would actually pick. */
+  const LADDER = [90, 100, 110, 125, 133, 150, 175, 200];
 
   /* host: the element to fill. send: given a scale (1 = 100%), asks the plugin
      to ask the HOST for a window -- the host owns the window and may say no,
