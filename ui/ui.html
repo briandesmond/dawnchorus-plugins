@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=960,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
-<title>Shoal</title>
+<title>Swell</title>
 </head>
 <body>
 <style>
@@ -414,7 +414,7 @@
     }
   }
 
-/* ---- Shoal: ui-product.css ---- */
+/* ---- Swell: ui-product.css ---- */
   /* Shoal's own half of the stylesheet. The design system -- tokens, panel
      shell, control atoms, knob, segmented control, settings menu -- lives in
      ../seabed/ui/core.css and is shared with Swell. */
@@ -451,7 +451,10 @@
   /* Naming the two gutters, once. Every number in them is draggable and none
      of them looked like a control -- which is how Rotate came to be reported
      broken three times while working perfectly. */
-  #gutterhead{height:11px;flex:none;display:flex;
+  /* One row, not two: the captions name their columns and belong on the same
+     line as the ruler's numbers, which is where the eye already is. The row
+     keeps the height the two used to take, so nothing below it moves. */
+  #rulerrow{height:29px;flex:none;display:flex;align-items:flex-start;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
     color:var(--ink-faint)}
   /* Each label sits over the column it names, at the same widths the readings
@@ -459,14 +462,14 @@
      be mapped onto one. Abbreviated because 90px at this size fits three
      characters and a word, and two lines of wrapped label is worse than a
      short one. */
-  #gutterhead .gh-l{width:var(--gutter);text-align:right;padding-right:5px}
-  #gutterhead .gh-r{width:var(--gutter);margin-left:auto;display:flex;
-    gap:4px;padding:0 4px;justify-content:flex-end}
-  #gutterhead .gh-r i{font-style:normal;text-align:right;flex:none}
-  #gutterhead .gh-r i:nth-child(1){width:34px}
-  #gutterhead .gh-r i:nth-child(2){width:30px}
-  #ruler{height:18px;position:relative;flex:none;margin:0 var(--gutter)}
-  .tick{position:absolute;top:2px;font-family:var(--mono);
+  #rulerrow .gh-l{padding-top:12px;width:var(--gutter);text-align:right;padding-right:5px}
+  #rulerrow .gh-r{width:var(--gutter);display:flex;
+    gap:4px;padding:12px 4px 0;justify-content:flex-end}
+  #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
+  #rulerrow .gh-r i:nth-child(1){width:34px}
+  #rulerrow .gh-r i:nth-child(2){width:30px}
+  #ruler{flex:1;height:29px;position:relative}
+  .tick{position:absolute;top:13px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-faint);padding-left:3px;
     border-left:1px solid var(--line)}
   .tick.dim{opacity:.35;border-left-color:var(--line-soft)}
@@ -845,11 +848,11 @@
       <div class="spacer"></div>
     </div>
     <div class="pbody" id="seqbody">
-      <div id="gutterhead">
+      <div id="rulerrow">
         <span class="gh-l">Note</span>
+        <div id="ruler"></div>
         <span class="gh-r"><i>Rotate</i><i>Rate</i></span>
       </div>
-      <div id="ruler"></div>
       <div id="gridwrap">
         <div id="lanes"></div>
         <div id="playhead" hidden></div>
@@ -1207,7 +1210,7 @@ Seabed.Size = (() => {
   return { LADDER, build };
 })();
 
-/* ---- Shoal: ui-product.js ---- */
+/* ---- Swell: ui-product.js ---- */
 
 "use strict";
 
@@ -1934,7 +1937,7 @@ function paint(){
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
-    let rot = F.rotate;
+    let rot = F.rotate, turn = 0;   // turn: how far Motion has walked; 0 when it is off
     if (F.drift !== 0){
       /* The engine walks by LANE step: rot += drift * floor(s.step / perStep),
          and s.step counts every step, not every loop. Counting loops here made
@@ -1943,7 +1946,8 @@ function paint(){
          rate multiplier. */
       const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
       const laneStep = Math.floor((Math.max(0, playLoop) * F.LEN + Math.max(0, playStep)) / F.mult);
-      rot += F.drift * Math.floor(laneStep / perStep);
+      turn = Math.floor(laneStep / perStep);
+      rot += F.drift * turn;
     }
 
     R.notes.textContent = "";
@@ -1962,12 +1966,11 @@ function paint(){
            those p < LEN and this is the same index the engine computes. */
         const pos = ((p - rot) % 32 + 32) % 32;
         if (!F.fig[pos]) continue;
-        const laneLoop = Math.max(0, playLoop);
 
         const ord = hitsBefore(F.fig, pos);
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop);
+          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, turn);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
@@ -1975,15 +1978,15 @@ function paint(){
           const nAcc = Math.min(F.accent, F.k);
           let accBefore = 0;
           for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop)) accBefore++;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, turn)) accBefore++;
           const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, laneLoop);
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, turn);
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, laneLoop);
+          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, turn);
         let split = 0;
         if (flam){
           const centre = 0.06 + 0.44 * (F.flamTime / 100);

@@ -299,6 +299,56 @@ int main() {
     check(acc == 6 && gh == 8 && mid == 2, "Accent and Ghosts never take the same hit: 3 loud, 4 soft, 1 plain a loop", d);
   }
 
+  /* ---- with Motion off, a pass is the pass before it ---------------------- */
+  {
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::HITS)]      = 10;
+    v[laneParamId(0, LaneParam::ACCENT)]    = 3;
+    v[laneParamId(0, LaneParam::GHOSTS)]    = 4;
+    v[laneParamId(0, LaneParam::REPEATS)]   = 2;
+    v[laneParamId(0, LaneParam::SOLO)]      = 1;
+    v[laneParamId(0, LaneParam::DRIFT)]     = 0;      /* Motion off */
+    const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+    const double loopSamples = 48000.0 * 60.0 / tempo / 4.0 * 32.0;   /* 32 steps at 1/16 */
+    const int blocks = static_cast<int>(std::lround(24.0 / bpb));     /* three loops */
+    std::vector<std::pair<long, int>> pass[3];
+    for (int i = 0; i < blocks; i++) {
+      e.readParams(v.data()); out.clear();
+      e.process(128, tempo, i * bpb, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long at = (long)i * 128 + n.sampleOffset;
+        const int lp2 = (int)(at / loopSamples);
+        /* By STEP, not by sample: a flam's second attack is spread by a Weyl
+           walk on the step so no two flams share a length, and that wobble is
+           meant to keep moving. What must repeat is WHICH hits are accented,
+           ghosted and doubled. */
+        if (lp2 < 3) pass[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
+      }
+    }
+    char d[128];
+    snprintf(d, sizeof d, "%zu, %zu, %zu notes", pass[0].size(), pass[1].size(), pass[2].size());
+    check(!pass[0].empty() && pass[0] == pass[1] && pass[1] == pass[2],
+          "Motion off: every pass places the same accents, ghosts and flams", d);
+    /* And with Motion on it travels: the same test must fail the other way. */
+    Engine e2; e2.setSampleRate(48000);
+    v[laneParamId(0, LaneParam::DRIFT)] = 1;
+    v[laneParamId(0, LaneParam::CYCLE)] = 2;          /* one turn a loop */
+    std::vector<std::pair<long, int>> moved[2];
+    for (int i = 0; i < blocks; i++) {
+      e2.readParams(v.data()); out.clear();
+      e2.process(128, tempo, i * bpb, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long at = (long)i * 128 + n.sampleOffset;
+        const int lp2 = (int)(at / loopSamples);
+        if (lp2 < 2) moved[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
+      }
+    }
+    check(moved[0] != moved[1], "and Motion on still moves it");
+  }
+
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
   {
     /* Bar three renders the same whether you played into it or paused at it and

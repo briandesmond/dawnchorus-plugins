@@ -115,10 +115,18 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // Reckoned in STEPS against the full 32-step figure, never against Length:
   // dragging the handle must not change how far the walk has come.
   int rot = ln.rotate;
+  // How many turns the figure has taken. Zero unless Motion is on -- and it is
+  // what the choosers below index by, so with Motion off a pass is identical to
+  // the one before it. They used to index by the loop counter, which meant the
+  // accents, ghosts and flams wandered to different hits every loop while the
+  // hits stood still: a lane visibly moving with Rotate off. Motion is the only
+  // control allowed to change a pattern over time, and now it is.
+  long long turn = 0;
   if (drift[lane] != 0) {
     const int perStep = std::max(1, static_cast<int>(
         std::lround(DRIFT_CYCLES[cycle[lane]] * STEPS_MAX)));
-    rot += drift[lane] * static_cast<int>(s.step / perStep);
+    turn = s.step / perStep;
+    rot += drift[lane] * static_cast<int>(turn);
   }
 
   // The figure is ALWAYS over the full 32 steps, and Length TRUNCATES it.
@@ -157,11 +165,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // whole thing a pure function of where you are in the song: the same bar
   // renders identically whether you played into it or dropped the playhead on
   // it, and identically again offline, with no random state to save.
-  const long long loop = s.step / LEN;
 
   const bool hard = ln.accent > 0 &&
       chosen(std::min(ln.accent, k), k, ord, WEYL_B,
-             static_cast<int>(Stream::ACCENT) * LANES + lane, loop);
+             static_cast<int>(Stream::ACCENT) * LANES + lane, turn);
 
   // Ghosts converts hits into ghost notes the way Accent converts hits into
   // accents: Ghosts of the k hits, chosen by the same mechanism on its own
@@ -173,10 +180,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const int nAcc = std::min(ln.accent, k);
     int accBefore = 0;
     for (int o = 0; o < ord; o++)
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, loop)) accBefore++;
+      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, turn)) accBefore++;
     const int nonAcc = k - nAcc;
     ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
-                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, loop);
+                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, turn);
   }
 
   s.firePos = pos;
@@ -195,7 +202,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // burst with the count drawn at random, which is a roll, not a flam.
   const bool flam = ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, loop);
+             static_cast<int>(Stream::REPEATS) * LANES + lane, turn);
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and

@@ -724,7 +724,7 @@ function paint(){
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
-    let rot = F.rotate;
+    let rot = F.rotate, turn = 0;   // turn: how far Motion has walked; 0 when it is off
     if (F.drift !== 0){
       /* The engine walks by LANE step: rot += drift * floor(s.step / perStep),
          and s.step counts every step, not every loop. Counting loops here made
@@ -733,7 +733,8 @@ function paint(){
          rate multiplier. */
       const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
       const laneStep = Math.floor((Math.max(0, playLoop) * F.LEN + Math.max(0, playStep)) / F.mult);
-      rot += F.drift * Math.floor(laneStep / perStep);
+      turn = Math.floor(laneStep / perStep);
+      rot += F.drift * turn;
     }
 
     R.notes.textContent = "";
@@ -752,12 +753,11 @@ function paint(){
            those p < LEN and this is the same index the engine computes. */
         const pos = ((p - rot) % 32 + 32) % 32;
         if (!F.fig[pos]) continue;
-        const laneLoop = Math.max(0, playLoop);
 
         const ord = hitsBefore(F.fig, pos);
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop);
+          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, turn);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
@@ -765,15 +765,15 @@ function paint(){
           const nAcc = Math.min(F.accent, F.k);
           let accBefore = 0;
           for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, laneLoop)) accBefore++;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, turn)) accBefore++;
           const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, laneLoop);
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, turn);
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, laneLoop);
+          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, turn);
         let split = 0;
         if (flam){
           const centre = 0.06 + 0.44 * (F.flamTime / 100);
