@@ -901,9 +901,30 @@ function fit(){
     cols: COLS, gutter: 90
   });
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
+  // A fallback from the row; the real size comes from the COLUMN just below.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
     row, track: row.querySelector(".ltrack")
   })), 4);
+  // A step is half a cell, less the grid line it sits against -- the same rule
+  // Swell draws a note by, over the same 23px cell. A Swell note at Length 0.50
+  // and a Shoal step are then the same square, which is the whole point of the
+  // two products sharing a ruler.
+  {
+    const d = Seabed.dpr(), unit = k * d;
+    const first = document.querySelector(".ltrack");
+    if (first && unit > 0){
+      const hair = parseFloat(getComputedStyle(document.documentElement)
+                     .getPropertyValue("--hair")) || 1;
+      const stepDev = first.getBoundingClientRect().width * d / COLS;
+      const hDev = Math.max(2, Math.round((stepDev - hair * unit) / 2));
+      document.querySelectorAll(".lane").forEach(row => {
+        const tr = row.querySelector(".ltrack"); if (!tr) return;
+        const innerDev = tr.getBoundingClientRect().height * d;
+        row.style.setProperty("--nh", (hDev / unit).toFixed(4) + "px");
+        row.style.setProperty("--nt", (Math.round((innerDev - hDev) / 2) / unit).toFixed(4) + "px");
+      });
+    }
+  }
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.
