@@ -82,6 +82,13 @@
 
   .lane{height:var(--cell);display:flex;align-items:stretch;cursor:pointer}
 
+  /* The note area, named at last. It had no rule at all: the notes inside it
+     are absolute, so their percentages resolved against .ltrack and their
+     overflow had nothing to clip it. Swing and Humanize push the last column's
+     note right by up to half a column, and it ran out over the gutter. Same
+     box, stated explicitly, and it clips. */
+  .notes{position:absolute;inset:0;overflow:hidden}
+
   /* The label strip is a region flush to the panel edge, exactly as in
      Swell: a darker ground whose only right-hand edge is the grid's own
      column-0 line. */
@@ -228,12 +235,15 @@
   /* A ghost is an accent's opposite, and looks it: hollow where an accent is
      solid, its mark in the OPPOSITE corner (bottom-left), and the mark is
      the brightest part of it rather than the border. */
-  .note.ghost{background:none;border:1px dashed var(--move);
-    background-image:linear-gradient(45deg, var(--move) 0 5px, transparent 5px)}
-  .lane.sel .note.ghost{border-color:var(--anchor);
-    background-image:linear-gradient(45deg, var(--anchor) 0 5px, transparent 5px)}
-  .lane.muted .note.ghost,.lane.silenced .note.ghost{border-color:var(--ink-faint);
-    background-image:linear-gradient(45deg, var(--ink-faint) 0 5px, transparent 5px)}
+  /* A ghost is an accent's opposite and is drawn as its mirror: the same note,
+     the same border, the same corner mark -- at 45deg, the bottom-left corner,
+     where the accent's is 225deg and top-right. The quietness comes from the
+     velocity, which is what --vel already carries. The earlier dashed hollow
+     square read as a broken glyph. */
+  .note.ghost{background-image:linear-gradient(45deg, var(--move) 0 4px, transparent 4px)}
+  .lane.sel .note.ghost{background-image:linear-gradient(45deg, var(--anchor) 0 4px, transparent 4px)}
+  .lane.muted .note.ghost,.lane.silenced .note.ghost{
+    background-image:linear-gradient(45deg, var(--ink-faint) 0 4px, transparent 4px)}
   .note.mute{background:none !important;box-shadow:none !important;
     border-style:dashed;opacity:.34}
 

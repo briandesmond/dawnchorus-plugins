@@ -669,6 +669,7 @@ function laneFigure(li){
   const rateIx  = Math.round(state[lp(li,LP.RATE)]);
   const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
   const adv     = 1 / mult;               /* lane steps per grid column */
+  const randVel = state[lp(li,LP.RANDVEL)];
   const swing   = state[lp(li,LP.SWING)];
   const humanize= state[lp(li,LP.HUMANIZE)];
   const drift   = Math.round(state[lp(li,LP.DRIFT)]);
@@ -677,7 +678,7 @@ function laneFigure(li){
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig, ghosts};
+          swing, humanize, drift, cycle, fig, k, muteFig, ghosts, randVel};
 }
 
 function paint(){
@@ -789,7 +790,13 @@ function paint(){
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
-          const vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
+          let vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
+          // Random spreads around whatever Accent or Ghosts gave, exactly as
+          // engine.cpp does it -- same stream, same slope, same +/-45 range.
+          // Without this the knob moved what you HEARD and nothing you SAW.
+          if (F.randVel > 0)
+            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, p + r)) * 2 - 1) * (F.randVel / 100) * 45);
+          vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
