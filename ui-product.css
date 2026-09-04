@@ -204,8 +204,10 @@
     /* The edge between the grid and the strip beyond it -- what Shoal draws
        with its right gutter's border-left. A box-shadow, not a border: the
        track's width is set to the pixel by snapColumns and a border would
-       take a pixel out of the grid the two products now share. */
-    }
+       take a pixel out of the grid the two products now share. It is also why
+       the line is not a .gl inside the track: a note on the last step ends on
+       the track's last pixel and would paint straight over it. */
+    box-shadow:var(--hair,1px) 0 0 var(--line)}
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
@@ -243,8 +245,9 @@
      started below the border, so shortening the pattern dimmed the vertical
      lines and left the horizontal ones at full strength. The last row closes
      its bottom edge the same way. */
-  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;
-    right:var(--hair,1px);
+  /* Back to the track's own edge: the boundary line sits outside it now, so
+     the cover cannot dim it however short the pattern gets. */
+  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;right:0;
     background:var(--ground);opacity:.62;pointer-events:none}
   /* The first and last rows have no border of their own -- the ring around the
      block is their edge -- so the cover stops at them rather than reaching a

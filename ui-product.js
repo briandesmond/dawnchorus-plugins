@@ -491,12 +491,12 @@ function gridLines(){
     out += '<div class="gl' + (i % 4 === 0 ? ' beat' : '') + '" style="left:'
          + (i * 100 / COLS) + '%"></div>';
   }
-  // The closing edge. The loop draws the LEFT boundary of each column, so the
-  // last column had no line on its right and the grid simply stopped -- an edge
-  // on one side and nothing on the other. Pinned with `right` rather than
-  // left:100% so it lands inside the track instead of just past it, and given
-  // beat weight because column 32 is where the next beat would fall.
-  out += '<div class="gl beat" style="right:0;left:auto"></div>';
+  // The closing edge is NOT drawn here any more. It lived inside the track, in
+  // the last hairline of column 32 -- exactly where a note on the last step
+  // ends. Notes are appended after the lines, so that one note painted its own
+  // blue edge over the grid's boundary. It is a shadow on the track now, just
+  // outside it, which is where Shoal keeps the same line: on its gutter's
+  // border, in a sibling element no note can reach.
   return out;
 }
 
