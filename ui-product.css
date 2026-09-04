@@ -96,7 +96,12 @@
   .inactive{position:absolute;top:0;bottom:0;right:var(--gutter);
     background:var(--ground);opacity:.62;pointer-events:none;z-index:2}
 
-  .lane{height:var(--cell);display:flex;align-items:stretch;cursor:pointer}
+  /* The row's own ground. snapColumns puts the pixels it cannot divide into
+     the lane's right padding, and that strip was showing the panel through
+     it -- so the dark area stopped a few pixels short of the edge drawn
+     around it. */
+  .lane{height:var(--cell);display:flex;align-items:stretch;cursor:pointer;
+    background-color:var(--sunk)}
 
   /* The note area, named at last. It had no rule at all: the notes inside it
      are absolute, so their percentages resolved against .ltrack and their
@@ -198,10 +203,13 @@
 
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
-  .lane:first-child .ltrack{border-top:1px solid var(--line)}
+  /* The outermost edges belong to the ring around the whole ground, so the
+     first row does not draw its own top and the last does not draw its own
+     bottom. Two lines a pixel apart read as one thick one. */
+  .lane:first-child .ltrack{border-top:0}
   .lane:last-child .ltrack,
   .lane:last-child .lname,
-  .lane:last-child .lsig{border-bottom:1px solid var(--line)}
+  .lane:last-child .lsig{border-bottom:0}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
