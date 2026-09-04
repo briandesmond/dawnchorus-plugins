@@ -317,8 +317,8 @@
   /* panel = 56px cells + 8px gaps + 18, the same arithmetic as Swell, so
      every panel carries the same margin. */
   #pSteps{flex:0 0 146px}  /* Hits, Mutes           */
-  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pDyn{flex:0 0 258px}    /* Velocity, Random, Accent, Ghosts */
+  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pFeel,#pMotion{flex:0 0 146px}
   /* The whole row is about the selected lane, and colour is what says so. */
   #bottom .ptitle{color:var(--anchor)}

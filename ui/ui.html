@@ -734,8 +734,8 @@
   /* panel = 56px cells + 8px gaps + 18, the same arithmetic as Swell, so
      every panel carries the same margin. */
   #pSteps{flex:0 0 146px}  /* Hits, Mutes           */
-  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pDyn{flex:0 0 258px}    /* Velocity, Random, Accent, Ghosts */
+  #pFlam{flex:0 0 146px}   /* Count, Timing         */
   #pFeel,#pMotion{flex:0 0 146px}
   /* The whole row is about the selected lane, and colour is what says so. */
   #bottom .ptitle{color:var(--anchor)}
@@ -869,15 +869,15 @@
       <div class="phead"><div class="ptitle">Steps</div></div>
       <div class="pbody"><div class="ctlrow" id="c-steps"></div></div>
     </div>
-    <div class="panel" id="pFlam">
-      <div class="phead"><div class="ptitle">Flam</div>
-        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
-      <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
-    </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div>
         <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-dyn"></div></div>
+    </div>
+    <div class="panel" id="pFlam">
+      <div class="phead"><div class="ptitle">Flam</div>
+        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
+      <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
     </div>
     <div class="panel" id="pMotion">
       <div class="phead"><div class="ptitle">Motion</div>
