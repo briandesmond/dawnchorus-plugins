@@ -27,7 +27,7 @@ const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:1  },   /* 0  mute     */
   {def:0,   lo:0,  hi:1  },   /* 1  solo     */
-  {def:36,  lo:24, hi:96 },   /* 2  note     */
+  {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
   {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
   {def:0,   lo:0,  hi:31 },   /* 5  rotate   */
@@ -420,11 +420,16 @@ makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "m
    element you pressed on is destroyed one frame into the drag -- capture dies
    with it and every later pointermove goes nowhere. That is why dragging these
    numbers did nothing at all. Window listeners outlive the DOM they started in. */
-function makeDrag(el, id, perUnit){
+function makeDrag(el, id, perUnit, lane){
   el.classList.add("sb-scrub");     // the pointer contract, from seabed
   el.setAttribute("spellcheck", "false");
   el.addEventListener("pointerdown", e => {
-    e.stopPropagation();          // the lane row underneath selects on click
+    // preventDefault below suppresses the click these controls sit under, so
+    // the lane row's own click never fired and the row was never focused --
+    // which meant a knob edit landed on whichever lane WAS focused, silently.
+    // A lane-scoped drag focuses its own lane.
+    if (lane !== undefined && sel !== lane){ sel = lane; scheduleRender(); }
+    e.stopPropagation();
     e.preventDefault();
     const y0 = e.clientY, v0 = state[id];
     Shoal.send({type:"gestureBegin", id});
@@ -609,6 +614,7 @@ function buildLanes(){
       b.title = which === LP.SOLO ? "Solo — shift-click for more than one" : "Mute";
       b.addEventListener("click", e => {
         e.stopPropagation();
+        if (sel !== li){ sel = li; scheduleRender(); }   // any click in a row focuses it
         if (which === LP.SOLO){ toggleSolo(li, e.shiftKey); return; }
         const id = lp(li, which);
         gesture(id, () => setValue(id, state[id] > 0.5 ? 0 : 1));
@@ -624,7 +630,7 @@ function buildLanes(){
     const nNote = document.createElement("span");
     nNote.className = "lnote drag";
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
-    makeDrag(nNote, lp(li, LP.NOTE), 6);
+    makeDrag(nNote, lp(li, LP.NOTE), 6, li);
     const nName = document.createElement("span"); nName.className = "lpitch";
     nm.append(bM, bS, nNote, nName);
 
@@ -644,18 +650,16 @@ function buildLanes(){
       const el = document.createElement("span");
       el.className = cls;
       el.setAttribute("aria-label", "Lane " + (li + 1) + " " + label);
-      makeDrag(el, lp(li, which), perUnit);
+      makeDrag(el, lp(li, which), perUnit, li);
       return el;
     };
-    const sHits = mkDrag("kn drag",         LP.HITS,   8,  "hits");
-    const sMute = mkDrag("q q-mute drag",  LP.MUTES, 10,  "mutes");
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "rotate");
     const sRate = mkDrag("q q-rate drag",  LP.RATE,  22,  "rate");
-    sg.append(sHits, sMute, sRot, sRate);
+    sg.append(sRot, sRate);
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
-    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sHits, sMute, sRot, sRate };
+    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sRot, sRate };
   }
 }
 
@@ -733,7 +737,6 @@ function paint(){
     }
 
     R.notes.textContent = "";
-    let sounding = 0;
 
     /* Every one of the 32 columns is drawn. Past the sequence length they are
        greyed rather than absent -- what is there and not playing is worth
@@ -780,7 +783,6 @@ function paint(){
         const reps = flam ? 2 : 1;
 
         const past = c >= LEN;
-        if (!isMuted && !past) sounding++;
 
         const span = colW * Math.min(1, F.mult);
         /* Swing and Humanize are pushed into the DRAWING, not just the audio.
@@ -829,9 +831,6 @@ function paint(){
       }
     }
 
-    R.sHits.textContent = sounding;
-    R.sMute.textContent = "−" + F.mutes;
-    R.sMute.className = "q q-mute drag sb-scrub" + (F.mutes ? "" : " zero");
     R.sRot.textContent = "↻" + F.rotate;
     R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
     R.sRate.textContent = rateText(F.rateIx);

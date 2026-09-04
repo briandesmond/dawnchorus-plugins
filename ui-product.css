@@ -46,10 +46,8 @@
   #gutterhead .gh-r{width:var(--gutter);margin-left:auto;display:flex;
     gap:4px;padding:0 4px;justify-content:flex-end}
   #gutterhead .gh-r i{font-style:normal;text-align:right;flex:none}
-  #gutterhead .gh-r i:nth-child(1){width:15px}
-  #gutterhead .gh-r i:nth-child(2){width:15px}
-  #gutterhead .gh-r i:nth-child(3){width:19px}
-  #gutterhead .gh-r i:nth-child(4){width:23px}
+  #gutterhead .gh-r i:nth-child(1){width:19px}
+  #gutterhead .gh-r i:nth-child(2){width:23px}
   #ruler{height:18px;position:relative;flex:none;margin:0 var(--gutter)}
   .tick{position:absolute;top:2px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-faint);padding-left:3px;
@@ -135,28 +133,29 @@
   .lane.sel .lsig .kn{color:var(--anchor)}
   .lane.muted .lsig .kn{color:var(--ink-faint)}
   .lsig .q.zero{opacity:.55}
-  /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
-     THE RULE: the gutter shows what the figure IS. The panels show what
-     happens to it.
+/* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
+     THE RULE: the gutter shows where a lane's figure SITS. The panels show
+     what the figure is and what happens to it.
 
      The gutter is a COMPARISON view -- eight lanes at once -- so it carries
-     only the values that make one lane different from another, in the order
-     they are applied: Hits lays steps down, Mutes takes some away, Rotate
-     slides the result, and Rate is the lane's own clock. Four, and the same
-     four for every lane, so they read as columns.
+     only the two values you read across lanes to see how they line up:
+     Rotate, which slides a figure against the others, and Rate, the lane's
+     own clock. Two, and the same two for every lane, so they read as columns.
+
+     Hits and Mutes lived here until they did not. They are counts, and a
+     count answers a question about one lane on its own -- you read it in the
+     panel while you set it, not across eight rows. Removing them left the
+     gutter saying one thing rather than four.
 
      The panels are a FOCUS view of the selected lane and carry everything,
-     including those four. That duplication is deliberate: you nudge lane 6's
+     including these two. That duplication is deliberate: you nudge lane 6's
      rotation while looking at lane 2, and you set lane 2 up in the panels.
 
-     What is therefore EXCLUDED, and why: Repeats and Accent vary the figure
-     per pass rather than defining it; Swing, Humanize, Velocity and Random
-     shape how it sounds or feels; Drift and Cycle are motion over time; Mute,
-     Solo and Note are identity and live in the left gutter. Adding a fifth
-     column means answering "is this what the figure IS?" first.
-
-     seabed/tools/ui_audit.py enforces the count and the four.
-     ==================================================================== */
+     What is therefore EXCLUDED, and why: Hits and Mutes are counts; Flam
+     Count and Accent vary the figure per pass rather than placing it; Swing,
+     Humanize, Velocity, Random and Ghosts shape how it sounds or feels;
+     Drift and Cycle are motion over time, which the grid itself shows; Mute,
+     Solo and Note are identity and live on the left. */
 
   /* The gutter opts OUT of the field chip. Four chips do not fit 90px, and
      they should not: these are readouts of the figure that happen to be
@@ -245,7 +244,7 @@
      grid stopped reading; the accent keeps the mark, the ghost keeps the
      shape. Squat is the right shape for a quiet note anyway, and it stays
      legible next to a muted note's dashes. */
-  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/4);
+  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2);
     height:calc(var(--nh,15px)/2);background-image:none}
   .note.mute{background:none !important;box-shadow:none !important;
     border-style:dashed;opacity:.34}

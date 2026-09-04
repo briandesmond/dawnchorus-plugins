@@ -37,7 +37,7 @@ struct LaneSpec { const char* id; const char* name; double def, lo, hi; bool ste
 constexpr LaneSpec LANE_SPEC[] = {
   { "mute",     "Mute",      0,   0,   1,   true  },
   { "solo",     "Solo",      0,   0,   1,   true  },
-  { "note",     "Note",     36,  24,  96,   true  },
+  { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
   { "hits",     "Hits",      8,   0,  32,   true  },
   { "mutes",    "Mutes",     0,   0,  32,   true  },
   { "rotate",   "Rotate",    0,   0,  31,   true  },
