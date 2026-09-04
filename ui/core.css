@@ -76,7 +76,10 @@
      Swell is 960x520, Shoal 960x410. Everything else about the chassis is
      the same object. */
   #plugin{width:var(--design-w);height:var(--design-h);background:var(--ground);
-    border:1px solid var(--line);border-radius:var(--radius-panel);
+    border:1px solid var(--line);
+    /* Square at the top: that edge sits against the host's title bar, and a
+       rounded corner there shows the bar through it. */
+    border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
     gap:var(--gap);padding:var(--pad);overflow:hidden;
     /* The chassis is permanently on its own compositing layer.
