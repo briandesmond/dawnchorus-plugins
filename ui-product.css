@@ -3,7 +3,7 @@
     display:flex;align-items:center;justify-content:center;padding:0}
   body{background-color:var(--ground)}
   #plugin{width:960px;height:520px;flex:none;background:var(--ground);
-    border:1px solid var(--line);border-radius:var(--radius-panel);
+    border:1px solid var(--line);border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
     gap:var(--gap);padding:var(--pad);overflow:hidden;
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
@@ -144,8 +144,8 @@
      of the sequence 20px right of where the Anchor and Waves panels meet below.
      Matching that gutter on the right re-centres it -- with equal margins the
      midpoint lands on the panel's centre whatever the gutter's width. */
-  #ruler{height:18px;position:relative;flex:none;margin:0 90px}
-  .tick{position:absolute;top:2px;font-family:var(--mono);font-size:var(--label);
+  #ruler{height:24px;position:relative;flex:none;margin:0 90px}
+  .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);padding-left:3px;border-left:1px solid var(--line)}
   .tick.dim{opacity:.35}
   /* The Steps handle. The grip cap is the affordance -- something to take hold
@@ -159,7 +159,7 @@
      fallback for before the first measurement. */
   #handle{position:absolute;top:0;bottom:0;width:9px;margin-left:-4px;
     cursor:ew-resize;touch-action:none;z-index:3}
-  #handle::before{content:"";position:absolute;left:4px;top:15px;
+  #handle::before{content:"";position:absolute;left:4px;top:21px;
     height:var(--handle-line, 97px);width:var(--hair, 1px);
     background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
@@ -168,7 +168,7 @@
      it is tall, ruled with grip lines, and stays neutral grey while every note
      is orange or blue. Shape, proportion and colour all say "handle". */
   /* Ends where the line begins (15px), so grip and line read as one. */
-  #grip{position:absolute;left:1px;top:1px;width:7px;height:14px;border-radius:2px;
+  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
@@ -205,7 +205,7 @@
        with its right gutter's border-left. A box-shadow, not a border: the
        track's width is set to the pixel by snapColumns and a border would
        take a pixel out of the grid the two products now share. */
-    box-shadow:1px 0 0 var(--line)}
+    box-shadow:var(--hair,1px) 0 0 var(--line)}
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
