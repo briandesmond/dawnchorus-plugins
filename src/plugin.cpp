@@ -18,6 +18,8 @@ bool ShoalPlugin::init() {
   }
   notes.reserve(1024);          // the audio thread must never allocate
   return true;
+  // Before the host trusts anything it remembers about us.
+  notifyHostParamInfo();
 }
 
 void ShoalPlugin::activate(double sr) { sampleRate = sr; engine.setSampleRate(sr); }
@@ -434,6 +436,13 @@ void ShoalPlugin::notifyHostParamValues() {
   if (!host || !host->get_extension) return;
   const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
   if (hp && hp->rescan) hp->rescan(host, CLAP_PARAM_RESCAN_VALUES);
+}
+
+void ShoalPlugin::notifyHostParamInfo() {
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->rescan)
+    hp->rescan(host, CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
 }
 
 static void applyValues(ShoalPlugin& p, const double* next) {

@@ -37,6 +37,11 @@ public:
   bool loadPresetByKey(const char* loadKey);
   bool loadPresetFile(const char* path);
   void notifyHostParamValues();
+  // Tell the host to re-read what the parameters ARE, not just their values.
+  // A host caches name, range and flags; when a range changes between builds
+  // it keeps the old one and clamps to it -- which is a control that silently
+  // stops working, with nothing wrong on this side of the boundary.
+  void notifyHostParamInfo();
   // Host log and thread check: the two are only worth having together. A
   // main-thread call arriving on the wrong thread is reported to the host's
   // log as HOST_MISBEHAVING rather than silently corrupting parameter state.
