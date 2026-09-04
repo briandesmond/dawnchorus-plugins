@@ -910,18 +910,24 @@ function fit(){
   // and a Shoal step are then the same square, which is the whole point of the
   // two products sharing a ruler.
   {
-    const d = Seabed.dpr(), unit = k * d;
     const first = document.querySelector(".ltrack");
-    if (first && unit > 0){
-      const hair = parseFloat(getComputedStyle(document.documentElement)
-                     .getPropertyValue("--hair")) || 1;
-      const stepDev = first.getBoundingClientRect().width * d / COLS;
-      const hDev = Math.max(2, Math.round((stepDev - hair * unit) / 2));
+    if (first && k > 0){
+      // The note is EXACTLY half of what a full-length note is drawn at, with
+      // no rounding. Rounding it to a whole device pixel is what kept the two
+      // products a pixel apart: the width comes from the cell (a percentage of
+      // a snapped track) and the height came from a rounded halving, so a
+      // 0.50-length note was never quite the square a Shoal step is. A filled
+      // rectangle can sit on a half pixel; a hairline cannot, and this is not
+      // a hairline.
+      const cs = getComputedStyle(document.documentElement);
+      const hair = parseFloat(cs.getPropertyValue("--hair")) || 1;
+      const cellw = first.getBoundingClientRect().width / k / COLS;
+      const nh = Math.max(2, (cellw - hair) / 2);
       document.querySelectorAll(".lane").forEach(row => {
-        const tr = row.querySelector(".ltrack"); if (!tr) return;
-        const innerDev = tr.getBoundingClientRect().height * d;
-        row.style.setProperty("--nh", (hDev / unit).toFixed(4) + "px");
-        row.style.setProperty("--nt", (Math.round((innerDev - hDev) / 2) / unit).toFixed(4) + "px");
+        const t = row.querySelector(".ltrack"); if (!t) return;
+        const inner = t.getBoundingClientRect().height / k;
+        row.style.setProperty("--nh", nh.toFixed(4) + "px");
+        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
       });
     }
   }
