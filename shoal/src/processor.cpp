@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include <dlfcn.h>
@@ -393,6 +394,7 @@ static const char* preset_dir_user() {
     const char* home = getenv("HOME");
     if (!home) return nullptr;
     snprintf(dir, sizeof dir, "%s/Library/Audio/Presets/Shoal", home);
+    seabed::makeDirs(dir);   // a declared location must exist, or a crawl fails
   }
   return dir;
 }

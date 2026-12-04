@@ -175,10 +175,18 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
   if (!str) return false;
   const ParamInfo& info = getInfo(id);
 
+  // Take the LONGEST entry the text starts with, not the first: "1/16" also
+  // starts with "1/1", and a first-match scan read it back as the wrong rate.
   auto match = [&](const char* const* table, int count) -> bool {
-    for (int i = 0; i < count; i++)
-      if (strncasecmp(str, table[i], strlen(table[i])) == 0) { out = i; return true; }
-    return false;
+    int best = -1;
+    size_t bestLen = 0;
+    for (int i = 0; i < count; i++) {
+      const size_t len = strlen(table[i]);
+      if (len > bestLen && strncasecmp(str, table[i], len) == 0) { best = i; bestLen = len; }
+    }
+    if (best < 0) return false;
+    out = best;
+    return true;
   };
   if (id == globalId(Global::RATE))     return match(RATE_TEXT, 7);
   if (id == globalId(Global::DIVISION)) return match(DIVISION_TEXT, 3);
@@ -204,12 +212,7 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
       if (strncasecmp(str, "fwd",  3) == 0) { out =  1; return true; }
       if (strncasecmp(str, "off",  3) == 0) { out =  0; return true; }
     }
-    if (p == LaneParam::CYCLE) {
-      for (int i = 0; i < 6; i++)
-        if (strncasecmp(str, DRIFT_CYCLE_TEXT[i], strlen(DRIFT_CYCLE_TEXT[i])) == 0) {
-          out = i; return true;
-        }
-    }
+    if (p == LaneParam::CYCLE && match(DRIFT_CYCLE_TEXT, 6)) return true;
     if (strncasecmp(str, "none", 4) == 0) { out = 0; return true; }
   }
 

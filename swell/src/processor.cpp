@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include "dlog.h"
@@ -15,7 +16,15 @@
 
 namespace Arpeggio {
 
-static std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>> g_plugins;
+// Allocated once and never destroyed, on purpose. A host that tears down
+// properly empties it through destroy() and entry_deinit(). One that exits
+// with an instance still alive would otherwise run ~SwellPlugin from a static
+// destructor, and the MTS-ESP client's own static may already have dlclose'd
+// libMTS by then: deregistering jumps into an unmapped library and crashes
+// the host on quit. Static destruction order across files is unspecified, so
+// the only safe order is none.
+static auto& g_plugins =
+    *new std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>>();
 
 static SwellPlugin* self(const clap_plugin* plugin) {
   auto it = g_plugins.find(plugin);
@@ -540,6 +549,7 @@ static const char* preset_dir_audio() {
     const char* home = getenv("HOME");
     if (!home) return nullptr;
     snprintf(dir, sizeof dir, "%s/Library/Audio/Presets/Swell", home);
+    seabed::makeDirs(dir);   // a declared location must exist, or a crawl fails
   }
   return dir;
 }
