@@ -260,6 +260,9 @@ Gui* create(SwellPlugin* owner) {
         [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
       }
       [g->web evaluateJavaScript:js completionHandler:nil];
+      // The version, from the same macro as the CLAP descriptor.
+      [g->web evaluateJavaScript:@"Seabed.showVersion(\"Swell " DC_VERSION "\");"
+                completionHandler:nil];
       return;
     }
     // Nothing to show while the window is hidden or closed: skip the work

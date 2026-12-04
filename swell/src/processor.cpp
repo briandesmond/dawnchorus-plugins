@@ -51,7 +51,7 @@ static const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   "https://dawnchorus.llc/swell",
   "https://dawnchorus.llc/swell/manual",
   "https://dawnchorus.llc/swell/support",
-  "1.0.0",
+  DC_VERSION,  // from VERSION, via CMakeLists.txt
   "Duophonic note generator: an Anchor voice on Euclidean and clave rhythms, "
   "a Waves voice on classical arpeggio figures, MTS-ESP tuning",
   PLUGIN_FEATURES

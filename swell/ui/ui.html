@@ -264,6 +264,11 @@
   #gearmenu .mhint{font-size:var(--label);color:var(--ink-faint);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
+  /* What is running, for a bug report. Last, ruled off like a group, and
+     faint: it is read once in a while, never set. */
+  #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
+    font-family:var(--mono);font-size:var(--label);color:var(--ink-faint);
+    white-space:nowrap}
 
   
 
@@ -1267,10 +1272,27 @@ const Seabed = (() => {
     row.style.marginRight = ((rr.right * d - end) / unit).toFixed(4) + "px";
   }
 
+  /* ---- The version, at the foot of the settings menu. -------------------
+     The plugin calls this once the page has loaded, with the version it was
+     built as, so what the menu says is what is running -- not what the page
+     was assembled with. A page opened on its own (a preview) never gets the
+     call and shows no line at all, rather than a made-up one. */
+  function showVersion(text){
+    const menu = document.getElementById("gearmenu");
+    if (!menu) return;
+    let line = menu.querySelector(".sb-version");
+    if (!line){
+      line = document.createElement("div");
+      line.className = "sb-version";
+      menu.appendChild(line);
+    }
+    line.textContent = text;
+  }
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow };
+           snapFlexRow, showVersion };
 })();
 
 /* ---- shared: ../seabed/ui/size.js ---- */
