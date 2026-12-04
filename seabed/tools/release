@@ -30,7 +30,8 @@ PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
 VERSION="$(sed -n 's/^project([A-Za-z]* VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"
 [ -n "$VERSION" ] || { echo "Could not read VERSION from $ROOT/CMakeLists.txt"; exit 1; }
 # extension : folder under /Library/Audio/Plug-Ins : name shown in the installer
-FORMATS="clap:CLAP:CLAP vst3:VST3:VST3 component:Components:Audio Unit"
+# (Labels use _ for spaces: the list is split on whitespace.)
+FORMATS="clap:CLAP:CLAP vst3:VST3:VST3 component:Components:Audio_Unit"
 
 step(){ printf '\n==> %s\n' "$1"; }
 
@@ -62,7 +63,7 @@ cmake --build "$ROOT/build" --config Release >/dev/null
 rm -rf "$DIST"; mkdir -p "$DIST/stage" "$DIST/components"
 for f in $FORMATS; do
   EXT="${f%%:*}"; B="$NAME.$EXT"; S="$DIST/stage/$EXT"
-  step "$B: checking, then signing with Developer ID"
+  step "$B: checking, then signing"
   mkdir -p "$S"
   ditto "$ROOT/build/$B" "$S/$B"
   BIN="$S/$B/Contents/MacOS/$NAME"
@@ -108,7 +109,7 @@ chmod +x "$SCRIPTS/postinstall"
 
 CHOICES=""; OUTLINE=""
 for f in $FORMATS; do
-  EXT="${f%%:*}"; REST="${f#*:}"; DIR="${REST%%:*}"; LABEL="${REST#*:}"
+  EXT="${f%%:*}"; REST="${f#*:}"; DIR="${REST%%:*}"; LABEL="${REST#*:}"; LABEL="${LABEL//_/ }"
   CID="llc.dawnchorus.$PRODUCT.$EXT"
   PLIST="$DIST/$EXT.plist"
   pkgbuild --analyze --root "$DIST/stage/$EXT" "$PLIST" >/dev/null
