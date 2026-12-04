@@ -1,6 +1,7 @@
 #include "seabed/rtsort.h"
 #include "plugin.h"
 #include "presets.h"
+#include "userprefs.h"
 #include "seabed/window.h"
 #include "seabed/numtext.h"
 #include <cstring>
@@ -17,6 +18,14 @@ bool ShoalPlugin::init() {
     const double d = ParameterManager::getInfo(i).defaultValue;
     mirror[i].store(d, std::memory_order_relaxed);
     engineValues[i] = d;
+  }
+  // Appearance is yours, not the project's: start from what you last chose.
+  {
+    const uint32_t a = globalId(Global::APPEARANCE);
+    const double v = UserPrefs::appearance(
+        static_cast<int>(ParameterManager::getInfo(a).defaultValue));
+    mirror[a].store(v, std::memory_order_relaxed);
+    engineValues[a] = v;
   }
   notes.reserve(1024);          // the audio thread must never allocate
   // Before the host trusts anything it remembers about us. This sat after the
@@ -104,6 +113,8 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
   if (info.isStepped) value = std::round(value);
   // Reflect immediately so the mirror does not fight the user mid-drag.
   mirror[id].store(value, std::memory_order_relaxed);
+  // Choosing a theme in the window is choosing it for every Shoal you open.
+  if (id == globalId(Global::APPEARANCE)) UserPrefs::setAppearance(static_cast<int>(value));
 
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
@@ -115,6 +126,8 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
 
 void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
   if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  // Appearance is read-only to the host, so there is no edit for it to record.
+  if (id == globalId(Global::APPEARANCE)) return;
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
   if (next == uiTail.load(std::memory_order_acquire)) return;
@@ -371,6 +384,10 @@ bool ShoalPlugin::stateLoad(const clap_istream* s) {
             "Shoal: could not read the saved state (it was written by a "
             "different version) -- every parameter has gone back to its default");
   }
+  // Whatever the state says about Appearance, the window keeps yours. A
+  // project saved while the default was System carries a 0 here, and taking it
+  // is what kept those projects opening light.
+  next[globalId(Global::APPEARANCE)] = paramValue(globalId(Global::APPEARANCE));
   applyFromMain(next);
   notifyHostParamValues();
   return true;
@@ -459,12 +476,8 @@ bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextT
 }
 
 bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
-  if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
-    const double keep = paramValue(globalId(Global::APPEARANCE));
-    const bool ok = stateLoad(stream);
-    if (ok) setParamValue(globalId(Global::APPEARANCE), keep);   // yours, not theirs
-    return ok;
-  }
+  // stateLoad already keeps your Appearance, for a project and a preset alike.
+  (void)contextType;
   return stateLoad(stream);
 }
 
