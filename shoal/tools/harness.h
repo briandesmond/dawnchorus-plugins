@@ -4,7 +4,7 @@
  * checks -- lives in ../../seabed/tools/harness.h and is shared with Swell.
  */
 #pragma once
-#define HZ_PLUGIN_ID "com.shoal.clap"
+#define HZ_PLUGIN_ID "llc.dawnchorus.shoal"
 #define HZ_HOST_NAME "shoal-tests"
 #include "../../seabed/tools/harness.h"
 

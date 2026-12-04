@@ -31,7 +31,7 @@ int main(int argc, char** argv){
   if (!f){ hz_shutdown(); return hz_report(); }
   hz_checkf(f->count(f) == 1, "one provider", "%u", f->count(f));
   const clap_preset_discovery_provider_descriptor_t* d = f->get_descriptor(f, 0);
-  hz_check(d && strcmp(d->id, "com.shoal.presets") == 0, "provider id", d ? d->id : "(null)");
+  hz_check(d && strcmp(d->id, "llc.dawnchorus.presets.shoal") == 0, "provider id", d ? d->id : "(null)");
 
   /* 2. the provider declares the bundle's Presets folder, and it holds eight files */
   clap_preset_discovery_indexer_t ix; memset(&ix, 0, sizeof ix);

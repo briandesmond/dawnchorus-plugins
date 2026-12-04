@@ -1,0 +1,57 @@
+#!/bin/bash
+# Seabed: build a product and install it where the DAW will find it, signed
+# ad-hoc for this Mac. A product's install.sh sets PRODUCT and ROOT and calls
+# this. tools/release is the same job for a bundle that goes to anyone else.
+#
+# Why not "cp the .clap": a quarantined bundle is refused by dlopen ("library
+# load disallowed by system policy"), so the plugin silently never loads. An
+# iCloud-synced folder re-applies quarantine to fresh files, which is why the
+# repo should not live on the Desktop; the xattr passes below are kept anyway.
+#
+# The build makes the bundle complete -- interface and presets included, see
+# ../cmake/DawnChorus.cmake. This script only signs the finished bundle and
+# copies it. Sign a finished bundle, then move it; never the reverse: signing
+# in place at the destination gave a bundle codesign called valid and a host's
+# hardened plug-in process refused.
+set -euo pipefail
+
+: "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
+: "${ROOT:?set ROOT to the product directory before calling}"
+NAME="${BUNDLE:-$PRODUCT-clap.clap}"
+DEST="$HOME/Library/Audio/Plug-Ins/CLAP"
+
+echo "==> Building"
+cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$ROOT/build" --config Release
+
+echo "==> Signing the built bundle (ad-hoc, for this Mac)"
+xattr -cr "$ROOT/build/$NAME"
+codesign --force -s - "$ROOT/build/$NAME" 2>&1 | sed 's/^/    /'
+
+echo "==> Installing to $DEST"
+mkdir -p "$DEST"
+rm -rf "${DEST:?}/${NAME}"
+# ditto rather than cp -R: it preserves bundle structure and metadata.
+ditto "$ROOT/build/$NAME" "$DEST/$NAME"
+xattr -cr "$DEST/$NAME"
+
+echo "==> Verifying"
+codesign --verify --strict "$DEST/$NAME" && echo "    signature OK"
+if xattr -p com.apple.quarantine "$DEST/$NAME" >/dev/null 2>&1; then
+  echo "    WARNING: still quarantined -- the plugin will not load"; exit 1
+fi
+echo "    no quarantine"
+# Compare, don't just check for existence: a stale ui.html is still present.
+if cmp -s "$ROOT/ui/ui.html" "$DEST/$NAME/Contents/Resources/ui.html"; then
+  echo "    ui.html matches"
+else
+  echo "    ERROR: installed ui.html does not match ui/ui.html"; exit 1
+fi
+N="$(ls "$DEST/$NAME/Contents/Resources/Presets" | wc -l | tr -d ' ')"
+[ "$N" -gt 0 ] || { echo "    ERROR: no factory presets in the bundle"; exit 1; }
+echo "    $N factory presets"
+lipo -archs "$DEST/$NAME/Contents/MacOS/${NAME%.clap}" | sed 's/^/    architectures: /'
+
+echo
+echo "Done. Rescan plugins in your DAW. Do not double-click the .clap in Finder:"
+echo "it is a plugin, not an app, and the Gatekeeper dialog means nothing here."

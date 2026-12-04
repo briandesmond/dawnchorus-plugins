@@ -20,43 +20,44 @@ set -euo pipefail
 : "${ROOT:?set ROOT to the product directory before calling}"
 DIST="$ROOT/dist"
 NAME="${BUNDLE:-$PRODUCT-clap.clap}"
-ID="Developer ID Application: BRIAN CURTIS FRAZIER DESMOND (JHAN8UFJRR)"
+ID="${SIGN_ID:-Developer ID Application: BRIAN CURTIS FRAZIER DESMOND (JHAN8UFJRR)}"
 PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
 
 step(){ printf '\n==> %s\n' "$1"; }
 
 step "Building"
-# From the product directory: stage-ui.py reads its inputs by relative path,
-# the same trap install.sh had when it was called by path rather than from
-# inside the repo.
-cd "$ROOT"
-python3 "$ROOT/stage-ui.py"
+# The build makes the bundle complete: interface, factory presets and all --
+# see ../cmake/DawnChorus.cmake. This script used to stage both itself, and the
+# first notarised build with presets shipped without any because it did not.
 cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$ROOT/build" --config Release >/dev/null
 
 step "Staging a clean copy in dist/"
 rm -rf "$DIST"; mkdir -p "$DIST"
 ditto "$ROOT/build/$NAME" "$DIST/$NAME"
-cp "$ROOT/ui/ui.html" "$DIST/$NAME/Contents/Resources/ui.html"
-
-# The factory presets, into the bundle, BEFORE signing -- adding files to
-# Contents/Resources afterwards would invalidate the signature. install.sh does
-# the same thing; this is the copy that actually reaches anyone else, and it was
-# missing, so the first notarised build with presets shipped without any.
-c++ -std=c++17 -O1 -o "$ROOT/tools/gen-presets" "$ROOT/tools/gen-presets.cpp" \
-    "$ROOT/src/presets.cpp" "$ROOT/src/parameters.cpp" \
-    -I"$ROOT/include" -I"$ROOT/../seabed/include" \
-    -I"$ROOT/../seabed/vendor/clap/include"   # the SDK moved to seabed; install.sh already knew
-mkdir -p "$DIST/$NAME/Contents/Resources/Presets"
-"$ROOT/tools/gen-presets" "$DIST/$NAME/Contents/Resources/Presets" | sed 's/^/    /' 
-# The project lives on an iCloud-synced Desktop, which re-applies quarantine to
-# fresh files. Strip it before signing or the signature covers a tainted bundle.
+PRESETS="$(ls "$DIST/$NAME/Contents/Resources/Presets" 2>/dev/null | wc -l | tr -d ' ')"
+[ "$PRESETS" -gt 0 ] || { echo "    FAILED: the built bundle has no factory presets"; exit 1; }
+cmp -s "$ROOT/ui/ui.html" "$DIST/$NAME/Contents/Resources/ui.html" \
+  || { echo "    FAILED: the built bundle's ui.html is not ui/ui.html"; exit 1; }
+ARCHS="$(lipo -archs "$DIST/$NAME/Contents/MacOS/${NAME%.clap}")"
+echo "    $PRESETS factory presets; architectures: $ARCHS"
+case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *)
+  echo "    FAILED: not a universal binary"; exit 1;; esac
+# The oldest macOS it will load on, per slice. Set by CMAKE_OSX_DEPLOYMENT_TARGET;
+# a missing one used to mean "the macOS this was built on".
+for A in $ARCHS; do
+  echo "    $A minos $(vtool -arch "$A" -show-build "$DIST/$NAME/Contents/MacOS/${NAME%.clap}" | awk '/minos/{print $2}')"
+done
+# Strip quarantine and iCloud metadata before signing, or the signature
+# covers a tainted bundle.
 xattr -cr "$DIST/$NAME"
 
 step "Signing with Developer ID"
 # --options=runtime is the hardened runtime, which notarisation requires.
 # --timestamp is also required: without it the signature expires with the cert.
-codesign --force --deep --options=runtime --timestamp \
+# No --deep: the bundle has no nested code, and Apple advises signing each
+# piece of code explicitly rather than relying on it.
+codesign --force --options=runtime --timestamp \
          --sign "$ID" "$DIST/$NAME"
 # ...and strip quarantine AGAIN. The file provider re-applies it during signing,
 # and a quarantined bundle is refused by dlopen with "library load disallowed by

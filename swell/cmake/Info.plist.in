@@ -7,7 +7,7 @@
   <key>CFBundleExecutable</key>
   <string>swell-clap</string>
   <key>CFBundleIdentifier</key>
-  <string>com.swell.clap</string>
+  <string>llc.dawnchorus.swell</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
@@ -21,7 +21,7 @@
   <key>NSHumanReadableCopyright</key>
   <string>Copyright © 2026 Swell</string>
   <key>LSMinimumSystemVersion</key>
-  <string>10.13</string>
+  <string>12.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

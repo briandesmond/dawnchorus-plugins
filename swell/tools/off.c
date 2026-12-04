@@ -56,7 +56,7 @@ static const clap_plugin_t* boot(const char* path, const clap_plugin_factory_t**
   H.clap_version = (clap_version_t)CLAP_VERSION_INIT;
   H.name="t"; H.vendor="t"; H.url="t"; H.version="1";
   *fout = f;
-  return f->create_plugin(f, &H, "com.swell.clap");
+  return f->create_plugin(f, &H, "llc.dawnchorus.swell");
 }
 
 static clap_input_events_t  in  = {NULL, inSize, inGet};

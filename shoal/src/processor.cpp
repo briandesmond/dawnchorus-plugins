@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include <dlfcn.h>
@@ -23,12 +24,15 @@ const char* const FEATURES[] = {
 
 const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   CLAP_VERSION_INIT,
-  "com.shoal.clap",
+  // Every saved project finds the plugin by this id, so it never moves. Moved
+  // ONCE, before the first sale, from com.shoal.clap to a domain that is
+  // actually ours (2026-12-04).
+  "llc.dawnchorus.shoal",
   "Shoal",
-  "Shoal",
-  // nullptr, not "". A host renders an empty string as a blank menu entry;
-  // absent means absent.
-  nullptr, nullptr, nullptr,
+  "Dawn Chorus",
+  "https://dawnchorus.llc/shoal",
+  "https://dawnchorus.llc/shoal/manual",
+  "https://dawnchorus.llc/shoal/support",
   "1.0.0",
   "Euclidean drum generator: eight lanes, one note each, on a shared clock.",
   FEATURES
@@ -82,16 +86,10 @@ bool params_text_to_value(const clap_plugin*, clap_id id, const char* text, doub
 }
 
 void params_flush(const clap_plugin* plugin, const clap_input_events_t* in,
-                  const clap_output_events_t*) {
-  if (!in) return;
-  const uint32_t n = in->size(in);
-  for (uint32_t i = 0; i < n; i++) {
-    const clap_event_header_t* h = in->get(in, i);
-    if (h && h->space_id == CLAP_CORE_EVENT_SPACE_ID && h->type == CLAP_EVENT_PARAM_VALUE) {
-      const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
-      self(plugin)->setParamValue(indexOf(e->param_id), e->value);
-    }
-  }
+                  const clap_output_events_t* out) {
+  // The outgoing half matters as much as the incoming: an edit made in the
+  // window while the transport is stopped reaches the host only through here.
+  self(plugin)->flush(in, out);
 }
 
 const clap_plugin_params_t PARAMS_EXT = {
@@ -373,9 +371,9 @@ void entry_deinit() {}
 // file that holds one preset -- "" is a key, and the same key for every file,
 // and Bitwig indexes none of them.
 // ---------------------------------------------------------------------------
-static const clap_universal_plugin_id_t PRESET_PLUGIN_ID = { "clap", "com.shoal.clap" };
+static const clap_universal_plugin_id_t PRESET_PLUGIN_ID = { "clap", "llc.dawnchorus.shoal" };
 static const clap_preset_discovery_provider_descriptor_t PRESET_PROVIDER_DESC = {
-  CLAP_VERSION_INIT, "com.shoal.presets", "Shoal factory presets", "Shoal"
+  CLAP_VERSION_INIT, "llc.dawnchorus.presets.shoal", "Shoal factory presets", "Shoal"
 };
 
 static const char* preset_dir_factory() {
@@ -396,6 +394,7 @@ static const char* preset_dir_user() {
     const char* home = getenv("HOME");
     if (!home) return nullptr;
     snprintf(dir, sizeof dir, "%s/Library/Audio/Presets/Shoal", home);
+    seabed::makeDirs(dir);   // a declared location must exist, or a crawl fails
   }
   return dir;
 }

@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include "dlog.h"
@@ -15,7 +16,15 @@
 
 namespace Arpeggio {
 
-static std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>> g_plugins;
+// Allocated once and never destroyed, on purpose. A host that tears down
+// properly empties it through destroy() and entry_deinit(). One that exits
+// with an instance still alive would otherwise run ~SwellPlugin from a static
+// destructor, and the MTS-ESP client's own static may already have dlclose'd
+// libMTS by then: deregistering jumps into an unmapped library and crashes
+// the host on quit. Static destruction order across files is unspecified, so
+// the only safe order is none.
+static auto& g_plugins =
+    *new std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>>();
 
 static SwellPlugin* self(const clap_plugin* plugin) {
   auto it = g_plugins.find(plugin);
@@ -33,12 +42,14 @@ static const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   // The id never changes, whatever the product is called: every saved project
   // finds the plugin by this string, and moving it breaks them silently. The
   // name above the id is the one people read; this one is plumbing.
-  "com.swell.clap",
+  // Moved ONCE, before the first sale, from com.swell.clap to a domain that is
+  // actually ours (2026-12-04). It does not move again.
+  "llc.dawnchorus.swell",
   "Swell",
-  "Swell",
-  "https://swell.example.com",
-  "https://swell.example.com/manual",
-  "https://swell.example.com/support",
+  "Dawn Chorus",
+  "https://dawnchorus.llc/swell",
+  "https://dawnchorus.llc/swell/manual",
+  "https://dawnchorus.llc/swell/support",
   "1.0.0",
   "Duophonic note generator: an Anchor voice on Euclidean and clave rhythms, "
   "a Waves voice on classical arpeggio figures, MTS-ESP tuning",
@@ -484,14 +495,14 @@ static void entry_deinit() { g_plugins.clear(); }
 
 // Which plugin these presets belong to. The ABI is spelled out because the same
 // preset could in principle be offered for several wrappers of one plugin.
-static const clap_universal_plugin_id_t PLUGIN_ID = { "clap", "com.swell.clap" };
+static const clap_universal_plugin_id_t PLUGIN_ID = { "clap", "llc.dawnchorus.swell" };
 
-// Deliberately not a prefix extension of the plugin id: "com.swell.clap.presets"
-// starts with the plugin's own "com.swell.clap", and a host matching provider
+// Deliberately not a prefix extension of the plugin id: "llc.dawnchorus.swell.presets"
+// starts with the plugin's own "llc.dawnchorus.swell", and a host matching provider
 // ids against plugin ids with a prefix test would find them overlapping.
 static const clap_preset_discovery_provider_descriptor_t PRESET_PROVIDER_DESC = {
   CLAP_VERSION_INIT,
-  "com.swell.presets",
+  "llc.dawnchorus.presets.swell",
   "Swell factory presets",
   "Swell"
 };
@@ -538,6 +549,7 @@ static const char* preset_dir_audio() {
     const char* home = getenv("HOME");
     if (!home) return nullptr;
     snprintf(dir, sizeof dir, "%s/Library/Audio/Presets/Swell", home);
+    seabed::makeDirs(dir);   // a declared location must exist, or a crawl fails
   }
   return dir;
 }

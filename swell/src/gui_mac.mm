@@ -240,9 +240,14 @@ Gui* create(SwellPlugin* owner) {
   // redraw while the user is interacting.
   // 60Hz, not 30. A step at 1/8 and 120bpm lasts 250ms, so a 33ms poll put the
   // playhead up to an eighth of a step behind the sound it was marking.
-  g->timer = [NSTimer scheduledTimerWithTimeInterval:1.0/60.0
-                                             repeats:YES
-                                               block:^(NSTimer* t) {
+  //
+  // Added in the COMMON modes, not scheduled in the default one. A default-mode
+  // timer stops while the run loop is tracking -- a menu open, a window being
+  // dragged or resized -- so the playhead and automation froze exactly while
+  // someone was looking.
+  g->timer = [NSTimer timerWithTimeInterval:1.0/60.0
+                                    repeats:YES
+                                      block:^(NSTimer* t) {
     (void)t;
     if (!g->loaded) {
       // Wait for the first load to finish before scripting into the page.
@@ -257,8 +262,13 @@ Gui* create(SwellPlugin* owner) {
       [g->web evaluateJavaScript:js completionHandler:nil];
       return;
     }
+    // Nothing to show while the window is hidden or closed: skip the work
+    // rather than script a page nobody can see. Everything is diffed, so the
+    // first tick after it reappears catches up in one go.
+    if (g->web.hidden || g->web.window == nil) return;
     pumpToPage(g);
   }];
+  [[NSRunLoop mainRunLoop] addTimer:g->timer forMode:NSRunLoopCommonModes];
 
   return g;
 }

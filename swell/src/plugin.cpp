@@ -2,15 +2,20 @@
 #include "seabed/window.h"
 #include "presets.h"
 #include "dlog.h"
+#include "seabed/numtext.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace Arpeggio {
 
 SwellPlugin::SwellPlugin(const clap_host* h)
   : host(h), arpeggiator(44100.0), sampleRate(44100.0), maxFrameCount(0) {
   memset(&plugin_info, 0, sizeof(plugin_info));
+  // process() fills this every block; growing it there would allocate on the
+  // audio thread. Far more than a block of a duophonic generator ever holds.
+  scratchNotes.reserve(256);
 
   for (int i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
@@ -37,9 +42,10 @@ bool SwellPlugin::init() {
   // preset and duplicate paths already make. Those were added first and this,
   // the one a host uses every time it opens a song, was missed.
   notifyHostParamValues();
-  return true;
-  // Before the host trusts anything it remembers about us.
+  // Before the host trusts anything it remembers about us. This sat after the
+  // return, so it never ran.
   notifyHostParamInfo();
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -191,12 +197,11 @@ bool SwellPlugin::onMainThread() const {
 
 // The two extensions above are only worth having together.
 //
-// paramValues is written from BOTH threads -- by handleParamEvents on the audio
-// thread, and by state loads and preset loads on the main thread. Nothing
-// guards it, and nothing needs to, because CLAP says state.load and
-// preset_load are [main-thread] and process is [audio-thread], so the two can
-// never overlap. That is a promise from the host, and this is the one call in
-// the format that can check it.
+// paramValues belongs to the audio thread. State loads and preset loads are
+// [main-thread] in CLAP, but that does NOT keep them apart from process(): a
+// host may load state into an active plugin while its audio thread runs. So
+// they never write paramValues while active -- see applyFromMain -- and this
+// check is what catches a host calling them from the wrong thread entirely.
 //
 // CLAP_LOG_HOST_MISBEHAVING exists for exactly this. A host that breaks the
 // contract corrupts a parameter array in a way that would surface later as an
@@ -283,6 +288,10 @@ void SwellPlugin::requestHostFlush() {
 
 // --- audio thread: apply UI edits and tell the host about them ---------------
 void SwellPlugin::drainUiEvents(const clap_output_events* out) {
+  // A whole-patch change from the main thread comes first, so a control the
+  // user moves after loading a preset lands on top of the preset, not under it.
+  if (takePending()) publishMirror();
+
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
   if (tail == head) return;
@@ -330,6 +339,9 @@ void SwellPlugin::publishMirror() {
   const uint64_t loop = static_cast<uint32_t>(arpeggiator.playLoop());
   playPos.store((loop << 32) | step, std::memory_order_relaxed);
   driftMirror.store(arpeggiator.playDrift(), std::memory_order_relaxed);
+  // The main thread has already put a handed-over patch in the mirror. Writing
+  // the old values back over it would show the previous patch for a block.
+  if (pendingReady.load(std::memory_order_acquire)) return;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     mirror[i].store(paramValues[i], std::memory_order_relaxed);
     modMirror[i].store(paramMod[i], std::memory_order_relaxed);
@@ -340,11 +352,17 @@ bool SwellPlugin::activate(double sr, uint32_t, uint32_t maxFrames) {
   sampleRate = sr;
   maxFrameCount = maxFrames;
   arpeggiator.setSampleRate(sr);
+  takePending();          // nothing is running yet, so this cannot be busy
   syncAllParameters();
+  active = true;
   return true;
 }
 
 void SwellPlugin::deactivate() {
+  active = false;
+  // A patch handed over in the last moments before deactivation is still
+  // ours to apply; nothing else will take it now.
+  takePending();
   // Nothing can be emitted from here, so this only clears our own state --
   // see Arpeggiator::panic().
   arpeggiator.panic();
@@ -393,9 +411,11 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   return true;
 }
 
+// [main-thread]. Read from the mirror, never paramValues: the mirror is what
+// the audio thread has published plus anything handed over and not yet taken.
 bool SwellPlugin::getParamValue(clap_id paramId, double* value) const {
   if (paramId >= ParameterManager::TOTAL_PARAMS) return false;
-  *value = paramValues[paramId];
+  *value = mirror[paramId].load(std::memory_order_relaxed);
   return true;
 }
 
@@ -406,8 +426,59 @@ bool SwellPlugin::setParamValue(clap_id paramId, double value) {
   if (value < info.minValue) value = info.minValue;
   if (value > info.maxValue) value = info.maxValue;
 
-  paramValues[paramId] = value;
-  mirror[paramId].store(value, std::memory_order_relaxed);
+  Values next = currentValues();
+  next[paramId] = value;
+  applyFromMain(next, false);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Whole-patch changes from the main thread
+// ---------------------------------------------------------------------------
+
+SwellPlugin::Values SwellPlugin::currentValues() const {
+  Values v;
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    v[i] = mirror[i].load(std::memory_order_relaxed);
+  return v;
+}
+
+void SwellPlugin::applyFromMain(const Values& next, bool clearMod) {
+  if (!active) {
+    // No process() can be running, so the engine is ours to set directly.
+    paramValues = next;
+    if (clearMod) paramMod.fill(0.0);
+    syncAllParameters();
+    publishMirror();
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> g(pendingLock);
+    pendingValues = next;
+    pendingClearMod = pendingClearMod || clearMod;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  // The host and the UI see the new patch at once; the engine takes it at the
+  // start of its next block.
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    mirror[i].store(next[i], std::memory_order_relaxed);
+  if (clearMod)
+    for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+      modMirror[i].store(0.0, std::memory_order_relaxed);
+  // Ask for a process() or flush() so the hand-over happens even when the
+  // transport is stopped.
+  requestHostFlush();
+}
+
+bool SwellPlugin::takePending() {
+  if (!pendingReady.load(std::memory_order_acquire)) return false;
+  std::unique_lock<std::mutex> g(pendingLock, std::try_to_lock);
+  if (!g.owns_lock()) return false;          // main thread mid-write: next block
+  paramValues = pendingValues;
+  if (pendingClearMod) paramMod.fill(0.0);
+  pendingClearMod = false;
+  pendingReady.store(false, std::memory_order_release);
+  g.unlock();
   syncAllParameters();
   return true;
 }
@@ -707,15 +778,14 @@ void SwellPlugin::notifyHostParamInfo() {
 }
 
 bool SwellPlugin::loadPresetByKey(const char* loadKey) {
+  requireMainThread("preset_load.from_location");
   const int idx = Presets::indexOf(loadKey);
   if (idx < 0) return false;
-  if (!Presets::apply(static_cast<uint32_t>(idx), paramValues.data(),
-                      paramValues.size()))
+  Values next = currentValues();
+  if (!Presets::apply(static_cast<uint32_t>(idx), next.data(), next.size()))
     return false;
   // A preset sets values; it does not carry anyone's modulation with it.
-  paramMod.fill(0.0);
-  syncAllParameters();
-  publishMirror();
+  applyFromMain(next, true);
   notifyHostParamValues();
   return true;
 }
@@ -724,7 +794,7 @@ bool SwellPlugin::loadPresetFile(const char* path) {
   requireMainThread("preset_load.from_location");
   // Read into a copy first: a half-parsed file must not leave the engine
   // holding half a preset.
-  auto next = paramValues;
+  Values next = currentValues();
   if (!Presets::readFile(path, nullptr, 0, nullptr, 0,
                          next.data(), next.size())) {
     char msg[512];
@@ -734,10 +804,7 @@ bool SwellPlugin::loadPresetFile(const char* path) {
     hostLog(CLAP_LOG_WARNING, msg);
     return false;
   }
-  paramValues = next;
-  paramMod.fill(0.0);
-  syncAllParameters();
-  publishMirror();
+  applyFromMain(next, true);
   notifyHostParamValues();
   return true;
 }
@@ -756,10 +823,9 @@ bool SwellPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
     const size_t seed = static_cast<size_t>(ParamID::SEED);
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(seed));
     const double span = info.maxValue - info.minValue + 1.0;
-    paramValues[seed] = info.minValue
-        + std::fmod(paramValues[seed] - info.minValue + 1.0, span);
-    syncAllParameters();
-    publishMirror();
+    Values next = currentValues();
+    next[seed] = info.minValue + std::fmod(next[seed] - info.minValue + 1.0, span);
+    applyFromMain(next, false);
   }
   notifyHostParamValues();
   return true;
@@ -828,139 +894,197 @@ void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCou
 // ---------------------------------------------------------------------------
 
 namespace {
-// One format, one magic. The migrations that used to live here are gone along
-// with the projects that needed them.
+// The state is text: a header line, then one "id value" line per parameter.
 //
-// What must NOT come back is the failure path they were guarding: state that
-// cannot be read is reset to defaults and reported as loaded, because a host
-// reads a false from stateLoad as the plugin itself being broken, and refuses
-// to instantiate it at all.
-constexpr uint32_t STATE_MAGIC = 0x53514C34;  // "SQL4"
+//   Swell State 2
+//   anchor_pattern 3
+//   rate 0.25
+//   ...
+//
+// Keyed by the parameter's id, never its position. The binary "SQL4" format
+// before it stored values by index, so inserting or reordering a parameter
+// moved every saved value into the wrong control -- which is how the last
+// format change cost every existing project its settings. An id that this
+// build does not know is skipped; a parameter the state does not mention keeps
+// its default. Adding, removing or reordering parameters no longer breaks
+// anything that was saved.
+//
+// What must NOT come back is the failure path the old migrations guarded:
+// state that cannot be read is reset to defaults and reported as loaded,
+// because a host reads a false from stateLoad as the plugin itself being
+// broken, and refuses to instantiate it at all.
+constexpr char STATE_HEADER[] = "Swell State";
+constexpr int STATE_VERSION = 2;
+
+// The previous format, read so projects saved before the change keep their
+// settings: the magic, a uint32 count, then `count` doubles by parameter index.
+// Never written. The index order it relies on is frozen in LEGACY_SQL4_IDS.
+constexpr uint32_t LEGACY_SQL4_MAGIC = 0x53514C34;  // "SQL4"
+// Index order as of the format's retirement, 2026-12-04. Frozen: do not edit
+// when parameters change -- that is the whole reason it is written out here.
+constexpr const char* LEGACY_SQL4_IDS[] = {
+  "anchor.pattern",
+  "anchor.on",
+  "movement.shape",
+  "movement.on",
+  "wave.hits",
+  "note.length",
+  "note.lengthRandom",
+  "note.velocity",
+  "note.velocityRandom",
+  "var.range",
+  "var.spread",
+  "time.humanize",
+  "wave.mutes",
+  "global.rate",
+  "global.division",
+  "global.steps",
+  "global.shuffle",
+  "global.retrig",
+  "global.syncSong",
+  "global.mtsEsp",
+  "movement.drift",
+  "movement.cycle",
+  "global.seed",
+  "global.rerollPerLoop",
+  "global.appearance",
+};
+constexpr uint32_t LEGACY_SQL4_COUNT =
+    static_cast<uint32_t>(sizeof LEGACY_SQL4_IDS / sizeof LEGACY_SQL4_IDS[0]);
 }
 
 bool SwellPlugin::stateSave(const clap_ostream* stream) {
   if (stream == nullptr) return false;
 
+  const Values values = currentValues();
   dlog("STATE.SAVE: Hits=%.4f Rate=%.4f Seed=%.0f Steps=%.0f",
-       paramValues[(size_t)ParamID::MOVEMENT_STEPS],
-       paramValues[(size_t)ParamID::RATE],
-       paramValues[(size_t)ParamID::SEED],
-       paramValues[(size_t)ParamID::STEPS]);
-  const uint32_t magic = STATE_MAGIC;
-  const uint32_t count = ParameterManager::TOTAL_PARAMS;
+       values[(size_t)ParamID::MOVEMENT_STEPS],
+       values[(size_t)ParamID::RATE],
+       values[(size_t)ParamID::SEED],
+       values[(size_t)ParamID::STEPS]);
 
-  auto writeAll = [stream](const void* data, uint64_t size) {
-    const auto* p = static_cast<const uint8_t*>(data);
-    uint64_t written = 0;
-    while (written < size) {
-      const int64_t n = stream->write(stream, p + written, size - written);
-      if (n <= 0) return false;
-      written += static_cast<uint64_t>(n);
-    }
-    return true;
-  };
+  std::string text = std::string(STATE_HEADER) + " " + std::to_string(STATE_VERSION) + "\n";
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    text += ParameterManager::getInfo(i).id;
+    text += ' ';
+    text += seabed::formatNumber(values[i]);
+    text += '\n';
+  }
 
-  if (!writeAll(&magic, sizeof(magic))) return false;
-  if (!writeAll(&count, sizeof(count))) return false;
-  return writeAll(paramValues.data(), sizeof(double) * count);
+  const char* p = text.data();
+  uint64_t left = text.size();
+  while (left > 0) {
+    const int64_t n = stream->write(stream, p, left);
+    if (n <= 0) return false;
+    p += n;
+    left -= static_cast<uint64_t>(n);
+  }
+  return true;
 }
 
 bool SwellPlugin::stateLoad(const clap_istream* stream) {
   requireMainThread("state.load");
   if (stream == nullptr) return false;
 
-  auto readAll = [stream](void* data, uint64_t size) {
-    auto* p = static_cast<uint8_t*>(data);
-    uint64_t got = 0;
-    while (got < size) {
-      const int64_t n = stream->read(stream, p + got, size - got);
-      if (n <= 0) return false;
-      got += static_cast<uint64_t>(n);
-    }
-    return true;
-  };
-
-  // Falling back to defaults is deliberate -- see the comments below -- but it
-  // used to happen in total silence, and silence is the wrong half of that
-  // decision. A project that opens on the defaults has lost its settings, and
-  // the person it happened to should be able to find out why without a
-  // debugger. This is the difference between "the plugin is broken" and "that
-  // project's state predates this build".
+  // Falling back to defaults is deliberate -- see above -- but it used to
+  // happen in total silence, and silence is the wrong half of that decision. A
+  // project that opens on the defaults has lost its settings, and the person it
+  // happened to should be able to find out why without a debugger.
   auto resetToDefaults = [this](const char* why) {
     char msg[200];
     snprintf(msg, sizeof msg,
              "Swell: could not read the saved state (%s) -- every parameter "
              "has gone back to its default", why);
     hostLog(CLAP_LOG_WARNING, msg);
+    Values next;
     for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-      paramValues[i] = ParameterManager::getInfo(i).defaultValue;
-    syncAllParameters();
+      next[i] = ParameterManager::getInfo(i).defaultValue;
+    applyFromMain(next, false);
+    notifyHostParamValues();
     return true;
   };
+  auto clampTo = [](uint32_t i, double v) {
+    const auto& info = ParameterManager::getInfo(i);
+    return v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
+  };
 
-  dlog("STATE.LOAD begin");
-  uint32_t magic = 0;
-  uint32_t count = 0;
+  // The whole stream, then parse. It is a few hundred bytes.
+  std::string data;
+  char chunk[1024];
+  for (;;) {
+    const int64_t n = stream->read(stream, chunk, sizeof chunk);
+    if (n <= 0) break;
+    data.append(chunk, static_cast<size_t>(n));
+  }
+  dlog("STATE.LOAD begin: %zu bytes", data.size());
 
   // An EMPTY state is a real failure and is reported as one. Nothing was lost,
   // nothing was misread -- the host handed over no state at all, and saying so
-  // is what the spec asks for. This is distinct from the case below.
-  if (!readAll(&magic, sizeof(magic))) {
-    dlog("  STATE.LOAD: stream gave NOTHING -> returning false (empty state)");
-    hostLog(CLAP_LOG_WARNING,
-            "Swell: the host handed over an empty state to load");
+  // is what the spec asks for. This is distinct from the cases below.
+  if (data.empty()) {
+    hostLog(CLAP_LOG_WARNING, "Swell: the host handed over an empty state to load");
     return false;
   }
-  dlog("  STATE.LOAD: magic 0x%08X (expected 0x%08X) %s", magic, STATE_MAGIC,
-       magic == STATE_MAGIC ? "OK" : "MISMATCH");
 
-  // A state we cannot make sense of is NOT reported as a failure. Returning
-  // false for a blob written by an older build made Bitwig show the plugin as
-  // broken and refuse to instantiate it, because every existing project still
-  // held one. Losing an old project's settings is the agreed cost of dropping
-  // compatibility; looking broken is not.
-  if (magic != STATE_MAGIC) {
-    dlog("  STATE.LOAD: MAGIC MISMATCH -> resetToDefaults()");
-    return resetToDefaults("it was written by a different version");
-  }
-  if (!readAll(&count, sizeof(count))) {
-    dlog("  STATE.LOAD: could not read the count -> resetToDefaults()");
-    return resetToDefaults("it ended before the parameter count");
-  }
-  dlog("  STATE.LOAD: count = %u (we have %u params)", count,
-       (unsigned)ParameterManager::TOTAL_PARAMS);
+  Values next;
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    next[i] = ParameterManager::getInfo(i).defaultValue;
 
-  // Only load what this build understands; a longer state is truncated and a
-  // shorter one leaves the remaining parameters at their defaults.
-  const uint32_t toRead = count < ParameterManager::TOTAL_PARAMS
-                            ? count : ParameterManager::TOTAL_PARAMS;
+  uint32_t magic = 0;
+  if (data.size() >= sizeof magic) memcpy(&magic, data.data(), sizeof magic);
 
-  for (uint32_t i = 0; i < count; i++) {
-    double v = 0.0;
-    if (!readAll(&v, sizeof(v))) {
-      dlog("  STATE.LOAD: stream ran out at param %u of %u -> resetToDefaults()",
-           i, count);
+  if (magic == LEGACY_SQL4_MAGIC) {
+    // The old binary format. Its values sit in the order parameters had when
+    // it was retired, and that order is now ALSO keyed by id, so this keeps
+    // working whatever happens to ParamID from here on.
+    uint32_t count = 0;
+    if (data.size() < 8) return resetToDefaults("it ended before the parameter count");
+    memcpy(&count, data.data() + 4, sizeof count);
+    if (data.size() < 8 + static_cast<size_t>(count) * sizeof(double))
       return resetToDefaults("it ended part way through the parameters");
+    const uint32_t known = count < LEGACY_SQL4_COUNT ? count : LEGACY_SQL4_COUNT;
+    for (uint32_t k = 0; k < known; k++) {
+      double v = 0.0;
+      memcpy(&v, data.data() + 8 + k * sizeof(double), sizeof v);
+      for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+        if (strcmp(ParameterManager::getInfo(i).id, LEGACY_SQL4_IDS[k]) == 0) {
+          next[i] = clampTo(i, v);
+          break;
+        }
     }
-    if (i < toRead) {
-      const auto& info = ParameterManager::getInfo(i);
-      if (v < info.minValue) v = info.minValue;
-      if (v > info.maxValue) v = info.maxValue;
-      paramValues[i] = v;
+    dlog("  STATE.LOAD: legacy SQL4, %u values", count);
+  } else {
+    if (data.compare(0, sizeof STATE_HEADER - 1, STATE_HEADER) != 0)
+      return resetToDefaults("it was written by a different version");
+    size_t pos = data.find('\n');
+    while (pos != std::string::npos) {
+      const size_t start = pos + 1;
+      pos = data.find('\n', start);
+      std::string line = data.substr(start, pos == std::string::npos
+                                                ? std::string::npos : pos - start);
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      const size_t sp = line.rfind(' ');
+      if (sp == std::string::npos) continue;
+      line[sp] = 0;
+      double v = 0.0;
+      if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
+      for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+        if (strcmp(ParameterManager::getInfo(i).id, line.c_str()) == 0) {
+          next[i] = clampTo(i, v);
+          break;
+        }
     }
   }
 
   dlog("  STATE.LOAD ok: Hits=%.4f Rate=%.4f Seed=%.0f Steps=%.0f",
-       paramValues[(size_t)ParamID::MOVEMENT_STEPS],
-       paramValues[(size_t)ParamID::RATE],
-       paramValues[(size_t)ParamID::SEED],
-       paramValues[(size_t)ParamID::STEPS]);
-  syncAllParameters();
-  publishMirror();
+       next[(size_t)ParamID::MOVEMENT_STEPS],
+       next[(size_t)ParamID::RATE],
+       next[(size_t)ParamID::SEED],
+       next[(size_t)ParamID::STEPS]);
+  applyFromMain(next, false);
   // Tell the host every value just moved. Without this a host opening a project
   // keeps showing the values it had before the load -- clap-validator reports it
-  // as "these changed without a rescan request". The preset and duplicate paths
-  // already did this; the one a host uses every time it opens a song did not.
+  // as "these changed without a rescan request".
   notifyHostParamValues();
   return true;
 }

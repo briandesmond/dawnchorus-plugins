@@ -1,3 +1,4 @@
+#include "seabed/rtsort.h"
 #include "arpeggiator.h"
 #include <algorithm>
 #include <cmath>
@@ -207,7 +208,8 @@ void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) 
     }
   }
 
-  std::stable_sort(outputNotes.begin(), outputNotes.end(),
+  seabed::insertionSortStable(  // never allocates; see rtsort.h
+      outputNotes.begin(), outputNotes.end(),
                    [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
 }
 

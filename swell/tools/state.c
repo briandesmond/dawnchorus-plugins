@@ -159,9 +159,58 @@ int main(int argc, char** argv){
     }
   }
 
+  /* ---- an SQL4 project keeps its settings ---------------------------------
+     SQL4 was the last binary format: values by parameter INDEX. It is read
+     through a frozen id table, so these projects open as they were saved
+     however the parameters are reordered from now on. The harness's HZ_ ids
+     are those same indices. */
+  {
+    hz_shutdown(); hz_boot(path);
+    const uint32_t SQL4 = 0x53514C34, c = 25;
+    double legacy[25];
+    for (uint32_t i = 0; i < c; i++) legacy[i] = -1e9;  /* below every minimum */
+    for (int i = 0; i < N; i++) legacy[ids[i]] = before[i];   /* as held, clamped */
+    for (uint32_t i = 0; i < c; i++)
+      if (legacy[i] == -1e9) legacy[i] = getp(i);        /* untouched: default */
+    memcpy(blob, &SQL4, 4); memcpy(blob + 4, &c, 4); blobLen = 8;
+    memcpy(blob + 8, legacy, sizeof legacy); blobLen += sizeof legacy;
+    blobRead = 0;
+    clap_istream_t is = { NULL, st_read };
+    hz_check(state()->load(hz_plugin, &is), "an SQL4 project loads", "");
+    hz_block();
+    int wrong = 0, firstWrong = -1;
+    for (int i = 0; i < N; i++)
+      if (fabs(getp(ids[i]) - before[i]) > 1e-6){ wrong++; if (firstWrong < 0) firstWrong = i; }
+    hz_checkf(wrong == 0, "  and every value comes back as it was saved",
+              wrong ? "%d wrong, first is id %u" : "all %d identical",
+              wrong ? wrong : N, wrong ? ids[firstWrong] : 0);
+  }
+
+  /* ---- the text format is read by NAME ----------------------------------- */
+  /* Order does not matter, unknown ids are skipped, and anything unmentioned
+     is a default: the whole reason the format changed. */
+  {
+    hz_shutdown(); hz_boot(path);
+    hz_param(HZ_STEPS, 29); hz_block();               /* must not survive */
+    const char* text = "Swell State 2\n"
+                       "global.seed 5\n"
+                       "no.such.parameter 3\n"
+                       "note.velocity 64\n";
+    blobLen = (uint32_t)strlen(text); memcpy(blob, text, blobLen);
+    blobRead = 0;
+    clap_istream_t is = { NULL, st_read };
+    hz_check(state()->load(hz_plugin, &is), "a hand-written state loads", "");
+    hz_block();
+    hz_checkf(fabs(getp(HZ_SEED) - 5) < 1e-6 && fabs(getp(HZ_VELOCITY) - 64) < 1e-6,
+              "  values are matched by name, in any order",
+              "Seed %.0f, Velocity %.0f", getp(HZ_SEED), getp(HZ_VELOCITY));
+    hz_checkf(fabs(getp(HZ_STEPS) - 16) < 1e-6,
+              "  and what it does not mention is a default",
+              "Steps = %.0f", getp(HZ_STEPS));
+  }
+
   /* ---- a current save is not migrated twice ------------------------------ */
-  /* The conversion keys off the magic, so a freshly written SQL3 file has to
-     come back untouched. Applying it again would add 100 every time a project
+  /* A freshly written save has to come back untouched. Applying it again would add 100 every time a project
      was opened and re-saved. */
   {
     hz_shutdown(); hz_boot(path);

@@ -16,6 +16,7 @@
  * it plays; a preset that turned the interface from Gold back to Classic would
  * be making a decision that is not its to make.
  */
+#include "seabed/numtext.h"
 #include "presets.h"
 #include <cstring>
 #include <cstdio>
@@ -153,7 +154,8 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   fprintf(f, "--\n");
   for (int i = 0; i < MUSICAL_COUNT; i++) {
     const auto id = static_cast<uint32_t>(MUSICAL[i]);
-    fprintf(f, "%s %.10g\n", ParameterManager::getInfo(id).id, r.v[i]);
+    fprintf(f, "%s %s\n", ParameterManager::getInfo(id).id,
+            seabed::formatNumber(r.v[i]).c_str());
   }
   fclose(f);
   return true;
@@ -197,7 +199,8 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     char* sp = strrchr(line, ' ');
     if (!sp) continue;
     *sp = 0;
-    const double v = atof(sp + 1);
+    double v = 0.0;
+    if (!seabed::parseNumber(sp + 1, v)) continue;
     // Look the id up rather than trusting a position: an unknown id is skipped
     // instead of writing into whatever parameter happens to sit there now.
     for (uint32_t k = 0; k < ParameterManager::TOTAL_PARAMS && k < count; k++) {

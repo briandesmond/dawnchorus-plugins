@@ -1,4 +1,13 @@
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.20)
+
+# Set before project(): CMake reads both when it first detects the toolchain.
+# Without a deployment target the compiler targets the macOS that builds it, so
+# a build made on macOS 27 refused to load on 26. 12.0 is the oldest the macOS
+# 27 SDK can build for. Universal, because Intel Macs run up to Tahoe 26 and
+# are still buyers until macOS 28 drops Intel software.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS")
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Architectures to build")
+
 project(SwellCLAP LANGUAGES CXX)
 
 if(APPLE)
@@ -101,50 +110,13 @@ if(APPLE)
     )
   endif()
 
-  # Track ui.html as a real source so editing it marks the target dirty.
-  # Without this the POST_BUILD staging below never runs on a UI-only change
-  # (POST_BUILD fires only when the target actually relinks) and the bundle
-  # silently keeps the previous UI.
-  set(SWELL_UI "${CMAKE_CURRENT_SOURCE_DIR}/ui/ui.html")
-  target_sources(swell-clap PRIVATE "${SWELL_UI}")
-  set_source_files_properties("${SWELL_UI}" PROPERTIES HEADER_FILE_ONLY TRUE)
-
-  # Stage the UI into Contents/Resources before signing, so the signature
-  # covers it. Signing a bundle and then adding files invalidates it.
-  add_custom_command(TARGET swell-clap POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-            $<TARGET_BUNDLE_DIR:swell-clap>/Contents/Resources
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/ui/ui.html"
-            $<TARGET_BUNDLE_DIR:swell-clap>/Contents/Resources/ui.html
-    COMMENT "Staging ui.html into the bundle"
-  )
-
-  # The factory presets, staged the same way and for the same reason. They used
-  # to exist ONLY inside a built bundle -- nothing in the source tree, nothing
-  # in CMake -- so a clean checkout produced a plugin with no presets at all and
-  # the only copies lived in dist/, beside a binary that could be any age. They
-  # are source now, in src_presets/, and the build puts them in.
-  add_custom_command(TARGET swell-clap POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/src_presets"
-            $<TARGET_BUNDLE_DIR:swell-clap>/Contents/Resources/Presets
-    COMMENT "Staging the factory presets into the bundle"
-  )
-
-  # Ad-hoc sign for local use.
-  #
-  # Deliberately NOT --options=runtime and NOT the Apple Development cert:
-  # a hardened-runtime bundle signed with a Development identity is refused by
-  # dlopen ("library load disallowed by system policy"), so no host can load it.
-  # Ad-hoc is the correct signature for a locally-built plugin.
-  # For distribution to other machines, re-sign with a "Developer ID
-  # Application" certificate and notarize.
-  set(SWELL_CODESIGN_IDENTITY "-" CACHE STRING "codesign identity for the plugin bundle")
-
-  add_custom_command(TARGET swell-clap POST_BUILD
-    COMMAND xattr -cr $<TARGET_BUNDLE_DIR:swell-clap> || true
-    COMMAND codesign --force --deep -s "${SWELL_CODESIGN_IDENTITY}" $<TARGET_BUNDLE_DIR:swell-clap>
-    COMMENT "Clearing xattrs and ad-hoc signing bundle"
-  )
+  # The interface and the factory presets, staged into the bundle by the
+  # build itself. Signing is done by install.sh and tools/release, on the
+  # finished bundle -- see ../seabed/cmake/DawnChorus.cmake for why.
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../seabed/cmake/DawnChorus.cmake")
+  dc_plugin_resources(swell-clap
+    GEN_PRESETS_SOURCES src/presets.cpp src/parameters.cpp
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include"
+             "${CMAKE_CURRENT_SOURCE_DIR}/../seabed/include"
+             "${CLAP_SDK_PATH}/include")
 endif()

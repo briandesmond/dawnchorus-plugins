@@ -179,7 +179,7 @@ int main(int argc, char** argv){
             keyWasEmpty ? "EMPTY STRING -- Bitwig will not index this"
                         : (keyWasNull ? "NULL" : "a non-empty key"));
 
-  hz_checkf(nPluginId == 1 && strcmp(gPluginId, "com.swell.clap") == 0,
+  hz_checkf(nPluginId == 1 && strcmp(gPluginId, "llc.dawnchorus.swell") == 0,
             "and the plugin id the host will match against",
             "\"%s\"", gPluginId);
 

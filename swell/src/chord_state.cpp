@@ -9,6 +9,9 @@ ChordState::ChordState() : holdMode(HoldMode::CHORD) {
   heldKeys.fill(false);
   toggleStates.fill(false);
   playedVelocity.fill(100);
+  // Every key at once is the most there can be. Reserved here, on the main
+  // thread, so the first chord does not allocate on the audio thread.
+  activeNotes.reserve(128);
 }
 
 void ChordState::noteOn(uint8_t key, uint8_t velocity) {
