@@ -1,0 +1,36 @@
+/* The other half: the same table, from the JavaScript mirror the interface
+   actually runs. Anything the two disagree about is a control that behaves
+   one way in the engine and draws another way on screen. */
+const fs = require("fs");
+const path = require("path");
+const src = fs.readFileSync(path.join(__dirname, "..", "ui", "core.js"), "utf8");
+const Seabed = eval(src + "; Seabed");
+const out = [];
+out.push("WEYL_A " + Seabed.WEYL_A.toPrecision(17).replace(/0+$/, "").replace(/\.$/, ""));
+out.push("WEYL_B " + Seabed.WEYL_B.toPrecision(17).replace(/0+$/, "").replace(/\.$/, ""));
+const streams = [0, 1, 2, 3, 7, 16, 24, 31, 48, 63];
+const poss = [0, 1, 7, 63, 255, 65535, 65536, 1048575, 1048576, 4194304];
+const f15 = x => x.toFixed(15);
+for (const s of streams)
+  for (const p of poss) {
+    const idx = Seabed.weylIndex(s, p);
+    out.push(`idx ${s} ${p} = ${idx}`);
+    out.push(`w ${s} ${p} = ${f15(Seabed.weyl01(Seabed.WEYL_A, idx))} ${f15(Seabed.weyl01(Seabed.WEYL_B, idx))}`);
+  }
+for (let n = 1; n <= 32; n++)
+  for (let k = 0; k <= n; k++) {
+    const f = Seabed.euclid(k, n);
+    out.push(`euclid ${k} ${n} = ${f.map(b => (b ? 1 : 0)).join("")} pop ${Seabed.popcount(f)}`);
+    for (let step = 0; step <= n; step += (n > 8 ? 5 : 1))
+      out.push(`hitsBefore ${k} ${n} ${step} = ${Seabed.hitsBefore(f, step)}`);
+  }
+for (let k = 2; k <= 16; k++)
+  for (let n = 1; n < k; n++)
+    for (let stream = 0; stream < 8; stream++)
+      for (let loop = 0; loop < 4; loop++) {
+        let row = "";
+        for (let ord = 0; ord < k; ord++)
+          row += Seabed.chosen(n, k, ord, Seabed.WEYL_A, stream, loop) ? "1" : "0";
+        out.push(`chosen ${n} ${k} ${stream} ${loop} = ${row}`);
+      }
+process.stdout.write(out.join("\n") + "\n");

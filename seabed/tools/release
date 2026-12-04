@@ -1,0 +1,133 @@
+#!/bin/bash
+# Seabed: build a shareable CLAP -- signed with Developer ID, hardened,
+# notarised and stapled. Product-agnostic; a product's tools/release is a
+# wrapper that sets PRODUCT, BUNDLE and NOTARY_PROFILE and calls this.
+#
+# It lived in Swell, which meant Shoal had no release path at all.
+# Originally: signed with Developer ID, hardened, notarised and
+# stapled, so it opens on any Mac without a Gatekeeper warning.
+#
+# One-time setup, done by you, not by this script -- it needs an app-specific
+# password from appleid.apple.com and this script never sees or stores it:
+#
+#   xcrun notarytool store-credentials <product> \
+#       --apple-id brian.desmond@me.com --team-id JHAN8UFJRR
+#
+# Then: tools/release
+set -euo pipefail
+
+: "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
+: "${ROOT:?set ROOT to the product directory before calling}"
+DIST="$ROOT/dist"
+NAME="${BUNDLE:-$PRODUCT-clap.clap}"
+ID="Developer ID Application: BRIAN CURTIS FRAZIER DESMOND (JHAN8UFJRR)"
+PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
+
+step(){ printf '\n==> %s\n' "$1"; }
+
+step "Building"
+# From the product directory: stage-ui.py reads its inputs by relative path,
+# the same trap install.sh had when it was called by path rather than from
+# inside the repo.
+cd "$ROOT"
+python3 "$ROOT/stage-ui.py"
+cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$ROOT/build" --config Release >/dev/null
+
+step "Staging a clean copy in dist/"
+rm -rf "$DIST"; mkdir -p "$DIST"
+ditto "$ROOT/build/$NAME" "$DIST/$NAME"
+cp "$ROOT/ui/ui.html" "$DIST/$NAME/Contents/Resources/ui.html"
+
+# The factory presets, into the bundle, BEFORE signing -- adding files to
+# Contents/Resources afterwards would invalidate the signature. install.sh does
+# the same thing; this is the copy that actually reaches anyone else, and it was
+# missing, so the first notarised build with presets shipped without any.
+c++ -std=c++17 -O1 -o "$ROOT/tools/gen-presets" "$ROOT/tools/gen-presets.cpp" \
+    "$ROOT/src/presets.cpp" "$ROOT/src/parameters.cpp" \
+    -I"$ROOT/include" -I"$ROOT/../seabed/include" \
+    -I"$ROOT/../seabed/vendor/clap/include"   # the SDK moved to seabed; install.sh already knew
+mkdir -p "$DIST/$NAME/Contents/Resources/Presets"
+"$ROOT/tools/gen-presets" "$DIST/$NAME/Contents/Resources/Presets" | sed 's/^/    /' 
+# The project lives on an iCloud-synced Desktop, which re-applies quarantine to
+# fresh files. Strip it before signing or the signature covers a tainted bundle.
+xattr -cr "$DIST/$NAME"
+
+step "Signing with Developer ID"
+# --options=runtime is the hardened runtime, which notarisation requires.
+# --timestamp is also required: without it the signature expires with the cert.
+codesign --force --deep --options=runtime --timestamp \
+         --sign "$ID" "$DIST/$NAME"
+# ...and strip quarantine AGAIN. The file provider re-applies it during signing,
+# and a quarantined bundle is refused by dlopen with "library load disallowed by
+# system policy" -- which reads exactly like a signing failure and is not one.
+# Clearing xattrs does not disturb the signature.
+xattr -cr "$DIST/$NAME"
+codesign --verify --strict --verbose=2 "$DIST/$NAME"
+
+step "Zipping for submission"
+ZIP="$DIST/${NAME%.clap}.zip"
+ditto -c -k --keepParent "$DIST/$NAME" "$ZIP"
+
+if [ "${SKIP_NOTARY:-0}" = "1" ]; then
+  echo "    SKIP_NOTARY=1 -- stopping before notarisation."
+  echo "    dist/$NAME is signed but NOT yet shareable."
+  exit 0
+fi
+
+step "Notarising (this waits on Apple, usually a minute or two)"
+xcrun notarytool submit "$ZIP" --keychain-profile "$PROFILE" --wait
+
+step "Stapling the ticket to the bundle"
+xcrun stapler staple "$DIST/$NAME"
+xcrun stapler validate "$DIST/$NAME"
+
+step "Re-zipping the stapled bundle -- this is the file you send"
+# Clear xattrs FIRST, and zip without them.
+#
+# This project lives on an iCloud-synced Desktop, so every file carries
+# com.apple.provenance and friends. Plain ditto encodes extended attributes as
+# AppleDouble "._" members, and the first build to ship that way put a
+# ._Capillary.swell next to every preset -- files a host crawls, asks for
+# metadata about, and gets nothing back for. Eight broken entries in the
+# browser, in the copy that goes to someone else and never in the one on this
+# machine, because install.sh copies differently.
+#
+# Safe to clear here: the staple ticket is a FILE (Contents/CodeResources), not
+# an xattr, and a bundle's signature lives in _CodeSignature. Only the iCloud
+# metadata goes.
+xattr -cr "$DIST/$NAME"
+rm -f "$ZIP"
+ditto -c -k --keepParent --norsrc --noextattr "$DIST/$NAME" "$ZIP"
+
+step "Final check -- on the ZIP, which is the thing that gets sent"
+# The bundle on disk was checked above. What matters is what comes OUT of the
+# zip: it is the only artefact anyone else sees, and it is where the AppleDouble
+# problem lived while every check against the local bundle passed.
+CHECK="$(mktemp -d)"
+ditto -x -k "$ZIP" "$CHECK"
+JUNK="$(find "$CHECK" -name '._*' | wc -l | tr -d ' ')"
+if [ "$JUNK" != "0" ]; then
+  echo "    FAILED: $JUNK AppleDouble file(s) in the zip"
+  find "$CHECK" -name '._*' | sed 's/^/      /' | head -5
+  rm -rf "$CHECK"; exit 1
+fi
+echo "    no AppleDouble files in the zip"
+PRESETS="$(ls "$CHECK/$NAME/Contents/Resources/Presets" | wc -l | tr -d ' ')"
+echo "    $PRESETS factory presets"
+xcrun stapler validate "$CHECK/$NAME" | sed 's/^/    /'
+codesign --verify --strict --deep "$CHECK/$NAME" && echo "    signature verifies after a round trip"
+rm -rf "$CHECK"
+
+step "And as Gatekeeper would see it"
+# Assess the BUNDLE, not the zip. A zip carries no signature of its own, so
+# assessing it always came back "rejected: no usable signature" -- which reads
+# like a failed release and never was one. For a plugin the meaningful checks
+# are that the ticket is stapled and the signature verifies strictly.
+xcrun stapler validate "$DIST/$NAME"
+codesign --verify --strict --deep --verbose=2 "$DIST/$NAME"
+spctl --assess --type install -vv "$DIST/$NAME" || true
+codesign -dvv "$DIST/$NAME" 2>&1 | grep -E 'Authority|TeamIdentifier|flags'
+
+printf '\nDone. Send %s\n' "$ZIP"
+printf 'They unzip it into ~/Library/Audio/Plug-Ins/CLAP/ -- no Terminal needed.\n'
