@@ -1,0 +1,12 @@
+build/
+dist/
+.DS_Store
+tools/out.*
+tools/rc.*
+tools/*
+!tools/*.c
+!tools/*.cpp
+!tools/*.h
+!tools/*.py
+!tools/run-tests
+!tools/release

@@ -1,0 +1,26 @@
+Swell Preset 1
+Name: Undertow
+Description: Descending, unhurried, and heavier than it looks.
+Author: Swell
+--
+anchor.pattern 4
+anchor.on 1
+movement.shape 1
+movement.on 1
+wave.hits 0.375
+note.length 3
+note.lengthRandom 0.1
+note.velocity 88
+note.velocityRandom 0.12
+var.range 1
+var.spread 0.2
+time.humanize 0.1
+wave.mutes 0.2
+global.rate 0.125
+global.division 0
+global.steps 32
+global.shuffle 0.5
+movement.drift 0
+movement.cycle 3
+global.seed 3
+global.rerollPerLoop 0

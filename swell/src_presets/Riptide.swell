@@ -1,0 +1,26 @@
+Swell Preset 1
+Name: Riptide
+Description: Fast and pulling in one direction.
+Author: Swell
+--
+anchor.pattern 10
+anchor.on 1
+movement.shape 2
+movement.on 1
+wave.hits 0.875
+note.length 0.5
+note.lengthRandom 0.15
+note.velocity 100
+note.velocityRandom 0.25
+var.range 1
+var.spread 0.25
+time.humanize 0.06
+wave.mutes 0.05
+global.rate 0.0625
+global.division 0
+global.steps 16
+global.shuffle 0.58
+movement.drift 1
+movement.cycle 2
+global.seed 5
+global.rerollPerLoop 0

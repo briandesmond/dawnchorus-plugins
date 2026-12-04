@@ -1,0 +1,968 @@
+#include "plugin.h"
+#include "seabed/window.h"
+#include "presets.h"
+#include "dlog.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace Arpeggio {
+
+SwellPlugin::SwellPlugin(const clap_host* h)
+  : host(h), arpeggiator(44100.0), sampleRate(44100.0), maxFrameCount(0) {
+  memset(&plugin_info, 0, sizeof(plugin_info));
+
+  for (int i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
+    paramValues[static_cast<size_t>(i)] = info.defaultValue;
+  }
+}
+
+SwellPlugin::~SwellPlugin() {
+  guiDestroy();
+  mtsClient.deinitialize();
+}
+
+const clap_plugin* SwellPlugin::plugin() {
+  return &plugin_info;
+}
+
+bool SwellPlugin::init() {
+  mtsClient.initialize();
+  syncAllParameters();
+  publishMirror();
+  // Tell the host every value just moved. Without this a host opening a project
+  // shows the parameter values it had before the load -- clap-validator catches
+  // it as "these changed without a rescan request", and it is the same call the
+  // preset and duplicate paths already make. Those were added first and this,
+  // the one a host uses every time it opens a song, was missed.
+  notifyHostParamValues();
+  return true;
+  // Before the host trusts anything it remembers about us.
+  notifyHostParamInfo();
+}
+
+// ---------------------------------------------------------------------------
+// GUI plumbing
+// ---------------------------------------------------------------------------
+
+bool SwellPlugin::guiCreate() {
+  if (guiHandle) return true;
+  guiHandle = gui::create(this);
+  return guiHandle != nullptr;
+}
+
+void SwellPlugin::guiDestroy() {
+  if (!guiHandle) return;
+  gui::destroy(guiHandle);
+  guiHandle = nullptr;
+}
+
+bool SwellPlugin::guiSetParent(void* nsView) {
+  return guiHandle && gui::setParent(guiHandle, nsView);
+}
+
+void SwellPlugin::guiSetSize(uint32_t w, uint32_t h) {
+  if (w == 0 || h == 0) return;
+  guiW = w; guiH = h;
+  if (guiHandle) gui::setSize(guiHandle, w, h);
+}
+
+// Answer with the size the window is meant to be, not the design constant.
+// Reporting the constant meant a host that closed and reopened the window drew
+// it at 960x520 however the user had left it.
+void SwellPlugin::guiGetSize(uint32_t* w, uint32_t* h) const {
+  *w = guiW;
+  *h = guiH;
+}
+
+void SwellPlugin::guiShow() { if (guiHandle) gui::show(guiHandle); }
+void SwellPlugin::guiHide() { if (guiHandle) gui::hide(guiHandle); }
+
+// --- main thread: the web view moved a control -------------------------------
+void SwellPlugin::uiParam(uint32_t id, double value) {
+  if (id >= ParameterManager::TOTAL_PARAMS) return;
+  const auto& info = ParameterManager::getInfo(id);
+  if (value < info.minValue) value = info.minValue;
+  if (value > info.maxValue) value = info.maxValue;
+  // Reflect immediately so the mirror does not fight the user mid-drag.
+  mirror[id].store(value, std::memory_order_relaxed);
+  pushUiEvent(id, value, 0);
+}
+
+void SwellPlugin::uiGesture(uint32_t id, bool begin) {
+  if (id >= ParameterManager::TOTAL_PARAMS) return;
+  pushUiEvent(id, 0.0, begin ? 1 : 2);
+}
+
+void SwellPlugin::pushUiEvent(uint32_t id, double value, uint8_t kind) {
+  const uint32_t head = uiHead.load(std::memory_order_relaxed);
+  const uint32_t next = (head + 1) % UI_QUEUE;
+  if (next == uiTail.load(std::memory_order_acquire)) return;   // full: drop
+  uiQueue[head] = UiEvent{id, value, kind};
+  uiHead.store(next, std::memory_order_release);
+  // Queued is not sent. Ask the host to schedule a process() or a flush() so
+  // the edit -- and the gesture around it -- actually leaves the plugin.
+  requestHostFlush();
+}
+
+void SwellPlugin::hostLog(clap_log_severity severity, const char* msg) const {
+  if (!host || !host->get_extension) return;
+  const auto* hl = static_cast<const clap_host_log_t*>(
+      host->get_extension(host, CLAP_EXT_LOG));
+  if (hl && hl->log) hl->log(host, severity, msg);
+}
+
+// The other half of CLAP's resize protocol. A drag comes in through
+// adjust_size/set_size; this goes out. The host is free to refuse -- it owns
+// the window, and on a small screen 200% simply does not fit -- and it is also
+// free to accept without ever calling set_size, which is why the view follows
+// its container rather than waiting to be told.
+void SwellPlugin::uiSetDesignHeight(uint32_t h) {
+  if (h < 200 || h > 2000 || h == designH) return;
+  // Hold the scale the window is at, so switching layout changes the SHAPE of
+  // the window and not how big everything in it is.
+  const double scale = static_cast<double>(guiW) / gui::WIDTH;
+  designH = h;
+  guiH = static_cast<uint32_t>(designH * scale + 0.5);
+  if (!host || !host->get_extension) return;
+  const auto* hg = static_cast<const clap_host_gui_t*>(
+      host->get_extension(host, CLAP_EXT_GUI));
+  if (hg && hg->request_resize) hg->request_resize(host, guiW, guiH);
+}
+
+bool SwellPlugin::uiRequestScale(double scale) {
+  if (!(scale >= 1.0) || scale > 4.0) return false;
+  if (!host || !host->get_extension) return false;
+
+  const auto* hg = static_cast<const clap_host_gui_t*>(
+      host->get_extension(host, CLAP_EXT_GUI));
+  if (!hg || !hg->request_resize) {
+    hostLog(CLAP_LOG_INFO, "Swell: host does not take resize requests");
+    return false;
+  }
+
+  const uint32_t w = static_cast<uint32_t>(gui::WIDTH  * scale + 0.5);
+  const uint32_t h = static_cast<uint32_t>(designH * scale + 0.5);
+  const bool accepted = hg->request_resize(host, w, h);
+  if (!accepted) {
+    hostLog(CLAP_LOG_INFO, "Swell: host declined the requested window size");
+    return false;
+  }
+  // A host that accepts need not call set_size, so record it here: get_size has
+  // to keep answering with the size the window is meant to be.
+  guiSetSize(w, h);
+  return true;
+}
+
+// One voice, and the count is the point rather than the capacity.
+//
+// Swell has two note streams, Anchor and Waves, so "duophonic" is on the
+// masthead. But this extension is not asking how many streams come out -- the
+// header is explicit that it exists so a host can size its own voice pool for
+// POLYPHONIC MODULATION, and that "if the voice_count is 1, then the host can
+// decide to only use global modulation mapping."
+//
+// Global is the only mapping we honour. handleParamEvents takes the offset off
+// a PARAM_MOD event and ignores its note_id, key and channel, deliberately: Seq
+// Lab decides which notes exist, so a per-voice offset has nothing to act on.
+// Until now that was a silent policy -- a host was free to offer per-voice
+// modulation, send several offsets for one parameter, and watch us keep
+// whichever arrived last. Saying 1 here is how the format lets us say "send me
+// one offset per parameter", instead of quietly flattening what arrives.
+bool SwellPlugin::voiceInfoGet(clap_voice_info_t* info) const {
+  if (!info) return false;
+  info->voice_count    = 1;
+  info->voice_capacity = 1;
+  info->flags          = 0;
+  return true;
+}
+
+void SwellPlugin::uiGround(int r, int g, int b) {
+  if (guiHandle) gui::setGround(guiHandle, r, g, b);
+}
+
+bool SwellPlugin::onMainThread() const {
+  if (!host || !host->get_extension) return true;      // no opinion available
+  const auto* tc = static_cast<const clap_host_thread_check_t*>(
+      host->get_extension(host, CLAP_EXT_THREAD_CHECK));
+  return !tc || !tc->is_main_thread || tc->is_main_thread(host);
+}
+
+// The two extensions above are only worth having together.
+//
+// paramValues is written from BOTH threads -- by handleParamEvents on the audio
+// thread, and by state loads and preset loads on the main thread. Nothing
+// guards it, and nothing needs to, because CLAP says state.load and
+// preset_load are [main-thread] and process is [audio-thread], so the two can
+// never overlap. That is a promise from the host, and this is the one call in
+// the format that can check it.
+//
+// CLAP_LOG_HOST_MISBEHAVING exists for exactly this. A host that breaks the
+// contract corrupts a parameter array in a way that would surface later as an
+// impossible value or a torn preset, with nothing pointing back at the cause.
+// Saying so at the moment it happens costs one comparison.
+bool SwellPlugin::requireMainThread(const char* what) const {
+  if (onMainThread()) return true;
+  char msg[160];
+  snprintf(msg, sizeof msg,
+           "Swell: %s was called off the main thread, which CLAP does not "
+           "allow -- parameter state may be corrupted", what);
+  hostLog(CLAP_LOG_HOST_MISBEHAVING, msg);
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Context menu
+// ---------------------------------------------------------------------------
+//
+// Two directions, and the useful one is inbound. Our own items go into whatever
+// menu the host builds (populate/perform below). But the host also exposes
+// popup(), which shows ITS parameter menu -- assign to a modulator, map to a
+// controller, add automation -- over our window, for a parameter we name.
+//
+// That is the piece that lets a right-click on a knob here do what a right
+// click on one of the host's own knobs does. Without it the only route to a
+// modulator assignment is the host's separate parameter list.
+
+bool SwellPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
+                                       const clap_context_menu_builder_t* builder) {
+  // Nothing of our own yet, and deliberately so. The obvious candidate was
+  // "Reset to default", but the host already offers that -- Bitwig's parameter
+  // menu has it -- and a second copy of an item the host provides is clutter
+  // that also disagrees with it the day a default changes.
+  //
+  // The extension is still implemented, because it is the plugin half of the
+  // handshake that lets us call the host's popup() from uiContextMenu below.
+  //
+  // MIDI learn was considered for here and rejected: the host already maps any
+  // parameter to a controller without our help, and remote-controls gives it
+  // three pages of eight to do it with. A second mapping system inside the
+  // plugin would only be a second thing that thinks it owns a knob.
+  //
+  // The builder is checked even though nothing is added to it yet -- a null one
+  // is harmless while the list is empty, and a crash the moment it is not.
+  if (!builder) return false;
+  (void)target;
+  return true;
+}
+
+bool SwellPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
+                                      clap_id actionId) {
+  // Nothing to perform while we contribute no items.
+  (void)target;
+  (void)actionId;
+  return false;
+}
+
+void SwellPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
+  if (paramId >= ParameterManager::TOTAL_PARAMS) return;
+  if (!host || !host->get_extension) return;
+  const auto* hcm = static_cast<const clap_host_context_menu_t*>(
+      host->get_extension(host, CLAP_EXT_CONTEXT_MENU));
+  if (!hcm || !hcm->popup) return;
+  if (hcm->can_popup && !hcm->can_popup(host)) {
+    hostLog(CLAP_LOG_INFO, "Swell: host cannot show a popup menu here");
+    return;
+  }
+  clap_context_menu_target_t target{};
+  target.kind = CLAP_CONTEXT_MENU_TARGET_KIND_PARAM;
+  target.id   = paramId;
+  // x and y are relative to our own window, which is what the web view gives us.
+  hcm->popup(host, &target, -1, x, y);
+}
+
+// [thread-safe, !audio-thread] -- called from the UI thread only, which is
+// where every caller of pushUiEvent lives.
+void SwellPlugin::requestHostFlush() {
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(
+      host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->request_flush) hp->request_flush(host);
+}
+
+// --- audio thread: apply UI edits and tell the host about them ---------------
+void SwellPlugin::drainUiEvents(const clap_output_events* out) {
+  uint32_t tail = uiTail.load(std::memory_order_relaxed);
+  const uint32_t head = uiHead.load(std::memory_order_acquire);
+  if (tail == head) return;
+
+  bool dirty = false;
+  while (tail != head) {
+    const UiEvent ev = uiQueue[tail];
+    tail = (tail + 1) % UI_QUEUE;
+
+    if (ev.kind == 0) {
+      paramValues[ev.id] = ev.value;
+      dirty = true;
+      if (out) {
+        clap_event_param_value pv;
+        memset(&pv, 0, sizeof(pv));
+        pv.header.size = sizeof(pv);
+        pv.header.type = CLAP_EVENT_PARAM_VALUE;
+        pv.header.time = 0;
+        pv.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+        pv.param_id = ev.id;
+        pv.port_index = -1; pv.key = -1; pv.channel = -1; pv.note_id = -1;
+        pv.value = ev.value;
+        out->try_push(out, &pv.header);
+      }
+    } else if (out) {
+      // Gesture brackets let the host record a drag as a curve, not a jump.
+      clap_event_param_gesture g;
+      memset(&g, 0, sizeof(g));
+      g.header.size = sizeof(g);
+      g.header.type = ev.kind == 1 ? CLAP_EVENT_PARAM_GESTURE_BEGIN
+                                   : CLAP_EVENT_PARAM_GESTURE_END;
+      g.header.time = 0;
+      g.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      g.param_id = ev.id;
+      out->try_push(out, &g.header);
+    }
+  }
+
+  uiTail.store(tail, std::memory_order_release);
+  if (dirty) syncAllParameters();
+}
+
+void SwellPlugin::publishMirror() {
+  const uint64_t step = static_cast<uint32_t>(arpeggiator.playStep() + 1);
+  const uint64_t loop = static_cast<uint32_t>(arpeggiator.playLoop());
+  playPos.store((loop << 32) | step, std::memory_order_relaxed);
+  driftMirror.store(arpeggiator.playDrift(), std::memory_order_relaxed);
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    mirror[i].store(paramValues[i], std::memory_order_relaxed);
+    modMirror[i].store(paramMod[i], std::memory_order_relaxed);
+  }
+}
+
+bool SwellPlugin::activate(double sr, uint32_t, uint32_t maxFrames) {
+  sampleRate = sr;
+  maxFrameCount = maxFrames;
+  arpeggiator.setSampleRate(sr);
+  syncAllParameters();
+  return true;
+}
+
+void SwellPlugin::deactivate() {
+  // Nothing can be emitted from here, so this only clears our own state --
+  // see Arpeggiator::panic().
+  arpeggiator.panic();
+}
+
+// ---------------------------------------------------------------------------
+// Parameters
+// ---------------------------------------------------------------------------
+
+uint32_t SwellPlugin::getParamCount() const {
+  return ParameterManager::TOTAL_PARAMS;
+}
+
+bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const {
+  if (paramIndex >= ParameterManager::TOTAL_PARAMS) return false;
+
+  const auto& pinfo = ParameterManager::getInfo(paramIndex);
+  memset(info, 0, sizeof(*info));
+
+  info->id = paramIndex;
+  info->cookie = nullptr;
+  snprintf(info->name, sizeof(info->name), "%s", pinfo.name);
+  snprintf(info->module, sizeof(info->module), "%s", pinfo.moduleName);
+  info->min_value = pinfo.minValue;
+  info->max_value = pinfo.maxValue;
+  info->default_value = pinfo.defaultValue;
+
+  info->flags = CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE;
+  if (pinfo.isStepped) {
+    info->flags |= CLAP_PARAM_IS_STEPPED;
+  }
+
+  // Appearance is neither automatable nor modulatable. It is still a parameter,
+  // because it has to be saved with the project and restored with it -- but
+  // automating a colour scheme is not a thing anyone means to do, and offering
+  // it in a host's automation list is offering a mistake.
+  //
+  // The other settings stay automatable despite looking like preferences:
+  // Retrigger changes what happens when a chord arrives, Sync to Song whether
+  // the pattern belongs to the bar, Roll Each Loop whether chance is thrown
+  // again. Those are musical behaviour and worth a different value per section.
+  if (static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
+    info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+  }
+
+  return true;
+}
+
+bool SwellPlugin::getParamValue(clap_id paramId, double* value) const {
+  if (paramId >= ParameterManager::TOTAL_PARAMS) return false;
+  *value = paramValues[paramId];
+  return true;
+}
+
+bool SwellPlugin::setParamValue(clap_id paramId, double value) {
+  if (paramId >= ParameterManager::TOTAL_PARAMS) return false;
+
+  const auto& info = ParameterManager::getInfo(paramId);
+  if (value < info.minValue) value = info.minValue;
+  if (value > info.maxValue) value = info.maxValue;
+
+  paramValues[paramId] = value;
+  mirror[paramId].store(value, std::memory_order_relaxed);
+  syncAllParameters();
+  return true;
+}
+
+bool SwellPlugin::getParamValueAsString(clap_id paramId, double value,
+                                         char* out, uint32_t outSize) const {
+  if (paramId >= ParameterManager::TOTAL_PARAMS) return false;
+  ParameterManager::valueToString(paramId, value, out, outSize);
+  return true;
+}
+
+bool SwellPlugin::setParamValueFromString(clap_id paramId, const char* valueStr,
+                                           double* outValue) {
+  if (paramId >= ParameterManager::TOTAL_PARAMS) return false;
+  return ParameterManager::stringToValue(paramId, valueStr, *outValue);
+}
+
+// Parameter values are stored in plain (denormalized) units, so the engine
+// update is a direct read of the array.
+void SwellPlugin::syncAllParameters() {
+  // Modulation is applied HERE and only here, on the way into the engine. The
+  // stored value never moves, so a modulator that stops leaves the control
+  // exactly where the user left it.
+  auto p = [this](ParamID id) { return effective(static_cast<size_t>(id)); };
+
+  // Note Length, Velocity and Velocity Mode are shared; Anchor is the octave
+  // reference and Spread places Movement relative to it.
+  // Quantised to quarter-step increments, 0.25 .. 4.00. The parameter stays
+  // continuous for the host so automation still ramps, but every value that
+  // reaches the engine lands on a step you could have dialled by hand.
+  const auto noteLength = static_cast<float>(
+      std::round(p(ParamID::NOTE_LENGTH) / 0.25) * 0.25);
+  const auto velocity   = static_cast<uint8_t>(std::clamp<long>(
+      std::lround(p(ParamID::VELOCITY)), 1, 127));
+  // Movement's base register. This used to be the Spread knob; that knob now
+  // sets the octave RANGE, so the base is pinned at +1 -- which is where the
+  // default patch already sat, so nothing anyone has built changes pitch.
+  constexpr int8_t movementBaseOctave = 1;
+
+  arpeggiator.updateAnchorParams(
+    static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
+    p(ParamID::ANCHOR_ON) > 0.5,
+    noteLength, velocity, 0);
+
+  arpeggiator.updateMovementParams(
+    static_cast<int>(p(ParamID::MOVEMENT_SHAPE) + 0.5),
+    p(ParamID::MOVEMENT_ON) > 0.5,
+    static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
+    static_cast<float>(p(ParamID::MUTES)),
+    noteLength, velocity, movementBaseOctave);
+
+  arpeggiator.updateRandomParams(
+    static_cast<float>(p(ParamID::RAND_LENGTH)),
+    static_cast<float>(p(ParamID::RAND_VELOCITY)),
+    static_cast<float>(p(ParamID::HUMANIZE)),
+    static_cast<float>(p(ParamID::RAND_OCTAVE)),
+    static_cast<int>(std::lround(p(ParamID::SPREAD))),
+    p(ParamID::REROLL_PER_LOOP) > 0.5);
+
+  arpeggiator.setChanceSeed(static_cast<int>(std::lround(p(ParamID::SEED))));
+
+  arpeggiator.updateDriftParams(
+    static_cast<int>(std::lround(p(ParamID::WAVE_DRIFT))),
+    static_cast<int>(std::lround(p(ParamID::WAVE_CYCLE))));
+
+  // Division scales the base rate: triplets shorten the step, dotted lengthen it.
+  const auto division = static_cast<Division>(
+      static_cast<int>(p(ParamID::DIVISION) + 0.5));
+  const auto effectiveRate =
+      static_cast<float>(p(ParamID::RATE) * divisionFactor(division));
+
+  arpeggiator.updateGlobalParams(
+    effectiveRate,
+    static_cast<int>(p(ParamID::STEPS) + 0.5),
+    static_cast<float>(p(ParamID::SHUFFLE)),
+    p(ParamID::RETRIG) > 0.5,
+    p(ParamID::SYNC_TO_SONG) > 0.5);
+}
+
+// ---------------------------------------------------------------------------
+// Processing
+// ---------------------------------------------------------------------------
+
+clap_process_status SwellPlugin::process(const clap_process* proc) {
+  if (proc == nullptr) return CLAP_PROCESS_ERROR;
+
+  if (proc->transport != nullptr) {
+    if (proc->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) {
+      arpeggiator.setTempo(proc->transport->tempo);
+    }
+    const bool hasBeats = (proc->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) != 0;
+    const double beats = hasBeats
+        ? static_cast<double>(proc->transport->song_pos_beats) / CLAP_BEATTIME_FACTOR
+        : 0.0;
+    arpeggiator.setTransportInfo(
+        beats, (proc->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0, hasBeats);
+  }
+
+  drainUiEvents(proc->out_events);
+
+  if (proc->in_events != nullptr) {
+    processInputNotes(proc->in_events);
+    handleParamEvents(proc->in_events);
+  }
+
+  if (proc->out_events != nullptr) {
+    emitNotes(proc->out_events, proc->frames_count);
+  }
+
+  // AFTER the sequencer has run, not before. emitNotes() is what advances the
+  // arpeggiator, so publishing first sent the interface the step from the
+  // PREVIOUS block -- a whole buffer of lag baked in before the 30Hz poll even
+  // added its own, which is why a note sounded before its column lit up.
+  publishMirror();
+
+  return CLAP_PROCESS_CONTINUE;
+}
+
+void SwellPlugin::processInputNotes(const clap_input_events* events) {
+  const uint32_t size = events->size(events);
+  for (uint32_t i = 0; i < size; i++) {
+    const clap_event_header* hdr = events->get(events, i);
+    if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
+
+    switch (hdr->type) {
+      case CLAP_EVENT_NOTE_ON: {
+        const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
+        const auto vel = static_cast<uint8_t>(note->velocity * 127.0);
+        arpeggiator.getChordState().noteOn(static_cast<uint8_t>(note->key), vel);
+        break;
+      }
+      case CLAP_EVENT_NOTE_OFF: {
+        const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
+        arpeggiator.getChordState().noteOff(static_cast<uint8_t>(note->key));
+        break;
+      }
+      case CLAP_EVENT_NOTE_CHOKE:
+        arpeggiator.getChordState().allNotesOff();
+        break;
+      case CLAP_EVENT_MIDI: {
+        const auto* midi = reinterpret_cast<const clap_event_midi*>(hdr);
+        const uint8_t status = midi->data[0] & 0xF0u;
+        const uint8_t key = midi->data[1] & 0x7Fu;
+        const uint8_t vel = midi->data[2] & 0x7Fu;
+        if (status == 0x90 && vel > 0) {
+          arpeggiator.getChordState().noteOn(key, vel);
+        } else if (status == 0x80 || (status == 0x90 && vel == 0)) {
+          arpeggiator.getChordState().noteOff(key);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+}
+
+// Automation and modulation arrive here as CLAP_EVENT_PARAM_VALUE /
+// CLAP_EVENT_PARAM_MOD in the input queue.
+void SwellPlugin::handleParamEvents(const clap_input_events* events) {
+  const uint32_t size = events->size(events);
+  bool dirty = false;
+
+  for (uint32_t i = 0; i < size; i++) {
+    const clap_event_header* hdr = events->get(events, i);
+    if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
+
+    if (hdr->type == CLAP_EVENT_PARAM_VALUE) {
+      const auto* ev = reinterpret_cast<const clap_event_param_value*>(hdr);
+      if (ev->param_id < ParameterManager::TOTAL_PARAMS) {
+        const auto& info = ParameterManager::getInfo(ev->param_id);
+        double v = ev->value;
+        if (v < info.minValue) v = info.minValue;
+        if (v > info.maxValue) v = info.maxValue;
+        paramValues[ev->param_id] = v;
+        dirty = true;
+      }
+    } else if (hdr->type == CLAP_EVENT_PARAM_MOD) {
+      const auto* ev = reinterpret_cast<const clap_event_param_mod*>(hdr);
+      if (ev->param_id < ParameterManager::TOTAL_PARAMS) {
+        // `amount` is the offset to apply RIGHT NOW, not a delta to accumulate:
+        // the host re-sends it whenever it changes and sends 0 when modulation
+        // stops. Adding it into the stored value instead -- which is what this
+        // did -- ratcheted a parameter to its limit under a steady modulator
+        // (0.5 became 1.0 in five blocks) and never gave the value back.
+        //
+        // Per-note modulation is deliberately not handled: Swell decides
+        // which notes exist, so a per-voice offset has nothing to act on.
+        // Ignoring the note-scoped ones and taking the global offset is the
+        // honest reading for a note generator.
+        if (ev->note_id < 0 && ev->key < 0 && ev->channel < 0) {
+          paramMod[ev->param_id] = ev->amount;
+          dirty = true;
+        }
+      }
+    }
+  }
+
+  if (dirty) {
+    syncAllParameters();
+    publishMirror();
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Remote controls: pages of eight, for a hardware controller
+// ---------------------------------------------------------------------------
+//
+// Grouped the way the panels are, so a controller's eight encoders line up with
+// something you can name. Appearance is deliberately absent -- it is a
+// preference about how the plugin looks, not a control worth an encoder.
+
+namespace {
+struct RemotePage { const char* section; const char* name; clap_id ids[8]; };
+const RemotePage REMOTE_PAGES[] = {
+  { "Swell", "Pattern",
+    { (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::ANCHOR_ON,
+      (clap_id)ParamID::MOVEMENT_SHAPE, (clap_id)ParamID::MOVEMENT_ON,
+      (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
+      (clap_id)ParamID::WAVE_DRIFT,     (clap_id)ParamID::WAVE_CYCLE } },
+  { "Swell", "Voices",
+    { (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
+      (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
+      (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,
+      (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
+  { "Swell", "Sequence",
+    { (clap_id)ParamID::RATE,    (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS,   (clap_id)ParamID::SEED,
+      (clap_id)ParamID::REROLL_PER_LOOP, (clap_id)ParamID::RETRIG,
+      (clap_id)ParamID::SYNC_TO_SONG,    (clap_id)ParamID::MTS_ENABLE } },
+};
+constexpr uint32_t REMOTE_PAGE_COUNT =
+    static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));
+}  // namespace
+
+uint32_t SwellPlugin::remoteControlsCount() const { return REMOTE_PAGE_COUNT; }
+
+bool SwellPlugin::remoteControlsGet(uint32_t index,
+                                     clap_remote_controls_page_t* page) const {
+  if (index >= REMOTE_PAGE_COUNT || !page) return false;
+  const RemotePage& src = REMOTE_PAGES[index];
+  memset(page, 0, sizeof(*page));
+  snprintf(page->section_name, sizeof(page->section_name), "%s", src.section);
+  snprintf(page->page_name, sizeof(page->page_name), "%s", src.name);
+  page->page_id = index;
+  page->is_for_preset = false;
+  for (int i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
+    page->param_ids[i] = (i < 8) ? src.ids[i] : CLAP_INVALID_ID;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Parameter indication: what the host has done to a control
+// ---------------------------------------------------------------------------
+//
+// Never saved -- the extension is explicit that these are display state and
+// default to off. Stored as a bit each so the UI can mark a knob the host has
+// mapped or is automating.
+
+void SwellPlugin::setParamMapping(clap_id id, bool hasMapping) {
+  if (id >= ParameterManager::TOTAL_PARAMS) return;
+  if (hasMapping) paramIndication[id] |= 1u;
+  else            paramIndication[id] &= ~1u;
+  // No push: the GUI timer diffs this the same way it diffs parameter values.
+}
+
+void SwellPlugin::setParamAutomation(clap_id id, uint32_t state) {
+  if (id >= ParameterManager::TOTAL_PARAMS) return;
+  const bool live = state == CLAP_PARAM_INDICATION_AUTOMATION_PLAYING
+                 || state == CLAP_PARAM_INDICATION_AUTOMATION_RECORDING
+                 || state == CLAP_PARAM_INDICATION_AUTOMATION_OVERRIDING;
+  if (live) paramIndication[id] |= 2u;
+  else      paramIndication[id] &= ~2u;
+}
+
+// ---------------------------------------------------------------------------
+// State context: a duplicate should not play the same thing
+// ---------------------------------------------------------------------------
+
+void SwellPlugin::notifyHostParamValues() {
+  // Every hop is checked, including host->get_extension itself. A host is
+  // supposed to provide it, but "supposed to" is not a thing to dereference:
+  // the test harness is a deliberately minimal host with none, and it crashed
+  // the plugin outright the first time a preset was loaded.
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(
+      host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->rescan) hp->rescan(host, CLAP_PARAM_RESCAN_VALUES);
+}
+
+void SwellPlugin::notifyHostParamInfo() {
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->rescan)
+    hp->rescan(host, CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
+}
+
+bool SwellPlugin::loadPresetByKey(const char* loadKey) {
+  const int idx = Presets::indexOf(loadKey);
+  if (idx < 0) return false;
+  if (!Presets::apply(static_cast<uint32_t>(idx), paramValues.data(),
+                      paramValues.size()))
+    return false;
+  // A preset sets values; it does not carry anyone's modulation with it.
+  paramMod.fill(0.0);
+  syncAllParameters();
+  publishMirror();
+  notifyHostParamValues();
+  return true;
+}
+
+bool SwellPlugin::loadPresetFile(const char* path) {
+  requireMainThread("preset_load.from_location");
+  // Read into a copy first: a half-parsed file must not leave the engine
+  // holding half a preset.
+  auto next = paramValues;
+  if (!Presets::readFile(path, nullptr, 0, nullptr, 0,
+                         next.data(), next.size())) {
+    char msg[512];
+    snprintf(msg, sizeof msg,
+             "Swell: could not read the preset file \"%s\" -- nothing was "
+             "changed", path ? path : "(none)");
+    hostLog(CLAP_LOG_WARNING, msg);
+    return false;
+  }
+  paramValues = next;
+  paramMod.fill(0.0);
+  syncAllParameters();
+  publishMirror();
+  notifyHostParamValues();
+  return true;
+}
+
+bool SwellPlugin::stateSaveContext(const clap_ostream* stream, uint32_t) {
+  // The same bytes whatever the context: what differs is how they are READ.
+  return stateSave(stream);
+}
+
+bool SwellPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
+  if (!stateLoad(stream)) return false;
+  if (contextType == CLAP_STATE_CONTEXT_FOR_DUPLICATE) {
+    // Duplicating a generator that plays exactly what the original plays gives
+    // you two of the same part. Everything else is carried over; only the Seed
+    // moves, so the copy is the same patch throwing different dice.
+    const size_t seed = static_cast<size_t>(ParamID::SEED);
+    const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(seed));
+    const double span = info.maxValue - info.minValue + 1.0;
+    paramValues[seed] = info.minValue
+        + std::fmod(paramValues[seed] - info.minValue + 1.0, span);
+    syncAllParameters();
+    publishMirror();
+  }
+  notifyHostParamValues();
+  return true;
+}
+
+void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
+  std::vector<Note>& outputNotes = scratchNotes;
+  arpeggiator.process(outputNotes, sampleCount);
+
+  const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
+                  && mtsClient.isConnected();
+  mtsMirror.store(tuned ? 1 : 0, std::memory_order_relaxed);
+
+  for (const auto& note : outputNotes) {
+    if (note.on && tuned && mtsClient.shouldFilterNote(note.key)) {
+      continue;
+    }
+
+    clap_event_note noteEvent;
+    memset(&noteEvent, 0, sizeof(noteEvent));
+    noteEvent.header.size = sizeof(clap_event_note);
+    noteEvent.header.type = note.on ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF;
+    noteEvent.header.time = static_cast<uint32_t>(note.sampleOffset);
+    noteEvent.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+    noteEvent.header.flags = 0;
+    noteEvent.note_id = note.noteId;
+    noteEvent.port_index = 0;
+    noteEvent.channel = note.channel;
+    noteEvent.key = note.key;
+    noteEvent.velocity = note.on ? (note.velocity / 127.0) : 0.0;
+
+    if (!events->try_push(events, &noteEvent.header)) {
+      continue;
+    }
+
+    // MTS-ESP retuning rides along as a per-note tuning expression, expressed
+    // in cents away from the host's 12-TET interpretation of the key.
+    if (note.on && tuned) {
+      const double target = mtsClient.getNoteFrequency(note.key);
+      const double standard = midiNoteToFrequency(note.key);
+      if (target > 0.0 && standard > 0.0) {
+        const double cents = 1200.0 * std::log2(target / standard);
+        if (std::fabs(cents) > 0.01) {
+          clap_event_note_expression exp;
+          memset(&exp, 0, sizeof(exp));
+          exp.header.size = sizeof(exp);
+          exp.header.type = CLAP_EVENT_NOTE_EXPRESSION;
+          exp.header.time = static_cast<uint32_t>(note.sampleOffset);
+          exp.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+          exp.header.flags = 0;
+          exp.expression_id = CLAP_NOTE_EXPRESSION_TUNING;
+          exp.note_id = note.noteId;
+          exp.port_index = 0;
+          exp.channel = note.channel;
+          exp.key = note.key;
+          exp.value = cents / 100.0;  // tuning expression is in semitones
+          events->try_push(events, &exp.header);
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+namespace {
+// One format, one magic. The migrations that used to live here are gone along
+// with the projects that needed them.
+//
+// What must NOT come back is the failure path they were guarding: state that
+// cannot be read is reset to defaults and reported as loaded, because a host
+// reads a false from stateLoad as the plugin itself being broken, and refuses
+// to instantiate it at all.
+constexpr uint32_t STATE_MAGIC = 0x53514C34;  // "SQL4"
+}
+
+bool SwellPlugin::stateSave(const clap_ostream* stream) {
+  if (stream == nullptr) return false;
+
+  dlog("STATE.SAVE: Hits=%.4f Rate=%.4f Seed=%.0f Steps=%.0f",
+       paramValues[(size_t)ParamID::MOVEMENT_STEPS],
+       paramValues[(size_t)ParamID::RATE],
+       paramValues[(size_t)ParamID::SEED],
+       paramValues[(size_t)ParamID::STEPS]);
+  const uint32_t magic = STATE_MAGIC;
+  const uint32_t count = ParameterManager::TOTAL_PARAMS;
+
+  auto writeAll = [stream](const void* data, uint64_t size) {
+    const auto* p = static_cast<const uint8_t*>(data);
+    uint64_t written = 0;
+    while (written < size) {
+      const int64_t n = stream->write(stream, p + written, size - written);
+      if (n <= 0) return false;
+      written += static_cast<uint64_t>(n);
+    }
+    return true;
+  };
+
+  if (!writeAll(&magic, sizeof(magic))) return false;
+  if (!writeAll(&count, sizeof(count))) return false;
+  return writeAll(paramValues.data(), sizeof(double) * count);
+}
+
+bool SwellPlugin::stateLoad(const clap_istream* stream) {
+  requireMainThread("state.load");
+  if (stream == nullptr) return false;
+
+  auto readAll = [stream](void* data, uint64_t size) {
+    auto* p = static_cast<uint8_t*>(data);
+    uint64_t got = 0;
+    while (got < size) {
+      const int64_t n = stream->read(stream, p + got, size - got);
+      if (n <= 0) return false;
+      got += static_cast<uint64_t>(n);
+    }
+    return true;
+  };
+
+  // Falling back to defaults is deliberate -- see the comments below -- but it
+  // used to happen in total silence, and silence is the wrong half of that
+  // decision. A project that opens on the defaults has lost its settings, and
+  // the person it happened to should be able to find out why without a
+  // debugger. This is the difference between "the plugin is broken" and "that
+  // project's state predates this build".
+  auto resetToDefaults = [this](const char* why) {
+    char msg[200];
+    snprintf(msg, sizeof msg,
+             "Swell: could not read the saved state (%s) -- every parameter "
+             "has gone back to its default", why);
+    hostLog(CLAP_LOG_WARNING, msg);
+    for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+      paramValues[i] = ParameterManager::getInfo(i).defaultValue;
+    syncAllParameters();
+    return true;
+  };
+
+  dlog("STATE.LOAD begin");
+  uint32_t magic = 0;
+  uint32_t count = 0;
+
+  // An EMPTY state is a real failure and is reported as one. Nothing was lost,
+  // nothing was misread -- the host handed over no state at all, and saying so
+  // is what the spec asks for. This is distinct from the case below.
+  if (!readAll(&magic, sizeof(magic))) {
+    dlog("  STATE.LOAD: stream gave NOTHING -> returning false (empty state)");
+    hostLog(CLAP_LOG_WARNING,
+            "Swell: the host handed over an empty state to load");
+    return false;
+  }
+  dlog("  STATE.LOAD: magic 0x%08X (expected 0x%08X) %s", magic, STATE_MAGIC,
+       magic == STATE_MAGIC ? "OK" : "MISMATCH");
+
+  // A state we cannot make sense of is NOT reported as a failure. Returning
+  // false for a blob written by an older build made Bitwig show the plugin as
+  // broken and refuse to instantiate it, because every existing project still
+  // held one. Losing an old project's settings is the agreed cost of dropping
+  // compatibility; looking broken is not.
+  if (magic != STATE_MAGIC) {
+    dlog("  STATE.LOAD: MAGIC MISMATCH -> resetToDefaults()");
+    return resetToDefaults("it was written by a different version");
+  }
+  if (!readAll(&count, sizeof(count))) {
+    dlog("  STATE.LOAD: could not read the count -> resetToDefaults()");
+    return resetToDefaults("it ended before the parameter count");
+  }
+  dlog("  STATE.LOAD: count = %u (we have %u params)", count,
+       (unsigned)ParameterManager::TOTAL_PARAMS);
+
+  // Only load what this build understands; a longer state is truncated and a
+  // shorter one leaves the remaining parameters at their defaults.
+  const uint32_t toRead = count < ParameterManager::TOTAL_PARAMS
+                            ? count : ParameterManager::TOTAL_PARAMS;
+
+  for (uint32_t i = 0; i < count; i++) {
+    double v = 0.0;
+    if (!readAll(&v, sizeof(v))) {
+      dlog("  STATE.LOAD: stream ran out at param %u of %u -> resetToDefaults()",
+           i, count);
+      return resetToDefaults("it ended part way through the parameters");
+    }
+    if (i < toRead) {
+      const auto& info = ParameterManager::getInfo(i);
+      if (v < info.minValue) v = info.minValue;
+      if (v > info.maxValue) v = info.maxValue;
+      paramValues[i] = v;
+    }
+  }
+
+  dlog("  STATE.LOAD ok: Hits=%.4f Rate=%.4f Seed=%.0f Steps=%.0f",
+       paramValues[(size_t)ParamID::MOVEMENT_STEPS],
+       paramValues[(size_t)ParamID::RATE],
+       paramValues[(size_t)ParamID::SEED],
+       paramValues[(size_t)ParamID::STEPS]);
+  syncAllParameters();
+  publishMirror();
+  // Tell the host every value just moved. Without this a host opening a project
+  // keeps showing the values it had before the load -- clap-validator reports it
+  // as "these changed without a rescan request". The preset and duplicate paths
+  // already did this; the one a host uses every time it opens a song did not.
+  notifyHostParamValues();
+  return true;
+}
+
+} // namespace Arpeggio

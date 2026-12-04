@@ -1,0 +1,215 @@
+/* Factory presets, baked into the binary.
+ *
+ * CLAP indexes presets through a second factory, alongside the plugin factory:
+ * the host asks for CLAP_PRESET_DISCOVERY_FACTORY_ID, gets a provider, and the
+ * provider hands back metadata for every preset. The host then asks the plugin
+ * to load one by load_key through clap.preset-load.
+ *
+ * The location is CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, which means the
+ * presets live inside this binary and the plugin acts as its own container --
+ * no files, no paths, nothing to install, and they cannot go missing. That is
+ * the same reasoning that made the pattern banks static tables: fixed data,
+ * identical for every user and every session.
+ *
+ * A preset carries the twenty MUSICAL parameters and no others. Retrigger, Sync
+ * to Song, MTS-ESP and Appearance are how you like the plugin set up, not what
+ * it plays; a preset that turned the interface from Gold back to Classic would
+ * be making a decision that is not its to make.
+ */
+#include "presets.h"
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+
+namespace Arpeggio {
+
+namespace {
+
+// Every parameter a preset is allowed to touch. Anything absent keeps whatever
+// the user already had -- see the note above.
+constexpr ParamID MUSICAL[] = {
+  ParamID::ANCHOR_PATTERN, ParamID::ANCHOR_ON,
+  ParamID::MOVEMENT_SHAPE, ParamID::MOVEMENT_ON, ParamID::MOVEMENT_STEPS,
+  ParamID::NOTE_LENGTH,    ParamID::RAND_LENGTH,
+  ParamID::VELOCITY,       ParamID::RAND_VELOCITY,
+  ParamID::SPREAD,         ParamID::RAND_OCTAVE,
+  ParamID::HUMANIZE,       ParamID::MUTES,
+  ParamID::RATE,           ParamID::DIVISION, ParamID::STEPS, ParamID::SHUFFLE,
+  ParamID::WAVE_DRIFT,     ParamID::WAVE_CYCLE,
+  ParamID::SEED,           ParamID::REROLL_PER_LOOP,
+};
+constexpr int MUSICAL_COUNT = sizeof(MUSICAL) / sizeof(MUSICAL[0]);
+
+// Values in the same order as MUSICAL above.
+struct PresetRow {
+  const char* key;            // machine-friendly, what load_key carries
+  const char* name;           // what the browser shows
+  const char* description;
+  double v[MUSICAL_COUNT];
+};
+
+// Named for what the sea does, because that is what these patterns do: the
+// scale runs from the smallest ripple to the wave that arrives out of nowhere.
+//
+//                        anch on shape on  hits   len  rlen  vel rvel oct sprd  hum  mute    rate div steps swing  rot cyc seed loop
+const PresetRow ROWS[] = {
+  { "capillary", "Capillary",
+    "The smallest ripples. Fast, dense, and barely there.",
+    {  0, 1,  0, 1, 1.000, 0.50, 0.00,  84, 0.15, 0, 0.00, 0.08, 0.00, 0.0625, 0, 16, 0.50, 0, 3, 0, 0 } },
+
+  { "seiche", "Seiche",
+    "A long rise and fall over a held root.",
+    {  8, 1,  4, 1, 0.500, 2.00, 0.00,  96, 0.10, 1, 0.35, 0.12, 0.00, 0.2500, 0, 16, 0.50, 0, 3, 1, 0 } },
+
+  { "rogue", "Rogue",
+    "Out of nowhere: wide throws and a pattern that will not sit still.",
+    { 14, 1, 15, 1, 0.750, 0.75, 0.45, 104, 0.55, 2, 0.80, 0.30, 0.15, 0.1250, 0, 16, 0.50, 1, 1, 2, 1 } },
+
+  { "undertow", "Undertow",
+    "Descending, unhurried, and heavier than it looks.",
+    {  4, 1,  1, 1, 0.375, 3.00, 0.10,  88, 0.12, 1, 0.20, 0.10, 0.20, 0.1250, 0, 32, 0.50, 0, 3, 3, 0 } },
+
+  { "doldrums", "Doldrums",
+    "Almost nothing happens, slowly.",
+    { 17, 1, 19, 1, 0.250, 4.00, 0.00,  72, 0.08, 0, 0.00, 0.10, 0.50, 0.2500, 0, 16, 0.50, 0, 3, 4, 0 } },
+
+  { "riptide", "Riptide",
+    "Fast and pulling in one direction.",
+    { 10, 1,  2, 1, 0.875, 0.50, 0.15, 100, 0.25, 1, 0.25, 0.06, 0.05, 0.0625, 0, 16, 0.58, 1, 2, 5, 0 } },
+
+  { "gyre", "Gyre",
+    "A slow turn that comes back round to where it started.",
+    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.50, 1, 5, 6, 0 } },
+
+  { "spindrift", "Spindrift",
+    "Spray off the top of the wave: light, high and scattered.",
+    { 21, 1, 20, 1, 0.500, 0.25, 0.35,  70, 0.50, 2, 0.60, 0.50, 0.35, 0.0312, 0, 16, 0.50, 0, 3, 7, 1 } },
+};
+
+constexpr uint32_t ROW_COUNT = static_cast<uint32_t>(sizeof(ROWS) / sizeof(ROWS[0]));
+
+}  // namespace
+
+uint32_t Presets::count() { return ROW_COUNT; }
+
+const char* Presets::key(uint32_t i)  { return i < ROW_COUNT ? ROWS[i].key  : nullptr; }
+const char* Presets::name(uint32_t i) { return i < ROW_COUNT ? ROWS[i].name : nullptr; }
+const char* Presets::description(uint32_t i) {
+  return i < ROW_COUNT ? ROWS[i].description : nullptr;
+}
+
+int Presets::indexOf(const char* loadKey) {
+  if (!loadKey) return -1;
+  for (uint32_t i = 0; i < ROW_COUNT; i++)
+    if (std::strcmp(ROWS[i].key, loadKey) == 0) return static_cast<int>(i);
+  return -1;
+}
+
+bool Presets::apply(uint32_t index, double* values, size_t count) {
+  if (index >= ROW_COUNT || !values || count < ParameterManager::TOTAL_PARAMS)
+    return false;
+  const PresetRow& r = ROWS[index];
+  for (int i = 0; i < MUSICAL_COUNT; i++) {
+    const auto id = static_cast<uint32_t>(MUSICAL[i]);
+    const auto& info = ParameterManager::getInfo(id);
+    double v = r.v[i];
+    // Clamped against the parameter's own range rather than trusted: a table
+    // typo should land on a legal value, not on an engine that has to cope.
+    if (v < info.minValue) v = info.minValue;
+    if (v > info.maxValue) v = info.maxValue;
+    values[id] = v;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Preset files
+// ---------------------------------------------------------------------------
+//
+// Plain text, and deliberately so. A preset that can be read in a text editor
+// can be diffed, mailed, and understood in five years; a binary blob of
+// doubles can only be loaded by the build that wrote it.
+//
+// Parameters are written by their string id rather than their index, so the
+// file survives the parameter list being reordered -- which has already
+// happened once in this plugin's life, when three retired controls were
+// deleted and every id below them shifted.
+
+const char* Presets::fileExtension() { return "swell"; }
+
+// The first line of every preset file: written by writeFile, checked by
+// readFile. One constant, so the two can never drift apart.
+static const char HEADER[] = "Swell Preset";
+
+bool Presets::writeFile(uint32_t index, const char* path) {
+  if (index >= ROW_COUNT || !path) return false;
+  FILE* f = fopen(path, "w");
+  if (!f) return false;
+  const PresetRow& r = ROWS[index];
+  fprintf(f, "%s 1\n", HEADER);
+  fprintf(f, "Name: %s\n", r.name);
+  fprintf(f, "Description: %s\n", r.description);
+  fprintf(f, "Author: Swell\n");
+  fprintf(f, "--\n");
+  for (int i = 0; i < MUSICAL_COUNT; i++) {
+    const auto id = static_cast<uint32_t>(MUSICAL[i]);
+    fprintf(f, "%s %.10g\n", ParameterManager::getInfo(id).id, r.v[i]);
+  }
+  fclose(f);
+  return true;
+}
+
+bool Presets::readFile(const char* path, char* name, size_t nameSize,
+                       char* description, size_t descSize,
+                       double* values, size_t count) {
+  if (!path) return false;
+  FILE* f = fopen(path, "r");
+  if (!f) return false;
+
+  char line[512];
+  // The length comes FROM the literal rather than being written beside it.
+  // It was a hardcoded 14 -- exactly right for "Sea Lab Preset", and silently
+  // wrong the moment the product was renamed: strncmp then read past the end
+  // of a shorter literal, every factory preset stopped parsing, and the only
+  // symptom was discovery reporting no presets three layers away. A length
+  // that cannot disagree with its own string cannot fail that way again.
+  if (!fgets(line, sizeof line, f) ||
+      strncmp(line, HEADER, sizeof HEADER - 1) != 0) {
+    fclose(f);
+    return false;                       // not one of ours; say so and touch nothing
+  }
+  if (name && nameSize) name[0] = 0;
+  if (description && descSize) description[0] = 0;
+
+  bool inBody = false;
+  while (fgets(line, sizeof line, f)) {
+    char* nl = strpbrk(line, "\r\n");
+    if (nl) *nl = 0;
+    if (!inBody) {
+      if (strcmp(line, "--") == 0) { inBody = true; continue; }
+      if (name && nameSize && strncmp(line, "Name: ", 6) == 0)
+        snprintf(name, nameSize, "%s", line + 6);
+      else if (description && descSize && strncmp(line, "Description: ", 13) == 0)
+        snprintf(description, descSize, "%s", line + 13);
+      continue;
+    }
+    if (!values || !line[0]) continue;
+    char* sp = strrchr(line, ' ');
+    if (!sp) continue;
+    *sp = 0;
+    const double v = atof(sp + 1);
+    // Look the id up rather than trusting a position: an unknown id is skipped
+    // instead of writing into whatever parameter happens to sit there now.
+    for (uint32_t k = 0; k < ParameterManager::TOTAL_PARAMS && k < count; k++) {
+      const auto& info = ParameterManager::getInfo(k);
+      if (strcmp(info.id, line) != 0) continue;
+      values[k] = v < info.minValue ? info.minValue
+                : (v > info.maxValue ? info.maxValue : v);
+      break;
+    }
+  }
+  fclose(f);
+  return true;
+}
+
+}  // namespace Arpeggio
