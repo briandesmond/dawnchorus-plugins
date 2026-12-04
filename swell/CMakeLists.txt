@@ -1,4 +1,13 @@
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.20)
+
+# Set before project(): CMake reads both when it first detects the toolchain.
+# Without a deployment target the compiler targets the macOS that builds it, so
+# a build made on macOS 27 refused to load on 26. 12.0 is the oldest the macOS
+# 27 SDK can build for. Universal, because Intel Macs run up to Tahoe 26 and
+# are still buyers until macOS 28 drops Intel software.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS")
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Architectures to build")
+
 project(SwellCLAP LANGUAGES CXX)
 
 if(APPLE)
