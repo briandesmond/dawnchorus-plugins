@@ -58,13 +58,10 @@ jobs:
           VERSION: "0.4.1"
         run: |
           mkdir -p "$RUNNER_TEMP/cv" && cd "$RUNNER_TEMP/cv"
-          gh release download "$VERSION" -R free-audio/clap-validator -p '*mac*'
-          for f in *; do
-            case "$f" in
-              *.tar.gz|*.tgz) tar xzf "$f" ;;
-              *.zip) unzip -q "$f" ;;
-            esac
-          done
+          # The release zip wraps a tarball, so unpack the zip first, then the tarball.
+          gh release download "$VERSION" -R free-audio/clap-validator -p '*macos-universal.zip'
+          unzip -q ./*.zip
+          for f in ./*.tar.gz; do if [ -e "$f" ]; then tar xzf "$f"; fi; done
           BIN="$(find . -type f -name clap-validator | head -1)"
           [ -n "$BIN" ] || { ls -R; echo "::error::no clap-validator binary in the release"; exit 1; }
           chmod +x "$BIN"
