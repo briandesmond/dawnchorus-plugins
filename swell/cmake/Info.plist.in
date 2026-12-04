@@ -7,7 +7,7 @@
   <key>CFBundleExecutable</key>
   <string>swell-clap</string>
   <key>CFBundleIdentifier</key>
-  <string>com.swell.clap</string>
+  <string>llc.dawnchorus.swell</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>

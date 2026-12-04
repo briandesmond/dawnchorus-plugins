@@ -21,7 +21,7 @@ int main(int c_,char**v){
   const clap_plugin_factory_t*f=e->get_factory(CLAP_PLUGIN_FACTORY_ID);
   clap_host_t H={0};H.clap_version=(clap_version_t)CLAP_VERSION_INIT;
   H.name="t";H.vendor="t";H.url="t";H.version="1";
-  const clap_plugin_t*P=f->create_plugin(f,&H,"com.swell.clap");
+  const clap_plugin_t*P=f->create_plugin(f,&H,"llc.dawnchorus.swell");
   P->init(P);P->activate(P,48000,32,24000);P->start_processing(P);
   static clap_input_events_t in={NULL,inSize,inGet};
   static clap_output_events_t out={NULL,outPush};

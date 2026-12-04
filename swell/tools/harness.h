@@ -5,7 +5,7 @@
  * Nothing in the test files changed; this shim keeps the same include path.
  */
 #pragma once
-#define HZ_PLUGIN_ID "com.swell.clap"
+#define HZ_PLUGIN_ID "llc.dawnchorus.swell"
 #define HZ_HOST_NAME "swell-tests"
 #include "../../seabed/tools/harness.h"
 

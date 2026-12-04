@@ -33,12 +33,14 @@ static const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   // The id never changes, whatever the product is called: every saved project
   // finds the plugin by this string, and moving it breaks them silently. The
   // name above the id is the one people read; this one is plumbing.
-  "com.swell.clap",
+  // Moved ONCE, before the first sale, from com.swell.clap to a domain that is
+  // actually ours (2026-12-04). It does not move again.
+  "llc.dawnchorus.swell",
   "Swell",
-  "Swell",
-  "https://swell.example.com",
-  "https://swell.example.com/manual",
-  "https://swell.example.com/support",
+  "Dawn Chorus",
+  "https://dawnchorus.llc/swell",
+  "https://dawnchorus.llc/swell/manual",
+  "https://dawnchorus.llc/swell/support",
   "1.0.0",
   "Duophonic note generator: an Anchor voice on Euclidean and clave rhythms, "
   "a Waves voice on classical arpeggio figures, MTS-ESP tuning",
@@ -484,14 +486,14 @@ static void entry_deinit() { g_plugins.clear(); }
 
 // Which plugin these presets belong to. The ABI is spelled out because the same
 // preset could in principle be offered for several wrappers of one plugin.
-static const clap_universal_plugin_id_t PLUGIN_ID = { "clap", "com.swell.clap" };
+static const clap_universal_plugin_id_t PLUGIN_ID = { "clap", "llc.dawnchorus.swell" };
 
-// Deliberately not a prefix extension of the plugin id: "com.swell.clap.presets"
-// starts with the plugin's own "com.swell.clap", and a host matching provider
+// Deliberately not a prefix extension of the plugin id: "llc.dawnchorus.swell.presets"
+// starts with the plugin's own "llc.dawnchorus.swell", and a host matching provider
 // ids against plugin ids with a prefix test would find them overlapping.
 static const clap_preset_discovery_provider_descriptor_t PRESET_PROVIDER_DESC = {
   CLAP_VERSION_INIT,
-  "com.swell.presets",
+  "llc.dawnchorus.presets.swell",
   "Swell factory presets",
   "Swell"
 };
