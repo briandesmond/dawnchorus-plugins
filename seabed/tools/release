@@ -117,7 +117,8 @@ for f in $FORMATS; do
   # not a type it knows), and then there is nothing to relocate either.
   i=0
   while /usr/libexec/PlistBuddy -c "Print :$i" "$PLIST" >/dev/null 2>&1; do
-    /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$PLIST"
+    # -replace adds the key when it is missing; PlistBuddy's Set does not.
+    plutil -replace "$i.BundleIsRelocatable" -bool NO "$PLIST"
     i=$((i + 1))
   done
   # (No empty arrays here: macOS's bash 3.2 calls "${a[@]}" unbound under set -u.)
