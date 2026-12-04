@@ -1,0 +1,223 @@
+#include "parameters.h"
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <cmath>
+
+namespace Shoal {
+namespace {
+
+std::array<ParamInfo, ParameterManager::TOTAL_PARAMS> INFOS{};
+// The id and module strings are built once and owned here: ParamInfo holds
+// const char* into these, so they have to outlive every host query. A local
+// snprintf into a temporary would hand the host a dangling pointer that
+// usually still reads correctly, which is the worst kind of bug to have.
+std::array<char[24], ParameterManager::TOTAL_PARAMS> ID_TEXT{};
+std::array<char[12], LANES> MODULE_TEXT{};
+bool ready = false;
+
+// The General MIDI percussion map, ASCENDING -- lane 0 is the lowest note and
+// the interface draws it at the BOTTOM, so pitch rises up the screen the way it
+// does in a piano roll and the way a drum rack lays a kit out.
+//
+// Not a rule: every lane's note is a parameter. But a first open should make a
+// recognisable beat on any GM-mapped kit rather than eight copies of C1.
+constexpr uint8_t DEFAULT_NOTE[LANES] = { 36, 37, 38, 39, 42, 45, 46, 51 };
+constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  0 };
+constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
+// GM's own names, so a lane says what it will hit on a standard kit.
+constexpr const char* LANE_NAME[LANES] = {
+  "Kick","Rim","Snare","Clap","Closed HH","Low Tom","Open HH","Ride" };
+
+struct LaneSpec { const char* id; const char* name; double def, lo, hi; bool stepped; };
+
+// One row per lane parameter, in LaneParam order. Defaults that vary per lane
+// are patched in below; the rest are the same for every lane.
+constexpr LaneSpec LANE_SPEC[] = {
+  { "mute",     "Mute",      0,   0,   1,   true  },
+  { "solo",     "Solo",      0,   0,   1,   true  },
+  { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
+  { "hits",     "Hits",      8,   0,  32,   true  },
+  { "mutes",    "Mutes",     0,   0,  32,   true  },
+  { "rotate",   "Rotate",    0, -16,  16,   true  },   // signed: left or right of where the figure sits
+  { "repeats",  "Flam Count",   0,   0,  32,   true  },
+  { "accent",   "Accent",    0,   0,  32,   true  },
+  { "rate",     "Rate",      2,   0,   4,   true  },   // index into RATE_TABLE
+  { "velocity", "Velocity",100,   1, 127,   true  },
+  { "randvel",  "Random",    0,   0, 100,   false },
+  { "swing",    "Swing",     0,   0, 100,   false },
+  { "humanize", "Humanize",  0,   0, 100,   false },
+  { "drift",    "Drift",     0,  -1,   1,   true  },
+  { "cycle",    "Cycle",     2,   0,   5,   true  },
+  { "flamtime", "Flam Timing", 50, 0, 100,   false },
+  { "ghosts",   "Ghosts",    0,   0,  32,   true  },
+};
+static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
+              "LANE_SPEC must cover every LaneParam");
+
+constexpr ParamInfo GLOBALS[] = {
+  { "global.rate",     "Rate",      "Global", 4, 0, 6, true  },
+  { "global.division", "Division",  "Global", 0, 0,  2, true  },
+  { "global.length",   "Length",    "Global",32, 2, 32, true  },   // two steps is the shortest sequence
+  { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
+  // Default 2 = Dark, matching Swell. It was 0 (System), so on a light Mac
+  // Shoal opened light while Swell opened dark -- the same pair of plugins
+  // disagreeing about what they look like out of the box.
+  { "global.appearance","Appearance","Global", 2, 0,  2, true  },
+};
+static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
+              "GLOBALS must cover every Global");
+
+const char* RATE_TEXT[]     = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
+const char* DIVISION_TEXT[] = { "Straight", "Triplet", "Dotted" };
+// A TIME multiplier: x2 means the row takes twice as long, not that it fires
+// twice as often. Reading "x2" and hearing twice the notes was backwards.
+const char* LANE_RATE_TEXT[]= { "x1/4", "x1/2", "x1", "x2", "x4" };
+// How much of a pattern passes between one step of the walk and the next.
+// Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
+// one rotation and the back at the next -- the halves phase against each other
+// instead of the whole moving as a body. Swell's ladder, verbatim.
+const char* DRIFT_CYCLE_TEXT[] = { "1/4", "1/2", "1", "2", "3", "4" };
+const char* NOTE_NAME[]     = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+
+} // namespace
+
+void ParameterManager::initialize() {
+  if (ready) return;
+  for (uint32_t i = 0; i < GLOBAL_COUNT; i++) INFOS[i] = GLOBALS[i];
+
+  for (int L = 0; L < LANES; L++) {
+    snprintf(MODULE_TEXT[static_cast<size_t>(L)],
+             sizeof MODULE_TEXT[0], "%s", LANE_NAME[L]);
+    for (uint32_t p = 0; p < LANE_PARAMS; p++) {
+      const uint32_t idx = laneParamId(L, static_cast<LaneParam>(p));
+      const LaneSpec& s = LANE_SPEC[p];
+      snprintf(ID_TEXT[idx], sizeof ID_TEXT[0], "lane%d.%s", L + 1, s.id);
+      double def = s.def;
+      switch (static_cast<LaneParam>(p)) {
+        case LaneParam::NOTE:   def = DEFAULT_NOTE[L]; break;
+        case LaneParam::HITS:   def = DEFAULT_HITS[L]; break;
+        case LaneParam::ROTATE: def = DEFAULT_ROT[L];  break;
+        default: break;
+      }
+      INFOS[idx] = ParamInfo{ ID_TEXT[idx], s.name, MODULE_TEXT[static_cast<size_t>(L)],
+                              def, s.lo, s.hi, s.stepped };
+    }
+  }
+  ready = true;
+}
+
+const ParamInfo& ParameterManager::getInfo(uint32_t id) {
+  initialize();
+  static const ParamInfo none{ "", "", "", 0, 0, 1, false };
+  if (id >= static_cast<uint32_t>(TOTAL_PARAMS)) return none;
+  return INFOS[id];
+}
+
+void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n) {
+  initialize();
+  if (!out || !n) return;
+  const int iv = static_cast<int>(std::lround(v));
+
+  if (id == globalId(Global::RATE)) {
+    snprintf(out, n, "%s", RATE_TEXT[iv < 0 ? 0 : (iv > 6 ? 6 : iv)]); return;
+  }
+  if (id == globalId(Global::DIVISION)) {
+    snprintf(out, n, "%s", DIVISION_TEXT[iv < 0 ? 0 : (iv > 2 ? 2 : iv)]); return;
+  }
+  if (id == globalId(Global::APPEARANCE)) {
+    static const char* NAMES[] = { "System", "Light", "Dark" };
+    snprintf(out, n, "%s", NAMES[iv < 0 ? 0 : (iv > 2 ? 2 : iv)]);
+    return;
+  }
+  if (id == globalId(Global::REALIGN)) {
+    // 0 is Free, which is the setting that lets lanes at different rates walk
+    // against each other indefinitely -- the whole point of per-lane Rate.
+    if (iv <= 0) { snprintf(out, n, "Free"); return; }
+    snprintf(out, n, "%d bar%s", iv, iv == 1 ? "" : "s"); return;
+  }
+  if (id == globalId(Global::LENGTH)) { snprintf(out, n, "%d", iv); return; }
+
+  if (id >= GLOBAL_COUNT) {
+    const auto p = static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS);
+    switch (p) {
+      case LaneParam::MUTE: snprintf(out, n, iv ? "Muted" : "-"); return;
+      case LaneParam::SOLO: snprintf(out, n, iv ? "Solo" : "-"); return;
+      case LaneParam::NOTE:
+        snprintf(out, n, "%d %s%d", iv, NOTE_NAME[((iv % 12) + 12) % 12],
+                 iv / 12 - 2); return;
+      case LaneParam::RATE:
+        snprintf(out, n, "%s", LANE_RATE_TEXT[iv < 0 ? 0 : (iv > 4 ? 4 : iv)]); return;
+      case LaneParam::REPEATS:
+        if (iv <= 0) { snprintf(out, n, "none"); return; }
+        snprintf(out, n, "%d", iv); return;
+      case LaneParam::ACCENT:
+        if (iv <= 0) { snprintf(out, n, "none"); return; }
+        snprintf(out, n, "%d", iv); return;
+      case LaneParam::RAND_VELOCITY: case LaneParam::FLAM_TIME:
+      case LaneParam::SWING: case LaneParam::HUMANIZE:
+        snprintf(out, n, "%d%%", iv); return;
+      // Drift is a DIRECTION, as in Swell: the wave travels rather than being
+      // thrown somewhere new each pass.
+      case LaneParam::DRIFT:
+        snprintf(out, n, "%s", iv < 0 ? "Back" : iv > 0 ? "Fwd" : "Off"); return;
+      case LaneParam::CYCLE:
+        snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 5 ? 5 : iv)]); return;
+      default: break;
+    }
+  }
+  snprintf(out, n, "%d", iv);
+}
+
+bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) {
+  initialize();
+  if (!str) return false;
+  const ParamInfo& info = getInfo(id);
+
+  auto match = [&](const char* const* table, int count) -> bool {
+    for (int i = 0; i < count; i++)
+      if (strncasecmp(str, table[i], strlen(table[i])) == 0) { out = i; return true; }
+    return false;
+  };
+  if (id == globalId(Global::RATE))     return match(RATE_TEXT, 7);
+  if (id == globalId(Global::DIVISION)) return match(DIVISION_TEXT, 3);
+  if (id == globalId(Global::REALIGN) && strncasecmp(str, "free", 4) == 0) {
+    out = 0; return true;
+  }
+  if (id == globalId(Global::APPEARANCE)) {
+    static const char* const A[] = { "System", "Light", "Dark" };
+    return match(A, 3);
+  }
+  if (id >= GLOBAL_COUNT) {
+    const auto p = static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS);
+    if (p == LaneParam::MUTE || p == LaneParam::SOLO) {
+      if (strncasecmp(str, "m", 1) == 0 || strncasecmp(str, "s", 1) == 0) { out = 1; return true; }
+      if (strncasecmp(str, "-", 1) == 0 || strncasecmp(str, "off", 3) == 0) { out = 0; return true; }
+    }
+    if (p == LaneParam::RATE) return match(LANE_RATE_TEXT, RATE_COUNT);
+    // Everything the interface spells as a WORD has to read back as one. A
+    // host lets you type into a parameter, and if the text it just showed you
+    // does not parse, typing what is already there changes the value.
+    if (p == LaneParam::DRIFT) {
+      if (strncasecmp(str, "back", 4) == 0) { out = -1; return true; }
+      if (strncasecmp(str, "fwd",  3) == 0) { out =  1; return true; }
+      if (strncasecmp(str, "off",  3) == 0) { out =  0; return true; }
+    }
+    if (p == LaneParam::CYCLE) {
+      for (int i = 0; i < 6; i++)
+        if (strncasecmp(str, DRIFT_CYCLE_TEXT[i], strlen(DRIFT_CYCLE_TEXT[i])) == 0) {
+          out = i; return true;
+        }
+    }
+    if (strncasecmp(str, "none", 4) == 0) { out = 0; return true; }
+  }
+
+  char* end = nullptr;
+  const double v = strtod(str, &end);
+  if (end == str) return false;
+  out = v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
+  return true;
+}
+
+} // namespace Shoal

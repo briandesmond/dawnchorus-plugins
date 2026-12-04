@@ -1,0 +1,8 @@
+#!/bin/bash
+# Release shoal. The work is seabed's -- see ../../seabed/tools/release --
+# because signing, notarising and the checks around them are the same job for
+# both products, and the knowledge was previously recorded in only one.
+set -e
+export PRODUCT=shoal
+export ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$ROOT/../seabed/tools/release" "$@"

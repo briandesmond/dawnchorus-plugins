@@ -1,0 +1,131 @@
+#pragma once
+#include "types.h"
+#include "parameters.h"
+#include "engine.h"
+#include "gui.h"
+#include <atomic>
+#include <array>
+#include <vector>
+#include <clap/clap.h>
+
+namespace Shoal {
+
+// Deliberately a COPY of Swell's shape, not a shared base class. The plumbing
+// is the same in kind -- a mirror the interface reads, a queue the interface
+// writes, state save/load -- but Swell's was shaped by having chord input and
+// two voices, and extracting a base class from one implementation would give
+// Shoal an abstraction shaped like Swell. Once this exists and both are
+// running, the genuinely common surface is evidence rather than a guess, and
+// that is when it moves to seabed. See seabed/weyl.h for what already did.
+class ShoalPlugin {
+public:
+  explicit ShoalPlugin(const clap_host* h) : host(h) {}
+
+  bool init();
+  void activate(double sampleRate);
+  void deactivate();
+  void reset();
+  clap_process_status process(const clap_process* p);
+
+  // --- parameters ---
+  double paramValue(uint32_t id) const;
+  void   setParamValue(uint32_t id, double v);
+  bool   stateSave(const clap_ostream* s) const;
+  bool   stateLoad(const clap_istream* s);
+  // Presets. Both set every carried parameter through setParamValue, then tell
+  // the host its values moved. Main thread, like state loads.
+  bool loadPresetByKey(const char* loadKey);
+  bool loadPresetFile(const char* path);
+  void notifyHostParamValues();
+  // Tell the host to re-read what the parameters ARE, not just their values.
+  // A host caches name, range and flags; when a range changes between builds
+  // it keeps the old one and clamps to it -- which is a control that silently
+  // stops working, with nothing wrong on this side of the boundary.
+  void notifyHostParamInfo();
+  // Host log and thread check: the two are only worth having together. A
+  // main-thread call arriving on the wrong thread is reported to the host's
+  // log as HOST_MISBEHAVING rather than silently corrupting parameter state.
+  void hostLog(clap_log_severity severity, const char* msg) const;
+  bool onMainThread() const;                 // true when the host has no opinion
+  bool requireMainThread(const char* what) const;
+
+  // --- called from the web view, main thread ---
+  void uiParam(uint32_t id, double value);
+  void uiGesture(uint32_t id, bool begin);
+  void uiGround(int r, int g, int b);
+  bool uiRequestScale(double scale);
+  // The host telling us it is automating or has mapped a control. Stored for
+  // the interface; it changes nothing about what is played.
+  // --- the four the audit kept listing -------------------------------------
+  bool voiceInfoGet(clap_voice_info_t* info) const;
+  uint32_t remoteControlsCount() const;
+  bool remoteControlsGet(uint32_t index, clap_remote_controls_page_t* page) const;
+  bool stateSaveContext(const clap_ostream* stream, uint32_t contextType);
+  bool stateLoadContext(const clap_istream* stream, uint32_t contextType);
+  bool contextMenuPopulate(const clap_context_menu_target_t* target,
+                           const clap_context_menu_builder_t* builder) const;
+  bool contextMenuPerform(const clap_context_menu_target_t* target, clap_id action);
+
+  void uiParamIndication(uint32_t id, uint32_t automationState) {
+    if (id < ParameterManager::TOTAL_PARAMS)
+      paramInd[id].store(static_cast<uint8_t>(automationState),
+                         std::memory_order_relaxed);
+  }
+  uint8_t paramIndication(uint32_t id) const {
+    return id < ParameterManager::TOTAL_PARAMS
+         ? paramInd[id].load(std::memory_order_relaxed) : 0;
+  }
+  double modMirrorValue(uint32_t id) const {
+    return id < ParameterManager::TOTAL_PARAMS
+         ? paramMod[id].load(std::memory_order_relaxed) : 0.0;
+  }
+  double mirrorValue(uint32_t id) const;
+  int playStep() const { return uiStep.load(std::memory_order_relaxed); }
+  int playLoop() const { return uiLoop.load(std::memory_order_relaxed); }
+  uint32_t fireSeq(int lane) const { return laneSeq[lane].load(std::memory_order_relaxed); }
+  int      firePos(int lane) const { return lanePos[lane].load(std::memory_order_relaxed); }
+
+  // --- gui ---
+  bool guiCreate();
+  void guiDestroy();
+  bool guiSetParent(void* parent);
+  void guiSetSize(uint32_t w, uint32_t h);
+  void guiGetSize(uint32_t* w, uint32_t* h) const;
+  void guiShow();
+  void guiHide();
+  bool guiIsCreated() const { return guiHandle != nullptr; }
+
+  const clap_host* host = nullptr;
+
+private:
+  void drainUiQueue(const clap_output_events_t* out, uint32_t frames);
+  void handleParamEvents(const clap_input_events_t* in);
+
+  struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0 set,1 begin,2 end
+  static constexpr uint32_t UI_QUEUE = 512;
+
+  std::array<std::atomic<double>, ParameterManager::TOTAL_PARAMS> mirror{};
+  std::array<double, ParameterManager::TOTAL_PARAMS> engineValues{};
+  std::array<UiEvent, UI_QUEUE> uiQueue{};
+  std::atomic<uint32_t> uiHead{0}, uiTail{0};
+  std::atomic<int> uiStep{0}, uiLoop{0};
+  // How far the host has pushed each control, as an OFFSET applied on the way
+  // into the engine and never folded into the stored value. Modulation is
+  // non-destructive: grabbing a knob that had drifted must start the drag from
+  // the value you set, not from where a modulator happened to leave it.
+  std::atomic<double> paramMod[ParameterManager::TOTAL_PARAMS]{};
+  std::atomic<uint8_t> paramInd[ParameterManager::TOTAL_PARAMS]{};
+  std::atomic<uint32_t> laneSeq[LANES]{};
+  std::atomic<int> lanePos[LANES]{};
+
+  Engine engine;
+  std::vector<Note> notes;
+  Gui* guiHandle = nullptr;
+  uint32_t guiW = gui::WIDTH, guiH = gui::HEIGHT;
+  double sampleRate = 48000.0;
+  // Only to notice the transport stopping, so sounding notes get closed. The
+  // pattern's position comes from the timeline, never from this.
+  bool wasPlaying = false;
+};
+
+} // namespace Shoal
