@@ -6,7 +6,7 @@
  * works and at one that does not, and the difference is on the screen.
  *
  *   cc -o probe-presets probe-presets.c -I../vendor/clap/include
- *   ./probe-presets ~/Library/Audio/Plug-Ins/CLAP/swell-clap.clap
+ *   ./probe-presets ~/Library/Audio/Plug-Ins/CLAP/Swell.clap
  *   ./probe-presets "/Library/Audio/Plug-Ins/CLAP/u-he/ColourCopy.clap"
  *
  * This is the tool that found the load_key bug. Swell's presets never showed

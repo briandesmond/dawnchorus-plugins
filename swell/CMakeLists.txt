@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
 # Set before project(): CMake reads both when it first detects the toolchain.
 # Without a deployment target the compiler targets the macOS that builds it, so
@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Architectures to build")
 
-project(SwellCLAP LANGUAGES CXX)
+project(Swell VERSION 1.0.0 LANGUAGES C CXX)
 
 if(APPLE)
   enable_language(OBJCXX)
@@ -16,24 +16,16 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# The implementation is a static library linked into a bundle per format.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# CLAP SDK
-set(CLAP_SDK_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../seabed/vendor/clap")
-if(NOT EXISTS "${CLAP_SDK_PATH}")
-  message(FATAL_ERROR "CLAP SDK not found at ${CLAP_SDK_PATH}. Run: git clone https://github.com/free-audio/clap ${CLAP_SDK_PATH}")
-endif()
-
-# MTS-ESP SDK
+set(SEABED "${CMAKE_CURRENT_SOURCE_DIR}/../seabed")
+set(CLAP_SDK_PATH "${SEABED}/vendor/clap")
 set(MTS_ESP_SDK_PATH "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mts-esp")
-if(NOT EXISTS "${MTS_ESP_SDK_PATH}")
-  message(WARNING "MTS-ESP SDK not found at ${MTS_ESP_SDK_PATH}. MTS-ESP integration will be disabled.")
-  set(ENABLE_MTS_ESP OFF)
-else()
-  set(ENABLE_MTS_ESP ON)
-endif()
+include("${SEABED}/cmake/DawnChorus.cmake")
 
-# Plugin definition
-add_library(swell-clap MODULE
+# ---- the implementation: everything but clap_entry ------------------------
+add_library(swell-impl STATIC
   src/plugin.cpp
   src/processor.cpp
   src/parameters.cpp
@@ -43,80 +35,63 @@ add_library(swell-clap MODULE
   src/chord_state.cpp
   src/modifiers.cpp
   src/presets.cpp
-)
+  # MTS-ESP: the client finds a tuning master at run time, if there is one.
+  src/mts_esp_client.cpp
+  "${MTS_ESP_SDK_PATH}/Client/libMTSClient.cpp")
 
-target_include_directories(swell-clap PRIVATE
+target_include_directories(swell-impl PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CLAP_SDK_PATH}/include"
+  "${SEABED}/include"
+  "${MTS_ESP_SDK_PATH}/Client")
+target_compile_definitions(swell-impl PUBLIC ENABLE_MTS_ESP=1)
 
-  ${CMAKE_CURRENT_SOURCE_DIR}/../seabed/include)
-
-if(ENABLE_MTS_ESP)
-  target_include_directories(swell-clap PRIVATE
-    "${MTS_ESP_SDK_PATH}/Client"
-  )
-  target_compile_definitions(swell-clap PRIVATE ENABLE_MTS_ESP=1)
-  target_sources(swell-clap PRIVATE
-    src/mts_esp_client.cpp
-    "${MTS_ESP_SDK_PATH}/Client/libMTSClient.cpp"
-  )
-endif()
-
-# Platform-specific settings
-if(WIN32)
-  set_target_properties(swell-clap PROPERTIES PREFIX "" SUFFIX ".clap")
-  target_compile_definitions(swell-clap PRIVATE _USE_MATH_DEFINES)
-elseif(APPLE)
-  # macOS CLAP bundles need special handling
-  set_target_properties(swell-clap PROPERTIES
-    PREFIX ""
-    SUFFIX ""
-    BUNDLE TRUE
-    BUNDLE_EXTENSION "clap"
-  )
+if(APPLE)
   # The editor is a WKWebView loading ui.html from the bundle's Resources.
-  target_sources(swell-clap PRIVATE src/gui_mac.mm)
+  target_sources(swell-impl PRIVATE src/gui_mac.mm)
   set_source_files_properties(src/gui_mac.mm PROPERTIES
     COMPILE_FLAGS "-fobjc-arc -Wno-unused-parameter")
-  target_link_libraries(swell-clap PRIVATE
+  target_link_libraries(swell-impl PUBLIC
     # QuartzCore for CATransaction: the view's frame is set inside one during a
     # resize, so a layer-backed view does not animate its way to each new size.
     "-framework CoreFoundation" "-framework Cocoa" "-framework WebKit"
     "-framework QuartzCore")
-
-  # Create the bundle structure
-  set_target_properties(swell-clap PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in")
-  set_target_properties(swell-clap PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "Swell")
-  set_target_properties(swell-clap PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "1.0.0")
-  set_target_properties(swell-clap PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.0")
-else()
-  set_target_properties(swell-clap PROPERTIES PREFIX "" SUFFIX ".clap")
 endif()
 
-# Compiler flags
 if(MSVC)
-  target_compile_options(swell-clap PRIVATE /W4 /WX)
+  target_compile_options(swell-impl PRIVATE /W4 /WX)
+  target_compile_definitions(swell-impl PRIVATE _USE_MATH_DEFINES)
 else()
-  target_compile_options(swell-clap PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
-endif()
-
-# macOS post-build steps
-if(APPLE)
-  # Strip debug symbols in release
-  if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    add_custom_command(TARGET swell-clap POST_BUILD
-      COMMAND strip -x $<TARGET_BUNDLE_DIR:swell-clap>/Contents/MacOS/swell-clap
-      COMMENT "Stripping debug symbols"
-    )
+  target_compile_options(swell-impl PRIVATE -Wall -Wextra -fvisibility=hidden)
+  # Errors under Clang, which ships. GCC's flow-based warnings (stringop,
+  # format-truncation) fire on code Clang accepts, and GCC only builds the
+  # unshipped Linux copy.
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(swell-impl PRIVATE -Werror)
   endif()
+endif()
+# The vendored client is third-party code; our warning rules are not its rules.
+set_source_files_properties("${MTS_ESP_SDK_PATH}/Client/libMTSClient.cpp"
+  PROPERTIES COMPILE_OPTIONS "-Wno-error")
 
-  # The interface and the factory presets, staged into the bundle by the
-  # build itself. Signing is done by install.sh and tools/release, on the
-  # finished bundle -- see ../seabed/cmake/DawnChorus.cmake for why.
-  include("${CMAKE_CURRENT_SOURCE_DIR}/../seabed/cmake/DawnChorus.cmake")
-  dc_plugin_resources(swell-clap
+# ---- the bundles ------------------------------------------------------------
+# Swell.clap, Swell.vst3 and Swell.component, all from swell-impl. The AU is
+# a MIDI processor (aumi) with codes Dwnc/Swel; never change them once shipped.
+if(APPLE)
+  dc_plugin(swell
+    OUTPUT_NAME "Swell"
+    BUNDLE_ID "llc.dawnchorus.swell"
+    VERSION "${PROJECT_VERSION}"
+    IMPL swell-impl
+    ENTRY "${CMAKE_CURRENT_SOURCE_DIR}/src/entry.cpp"
+    FORMATS CLAP VST3 AUV2
+    AU_SUBTYPE "Swel"
     GEN_PRESETS_SOURCES src/presets.cpp src/parameters.cpp
-    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include"
-             "${CMAKE_CURRENT_SOURCE_DIR}/../seabed/include"
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include" "${SEABED}/include"
              "${CLAP_SDK_PATH}/include")
+else()
+  # Not shipped; built so the code stays portable and Linux CI can test it.
+  add_library(swell_clap MODULE src/entry.cpp)
+  target_link_libraries(swell_clap PRIVATE swell-impl)
+  set_target_properties(swell_clap PROPERTIES OUTPUT_NAME "Swell" PREFIX "" SUFFIX ".clap")
 endif()

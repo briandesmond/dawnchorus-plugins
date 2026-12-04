@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "entry.h"
 #include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
@@ -479,11 +480,11 @@ static const clap_plugin_factory PLUGIN_FACTORY = {
   factory_create_plugin
 };
 
-static bool entry_init(const char* path) {
+bool entry_init(const char* path) {
   dlog("entry_init(\"%s\")", path ? path : "(null)");
   return true;
 }
-static void entry_deinit() { g_plugins.clear(); }
+void entry_deinit() { g_plugins.clear(); }
 
 // --- preset discovery -------------------------------------------------------
 //
@@ -525,7 +526,7 @@ const clap_preset_discovery_indexer_t* g_indexer = nullptr;
 // makes them arrive with the plugin: the .clap is a directory, it is copied as
 // one thing, and anyone who installs it has the presets without a second step.
 // Found the same way the UI is -- from this binary's own path.
-//   .../swell-clap.clap/Contents/MacOS/<binary> -> .../Contents/Resources/Presets
+//   .../Swell.clap/Contents/MacOS/<binary> -> .../Contents/Resources/Presets
 static const char* preset_dir_factory() {
   static char dir[1024];
   if (dir[0]) return dir;
@@ -757,7 +758,7 @@ static const clap_preset_discovery_factory_t PRESET_DISCOVERY_FACTORY = {
   preset_factory_count, preset_factory_get_descriptor, preset_factory_create
 };
 
-static const void* entry_get_factory(const char* factory_id) {
+const void* entry_get_factory(const char* factory_id) {
   dlog("get_factory(\"%s\")", factory_id ? factory_id : "(null)");
   if (factory_id == nullptr) return nullptr;
   if (strcmp(factory_id, CLAP_PLUGIN_FACTORY_ID) == 0) return &PLUGIN_FACTORY;
@@ -769,11 +770,5 @@ static const void* entry_get_factory(const char* factory_id) {
 
 } // namespace Arpeggio
 
-// The host looks up this symbol by name with dlsym, so it must have default
-// visibility even though the rest of the binary is built -fvisibility=hidden.
-extern "C" CLAP_EXPORT const clap_plugin_entry clap_entry = {
-  CLAP_VERSION_INIT,
-  Arpeggio::entry_init,
-  Arpeggio::entry_deinit,
-  Arpeggio::entry_get_factory
-};
+// clap_entry itself is in entry.cpp: the clap-first build links this file into
+// a static library shared by every format, and each bundle exports the entry.
