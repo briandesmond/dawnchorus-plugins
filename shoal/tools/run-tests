@@ -39,7 +39,7 @@ for i in "${!NAMES[@]}"; do
     # Links the whole plugin in, so a global operator new here sees the audio
     # path's allocations; the window is stubbed inside the harness.
     c++ -std=c++17 -O2 -o "$t" "$t.cpp" "$R/src/plugin.cpp" "$R/src/engine.cpp" \
-        "$R/src/parameters.cpp" "$R/src/presets.cpp" \
+        "$R/src/parameters.cpp" "$R/src/presets.cpp" "$R/src/userprefs.cpp" \
         -I"$R/include" -I"$SEABED/include" -I"$INC" 2>/dev/null
   elif [ -f "$t.cpp" ]; then
     # Links the engine in directly, so a check can read engine state that no
