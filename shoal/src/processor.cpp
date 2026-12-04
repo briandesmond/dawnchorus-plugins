@@ -53,8 +53,14 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   // Appearance is a view setting. A host offering an automation lane for the
   // colour scheme is worse than not offering one, so it is the single
   // parameter here that is not automatable.
-  const bool automatable = (index != globalId(Global::APPEARANCE));
-  info->flags = (automatable ? CLAP_PARAM_IS_AUTOMATABLE : 0)
+  //
+  // It is also READ-ONLY to the host. It is your choice, kept outside any
+  // project (see userprefs.h), so the window is the one place to change it. A
+  // host that could set it would be setting something no saved state carries,
+  // and clap-validator rightly fails a parameter that does not survive a save
+  // and reload.
+  const bool appearance = (index == globalId(Global::APPEARANCE));
+  info->flags = (appearance ? CLAP_PARAM_IS_READONLY : CLAP_PARAM_IS_AUTOMATABLE)
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
   info->min_value = p.minValue;
   info->max_value = p.maxValue;

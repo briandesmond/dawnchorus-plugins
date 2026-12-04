@@ -126,6 +126,8 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
 
 void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
   if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  // Appearance is read-only to the host, so there is no edit for it to record.
+  if (id == globalId(Global::APPEARANCE)) return;
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
   if (next == uiTail.load(std::memory_order_acquire)) return;

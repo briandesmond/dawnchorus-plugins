@@ -39,6 +39,17 @@ int main(int argc, char** argv){
   hz_boot(path);
   hz_checkf(get(HZ_G_APPEARANCE) == 1, "a new instance opens in your choice", "%g", get(HZ_G_APPEARANCE));
 
+  /* Read-only to the host: no saved state carries it, so a host that could
+     set it would see its change vanish on reload. */
+  { const clap_plugin_params_t* pp = hz_plugin->get_extension(hz_plugin, CLAP_EXT_PARAMS);
+    int ro = 0;
+    for (uint32_t i = 0; pp && i < pp->count(hz_plugin); i++) {
+      clap_param_info_t in;
+      if (pp->get_info(hz_plugin, i, &in) && in.id == HZ_G_APPEARANCE)
+        ro = (in.flags & CLAP_PARAM_IS_READONLY) && !(in.flags & CLAP_PARAM_IS_AUTOMATABLE);
+    }
+    hz_check(ro, "the host cannot set it", ""); }
+
   /* An old project: appearance System, Length 16. */
   const char* st = "Shoal State 1\nglobal.appearance 0\nglobal.length 16\n";
   clap_istream_t is = { NULL, rd };
