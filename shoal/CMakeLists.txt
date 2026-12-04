@@ -24,6 +24,7 @@ add_library(shoal-clap MODULE
   src/parameters.cpp
   src/presets.cpp
   src/engine.cpp
+  src/userprefs.cpp
 )
 
 target_include_directories(shoal-clap PRIVATE

@@ -5,6 +5,10 @@ B=~/Library/Audio/Plug-Ins/CLAP/shoal-clap.clap/Contents/MacOS/shoal-clap
 R="$(cd "$(dirname "$0")/.." && pwd)"
 SEABED=$R/../seabed
 cd "$(dirname "$0")" || exit 1
+# Every test reads and writes a scratch preference file, never your own: a
+# theme you picked would otherwise change what the checks see.
+export SHOAL_PREFS_DIR="$(mktemp -d)"
+trap 'rm -rf "$SHOAL_PREFS_DIR"' EXIT
 INC=$SEABED/vendor/clap/include
 
 declare -a NAMES DESCS
@@ -14,6 +18,7 @@ add smoke  "loads, declares its parameters, and plays every lane"
 add engine "the figure, the distributions, the transport, the note balance"
 add params "every id round-trips through the host; mute and solo release"
 add presets "eight files, discovered, named, loadable, and different"
+add appearance "your theme opens every Shoal; projects and presets cannot change it"
 
 # The two audits: what the interface promises, and what the format expects.
 AUDIT=0
