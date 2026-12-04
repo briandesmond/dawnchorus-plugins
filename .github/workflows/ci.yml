@@ -50,6 +50,21 @@ jobs:
             done
           done
 
+      # Every format reports the version in the product's VERSION file. (The
+      # build number is 1 here: the checkout is shallow. Releases are not.)
+      - name: Versions match VERSION
+        run: |
+          for P in Swell Shoal; do
+            V="$(head -n 1 "$(echo "$P" | tr A-Z a-z)/VERSION" | tr -d '[:space:]')"
+            for B in "CLAP/$P.clap" "VST3/$P.vst3" "Components/$P.component"; do
+              PL="$HOME/Library/Audio/Plug-Ins/$B/Contents/Info.plist"
+              S="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PL")"
+              N="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PL")"
+              echo "$B: $S (build $N)"
+              [ "$S" = "$V" ] || { echo "::error::$B says $S, $P VERSION says $V"; exit 1; }
+            done
+          done
+
       - name: Swell checks
         run: swell/tools/run-tests
       - name: Shoal checks

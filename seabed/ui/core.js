@@ -228,8 +228,25 @@ const Seabed = (() => {
     row.style.marginRight = ((rr.right * d - end) / unit).toFixed(4) + "px";
   }
 
+  /* ---- The version, at the foot of the settings menu. -------------------
+     The plugin calls this once the page has loaded, with the version it was
+     built as, so what the menu says is what is running -- not what the page
+     was assembled with. A page opened on its own (a preview) never gets the
+     call and shows no line at all, rather than a made-up one. */
+  function showVersion(text){
+    const menu = document.getElementById("gearmenu");
+    if (!menu) return;
+    let line = menu.querySelector(".sb-version");
+    if (!line){
+      line = document.createElement("div");
+      line.className = "sb-version";
+      menu.appendChild(line);
+    }
+    line.textContent = text;
+  }
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow };
+           snapFlexRow, showVersion };
 })();

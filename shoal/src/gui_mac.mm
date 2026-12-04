@@ -255,6 +255,9 @@ Gui* create(ShoalPlugin* owner) {
       [g->web evaluateJavaScript:[NSString stringWithFormat:@"Shoal.onHello(%u,%u,%u);",
           (unsigned)Shoal::ParameterManager::TOTAL_PARAMS, (unsigned)Shoal::GLOBAL_COUNT, (unsigned)Shoal::LANE_PARAMS]
                 completionHandler:nil];
+      // The version, from the same macro as the CLAP descriptor.
+      [g->web evaluateJavaScript:@"Seabed.showVersion(\"Shoal " DC_VERSION "\");"
+                completionHandler:nil];
       return;
     }
     // Nothing to show while the window is hidden or closed: skip the work
