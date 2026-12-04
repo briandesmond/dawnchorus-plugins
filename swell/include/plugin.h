@@ -8,6 +8,8 @@
 #include "gui.h"
 #include <array>
 #include <atomic>
+#include <mutex>
+#include <vector>
 
 namespace Arpeggio {
 
@@ -178,6 +180,33 @@ private:
   // arc rather than moving the knob: the value has not changed, and a knob that
   // drifted would start its next drag from the wrong place.
   std::array<std::atomic<double>, ParameterManager::TOTAL_PARAMS> modMirror;
+
+  // ---- whole-patch changes made on the main thread ------------------------
+  // State loads and preset loads replace every value at once, on the main
+  // thread, while process() may be running on the audio thread. Writing
+  // paramValues directly from there let the audio thread read half the old
+  // patch and half the new one in a single block, and pushed values into the
+  // engine while it was mid-step -- a lost "release pending" flag is a stuck
+  // note. So when active, the new values are left here and the audio thread
+  // takes them at the start of its next block (or the next flush).
+  //
+  // The audio thread only ever try_locks, so it can never wait on the main
+  // thread; if the lock is busy it takes the values one block later.
+  using Values = std::array<double, ParameterManager::TOTAL_PARAMS>;
+  bool active = false;                       // main thread only
+  std::mutex pendingLock;
+  Values pendingValues{};
+  bool pendingClearMod = false;              // guarded by pendingLock
+  std::atomic<bool> pendingReady{false};
+  // Main thread. Applies `next` now when inactive, or hands it to the audio
+  // thread when active. Clearing modulation is what a preset or state load
+  // wants: a new patch does not carry anyone's modulator offsets with it.
+  void applyFromMain(const Values& next, bool clearMod);
+  // Audio thread (or flush). True when a pending patch was taken.
+  bool takePending();
+  // Main thread: the values as the host and the UI should see them, including
+  // a patch that has been handed over but not yet taken.
+  Values currentValues() const;
 
   // Single-producer (main/GUI) single-consumer (audio) queue. The audio thread
   // drains it in process() and forwards each entry to the host so that moving a

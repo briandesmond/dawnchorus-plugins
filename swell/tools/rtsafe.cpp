@@ -46,17 +46,20 @@ int main(){
   arp.updateDriftParams(1, 0);
   arp.setChanceSeed(7);
 
+  std::vector<Note> out;
+  out.reserve(256);
+
+  g_counting = true;
   arp.getChordState().noteOn(60, 100);
   arp.getChordState().noteOn(64, 100);
   arp.getChordState().noteOn(67, 100);
 
-  std::vector<Note> out;
-  out.reserve(256);
-
-  /* Warm up: any one-time growth happens here, outside the count. */
+  /* No warm-up outside the count. Everything above is what the host does on
+     the main thread before processing starts; from the first note on, it is
+     the audio thread, and a first-chord allocation is still an allocation --
+     a warm-up here is exactly what hid ChordState's. */
   for (int i = 0; i < 4000; i++) arp.process(out, 512);
 
-  g_counting = true;
   const int blocks = 20000;
   for (int i = 0; i < blocks; i++) arp.process(out, 512);
   g_counting = false;
