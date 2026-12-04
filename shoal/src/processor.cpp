@@ -23,12 +23,15 @@ const char* const FEATURES[] = {
 
 const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   CLAP_VERSION_INIT,
-  "com.shoal.clap",
+  // Every saved project finds the plugin by this id, so it never moves. Moved
+  // ONCE, before the first sale, from com.shoal.clap to a domain that is
+  // actually ours (2026-12-04).
+  "llc.dawnchorus.shoal",
   "Shoal",
-  "Shoal",
-  // nullptr, not "". A host renders an empty string as a blank menu entry;
-  // absent means absent.
-  nullptr, nullptr, nullptr,
+  "Dawn Chorus",
+  "https://dawnchorus.llc/shoal",
+  "https://dawnchorus.llc/shoal/manual",
+  "https://dawnchorus.llc/shoal/support",
   "1.0.0",
   "Euclidean drum generator: eight lanes, one note each, on a shared clock.",
   FEATURES
@@ -367,9 +370,9 @@ void entry_deinit() {}
 // file that holds one preset -- "" is a key, and the same key for every file,
 // and Bitwig indexes none of them.
 // ---------------------------------------------------------------------------
-static const clap_universal_plugin_id_t PRESET_PLUGIN_ID = { "clap", "com.shoal.clap" };
+static const clap_universal_plugin_id_t PRESET_PLUGIN_ID = { "clap", "llc.dawnchorus.shoal" };
 static const clap_preset_discovery_provider_descriptor_t PRESET_PROVIDER_DESC = {
-  CLAP_VERSION_INIT, "com.shoal.presets", "Shoal factory presets", "Shoal"
+  CLAP_VERSION_INIT, "llc.dawnchorus.presets.shoal", "Shoal factory presets", "Shoal"
 };
 
 static const char* preset_dir_factory() {

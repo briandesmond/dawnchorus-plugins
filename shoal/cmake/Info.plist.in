@@ -7,7 +7,7 @@
   <key>CFBundleExecutable</key>
   <string>shoal-clap</string>
   <key>CFBundleIdentifier</key>
-  <string>com.shoal.clap</string>
+  <string>llc.dawnchorus.shoal</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
