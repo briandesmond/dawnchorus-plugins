@@ -31,7 +31,8 @@ add_library(shoal-impl STATIC
   src/plugin.cpp
   src/parameters.cpp
   src/presets.cpp
-  src/engine.cpp)
+  src/engine.cpp
+  src/userprefs.cpp)
 
 target_include_directories(shoal-impl PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
