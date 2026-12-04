@@ -1,3 +1,4 @@
+#include "seabed/numtext.h"
 #include "presets.h"
 #include <cstdio>
 #include <cstring>
@@ -198,7 +199,10 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   fprintf(f, "Description: %s\n", r.description);
   fprintf(f, "Author: Shoal\n");
   fprintf(f, "--\n");
-  eachValue(r, [&](const char* key, double v) { fprintf(f, "%s %.10g\n", key, v); return true; });
+  eachValue(r, [&](const char* key, double v) {
+    fprintf(f, "%s %s\n", key, seabed::formatNumber(v).c_str());
+    return true;
+  });
   fclose(f);
   return true;
 }
@@ -233,7 +237,9 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     if (!sp) continue;
     *sp = 0;
     const int k = indexOfKey(line);     // unknown ids are skipped, never misplaced
-    if (k >= 0 && static_cast<size_t>(k) < count) values[k] = clampTo(k, atof(sp + 1));
+    double v = 0.0;
+    if (k >= 0 && static_cast<size_t>(k) < count && seabed::parseNumber(sp + 1, v))
+      values[k] = clampTo(k, v);
   }
   fclose(f);
   return true;

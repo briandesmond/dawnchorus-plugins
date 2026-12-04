@@ -82,16 +82,10 @@ bool params_text_to_value(const clap_plugin*, clap_id id, const char* text, doub
 }
 
 void params_flush(const clap_plugin* plugin, const clap_input_events_t* in,
-                  const clap_output_events_t*) {
-  if (!in) return;
-  const uint32_t n = in->size(in);
-  for (uint32_t i = 0; i < n; i++) {
-    const clap_event_header_t* h = in->get(in, i);
-    if (h && h->space_id == CLAP_CORE_EVENT_SPACE_ID && h->type == CLAP_EVENT_PARAM_VALUE) {
-      const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
-      self(plugin)->setParamValue(indexOf(e->param_id), e->value);
-    }
-  }
+                  const clap_output_events_t* out) {
+  // The outgoing half matters as much as the incoming: an edit made in the
+  // window while the transport is stopped reaches the host only through here.
+  self(plugin)->flush(in, out);
 }
 
 const clap_plugin_params_t PARAMS_EXT = {

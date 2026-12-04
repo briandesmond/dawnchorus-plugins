@@ -35,7 +35,14 @@ int scaled(int percent, int k) {
 } // namespace
 
 
-void Engine::setSampleRate(double sr) { if (sr > 0) sampleRate = sr; reset(); }
+void Engine::setSampleRate(double sr) {
+  if (sr > 0) sampleRate = sr;
+  // Reserved here, at activation on the main thread. It used to happen on the
+  // first process() call -- an allocation on the audio thread, once per
+  // instance, exactly when a project starts playing.
+  if (pending.capacity() < 256) pending.reserve(256);
+  reset();
+}
 
 void Engine::reset() {
   for (int i = 0; i < LANES; i++) st[i] = LaneState{};
@@ -282,7 +289,6 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
   // Notes held from earlier blocks: emit the ones that fall in this block,
   // move the rest one block closer.
-  if (pending.capacity() == 0) pending.reserve(256);
   for (size_t i = 0; i < pending.size();) {
     if (pending[i].sampleOffset < static_cast<int32_t>(frames)) {
       out.push_back(pending[i]); pending[i] = pending.back(); pending.pop_back();

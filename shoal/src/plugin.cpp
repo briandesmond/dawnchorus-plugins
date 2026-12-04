@@ -1,6 +1,8 @@
+#include "seabed/rtsort.h"
 #include "plugin.h"
 #include "presets.h"
 #include "seabed/window.h"
+#include "seabed/numtext.h"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -17,13 +19,28 @@ bool ShoalPlugin::init() {
     engineValues[i] = d;
   }
   notes.reserve(1024);          // the audio thread must never allocate
-  return true;
-  // Before the host trusts anything it remembers about us.
+  // Before the host trusts anything it remembers about us. This sat after the
+  // return, so it never ran.
   notifyHostParamInfo();
+  return true;
 }
 
-void ShoalPlugin::activate(double sr) { sampleRate = sr; engine.setSampleRate(sr); }
-void ShoalPlugin::deactivate() {}
+void ShoalPlugin::activate(double sr) {
+  sampleRate = sr;
+  engine.setSampleRate(sr);
+  takePending();          // nothing is running yet, so this cannot be busy
+  active = true;
+}
+void ShoalPlugin::deactivate() {
+  active = false;
+  takePending();          // handed over just before deactivation: still ours
+}
+
+void ShoalPlugin::flush(const clap_input_events_t* in, const clap_output_events_t* out) {
+  takePending();
+  handleParamEvents(in);
+  drainUiQueue(out, 0);
+}
 void ShoalPlugin::reset() { engine.reset(); }
 
 double ShoalPlugin::paramValue(uint32_t id) const {
@@ -32,13 +49,51 @@ double ShoalPlugin::paramValue(uint32_t id) const {
 }
 double ShoalPlugin::mirrorValue(uint32_t id) const { return paramValue(id); }
 
-void ShoalPlugin::setParamValue(uint32_t id, double v) {
-  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+double ShoalPlugin::conform(uint32_t id, double v) {
   const auto& info = ParameterManager::getInfo(id);
   v = std::clamp(v, info.minValue, info.maxValue);
-  if (info.isStepped) v = std::round(v);
-  mirror[id].store(v, std::memory_order_relaxed);
-  engineValues[id] = v;
+  return info.isStepped ? std::round(v) : v;
+}
+
+void ShoalPlugin::setParamValue(uint32_t id, double v) {
+  if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  Values next = currentValues();
+  next[id] = v;
+  applyFromMain(next);
+}
+
+ShoalPlugin::Values ShoalPlugin::currentValues() const {
+  Values v;
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+    v[i] = mirror[i].load(std::memory_order_relaxed);
+  return v;
+}
+
+void ShoalPlugin::applyFromMain(const Values& in) {
+  Values next;
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+    next[i] = conform(i, in[i]);
+  if (!active) {
+    // No process() can be running, so the engine's values are ours to set.
+    engineValues = next;
+  } else {
+    std::lock_guard<std::mutex> g(pendingLock);
+    pendingValues = next;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  // The host and the UI see the new values at once either way.
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+    mirror[i].store(next[i], std::memory_order_relaxed);
+  if (active && host && host->request_process) host->request_process(host);
+}
+
+bool ShoalPlugin::takePending() {
+  if (!pendingReady.load(std::memory_order_acquire)) return false;
+  std::unique_lock<std::mutex> g(pendingLock, std::try_to_lock);
+  if (!g.owns_lock()) return false;          // main thread mid-write: next block
+  engineValues = pendingValues;
+  pendingReady.store(false, std::memory_order_release);
+  return true;
 }
 
 // --- from the web view -------------------------------------------------------
@@ -91,9 +146,11 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
   while (tail != head) {
     const UiEvent e = uiQueue[tail];
     tail = (tail + 1) % UI_QUEUE;
+    // The value reaches the engine whether or not there is anywhere to report
+    // it. Skipping both when `out` was null dropped the edit entirely.
+    if (e.kind == 0) engineValues[e.id] = e.value;
     if (!out) continue;
     if (e.kind == 0) {
-      engineValues[e.id] = e.value;
       clap_event_param_value ev{};
       ev.header.size = sizeof ev; ev.header.time = 0;
       ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
@@ -147,6 +204,7 @@ void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
 
 clap_process_status ShoalPlugin::process(const clap_process* p) {
   if (!p) return CLAP_PROCESS_CONTINUE;
+  takePending();          // a whole patch from the main thread comes first
   handleParamEvents(p->in_events);
   drainUiQueue(p->out_events, p->frames_count);
 
@@ -154,8 +212,7 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   // user set is what state saves and what a knob drags from. Folding it into
   // the stored value is what makes a modulated knob drift and never come back.
   {
-    static thread_local std::vector<double> modulated;
-    modulated.assign(engineValues.begin(), engineValues.end());
+    modulated = engineValues;
     for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
       const auto& info = ParameterManager::getInfo(i);
       modulated[i] = std::clamp(modulated[i]
@@ -208,7 +265,8 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   // after an earlier lane's late one. CLAP requires the output list sorted by
   // time (Bitwig: "output events which are not sorted: 220 came after 511").
   // Stable, so on-before-off at one sample stays as the engine produced it.
-  std::stable_sort(notes.begin(), notes.end(),
+  seabed::insertionSortStable(  // never allocates; see rtsort.h
+      notes.begin(), notes.end(),
                    [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
   if (p->out_events) {
     for (const Note& n : notes) {
@@ -237,16 +295,20 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
 }
 
 // --- state -------------------------------------------------------------------
-// A plain "id value" text list, like Swell's presets: a state you can read is a
-// state you can debug, and the whole thing is under 4KB.
-bool ShoalPlugin::stateSave(const clap_ostream* s) const {
+// A plain "id value" text list, like the presets: a state you can read is a
+// state you can debug, and the whole thing is under 4KB. Numbers are written
+// and read with a '.' whatever the host's locale -- see seabed/numtext.h.
+bool ShoalPlugin::stateSave(const clap_ostream* s, bool forPreset) const {
   if (!s) return false;
-  char buf[64];
+  const uint32_t appearance = globalId(Global::APPEARANCE);
   std::string text = "Shoal State 1\n";
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
-    snprintf(buf, sizeof buf, "%s %.10g\n",
-             ParameterManager::getInfo(i).id, paramValue(i));
-    text += buf;
+    const auto& info = ParameterManager::getInfo(i);
+    const double v = (forPreset && i == appearance) ? info.defaultValue : paramValue(i);
+    text += info.id;
+    text += ' ';
+    text += seabed::formatNumber(v);
+    text += '\n';
   }
   const char* p = text.c_str();
   int64_t left = static_cast<int64_t>(text.size());
@@ -258,31 +320,59 @@ bool ShoalPlugin::stateSave(const clap_ostream* s) const {
   return true;
 }
 
-bool ShoalPlugin::stateLoad(const clap_istream* s) {
-  requireMainThread("state.load");
-  if (!s) return false;
+bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) const {
   std::string text;
   char chunk[1024];
   int64_t r;
   while ((r = s->read(s, chunk, sizeof chunk)) > 0)
     text.append(chunk, static_cast<size_t>(r));
-  if (text.empty()) return false;
+  empty = text.empty();
+  if (empty) return false;
+  if (text.compare(0, 11, "Shoal State") != 0) return false;
 
   size_t pos = text.find('\n');
-  if (pos == std::string::npos || text.compare(0, 11, "Shoal State") != 0) return false;
   while (pos != std::string::npos) {
     const size_t start = pos + 1;
     pos = text.find('\n', start);
-    const std::string line = text.substr(start, pos == std::string::npos
-                                                ? std::string::npos : pos - start);
-    if (line.empty()) continue;
+    std::string line = text.substr(start, pos == std::string::npos
+                                          ? std::string::npos : pos - start);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
     const size_t sp = line.rfind(' ');
     if (sp == std::string::npos) continue;
+    double v = 0.0;
+    if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
     const std::string id = line.substr(0, sp);
-    const double v = atof(line.c_str() + sp + 1);
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
-      if (id == ParameterManager::getInfo(i).id) { setParamValue(i, v); break; }
+      if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
+  return true;
+}
+
+bool ShoalPlugin::stateLoad(const clap_istream* s) {
+  requireMainThread("state.load");
+  if (!s) return false;
+  // Parameters the state does not mention go back to their defaults, so a
+  // state always gives the same result whatever was loaded before it.
+  Values next;
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+    next[i] = ParameterManager::getInfo(i).defaultValue;
+
+  bool empty = false;
+  if (!parseState(s, next, empty)) {
+    // An empty state is a real failure: the host handed over nothing.
+    if (empty) {
+      hostLog(CLAP_LOG_WARNING, "Shoal: the host handed over an empty state to load");
+      return false;
+    }
+    // One we cannot read is NOT. A false here makes Bitwig show the plugin as
+    // broken and refuse to instantiate it -- Swell learned this the hard way.
+    // Losing the settings is the lesser harm, and the log says why.
+    hostLog(CLAP_LOG_WARNING,
+            "Shoal: could not read the saved state (it was written by a "
+            "different version) -- every parameter has gone back to its default");
+  }
+  applyFromMain(next);
+  notifyHostParamValues();
   return true;
 }
 
@@ -363,22 +453,16 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
 // looking at. That distinction is the whole reason the extension exists, and
 // implementing it without honouring one is just a second copy of save().
 bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextType) {
-  if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
-    const double keep = paramValue(globalId(Global::APPEARANCE));
-    const double def  = ParameterManager::getInfo(globalId(Global::APPEARANCE)).defaultValue;
-    setParamValue(globalId(Global::APPEARANCE), def);
-    const bool ok = stateSave(stream);
-    setParamValue(globalId(Global::APPEARANCE), keep);
-    return ok;
-  }
-  return stateSave(stream);
+  // Written as the default without touching the live value: changing it and
+  // changing it back raced the audio thread and flickered the window's theme.
+  return stateSave(stream, contextType == CLAP_STATE_CONTEXT_FOR_PRESET);
 }
 
 bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
   if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
     const double keep = paramValue(globalId(Global::APPEARANCE));
     const bool ok = stateLoad(stream);
-    setParamValue(globalId(Global::APPEARANCE), keep);   // yours, not theirs
+    if (ok) setParamValue(globalId(Global::APPEARANCE), keep);   // yours, not theirs
     return ok;
   }
   return stateLoad(stream);
@@ -445,19 +529,14 @@ void ShoalPlugin::notifyHostParamInfo() {
     hp->rescan(host, CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
 }
 
-static void applyValues(ShoalPlugin& p, const double* next) {
-  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-    if (next[i] != p.paramValue(i)) p.setParamValue(i, next[i]);
-}
 
 bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
   requireMainThread("preset_load.from_location");
   const int idx = Presets::indexOf(loadKey);
   if (idx < 0) return false;
-  double next[ParameterManager::TOTAL_PARAMS];
-  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) next[i] = paramValue(i);
-  if (!Presets::apply(static_cast<uint32_t>(idx), next, ParameterManager::TOTAL_PARAMS)) return false;
-  applyValues(*this, next);
+  Values next = currentValues();
+  if (!Presets::apply(static_cast<uint32_t>(idx), next.data(), next.size())) return false;
+  applyFromMain(next);
   notifyHostParamValues();
   return true;
 }
@@ -466,15 +545,14 @@ bool ShoalPlugin::loadPresetFile(const char* path) {
   requireMainThread("preset_load.from_location");
   // Read into a copy first: a half-parsed file must not leave the engine
   // holding half a preset.
-  double next[ParameterManager::TOTAL_PARAMS];
-  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) next[i] = paramValue(i);
-  if (!Presets::readFile(path, nullptr, 0, nullptr, 0, next, ParameterManager::TOTAL_PARAMS)) {
+  Values next = currentValues();
+  if (!Presets::readFile(path, nullptr, 0, nullptr, 0, next.data(), next.size())) {
     char msg[512];
     snprintf(msg, sizeof msg, "Shoal: could not read the preset file \"%s\" -- nothing was changed", path ? path : "(none)");
     hostLog(CLAP_LOG_WARNING, msg);
     return false;
   }
-  applyValues(*this, next);
+  applyFromMain(next);
   notifyHostParamValues();
   return true;
 }

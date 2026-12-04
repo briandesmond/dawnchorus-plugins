@@ -1,13 +1,15 @@
 #!/bin/bash
 # Build and run every Shoal check against the installed bundle.
 B=~/Library/Audio/Plug-Ins/CLAP/shoal-clap.clap/Contents/MacOS/shoal-clap
-R=/Users/briandesmond/Desktop/shoal-clap
+# The repo this script sits in, wherever it is checked out.
+R="$(cd "$(dirname "$0")/.." && pwd)"
 SEABED=$R/../seabed
 cd "$(dirname "$0")" || exit 1
 INC=$SEABED/vendor/clap/include
 
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
+add rtsafe "the audio thread never allocates"
 add smoke  "loads, declares its parameters, and plays every lane"
 add engine "the figure, the distributions, the transport, the note balance"
 add params "every id round-trips through the host; mute and solo release"
@@ -27,7 +29,13 @@ pass=0; fail=0; failed=""
 for i in "${!NAMES[@]}"; do
   t="${NAMES[$i]}"
   rm -f "$t"
-  if [ -f "$t.cpp" ]; then
+  if [ "$t" = "rtsafe" ]; then
+    # Links the whole plugin in, so a global operator new here sees the audio
+    # path's allocations; the window is stubbed inside the harness.
+    c++ -std=c++17 -O2 -o "$t" "$t.cpp" "$R/src/plugin.cpp" "$R/src/engine.cpp" \
+        "$R/src/parameters.cpp" "$R/src/presets.cpp" \
+        -I"$R/include" -I"$SEABED/include" -I"$INC" 2>/dev/null
+  elif [ -f "$t.cpp" ]; then
     # Links the engine in directly, so a check can read engine state that no
     # host-facing extension exposes.
     c++ -std=c++17 -O1 -o "$t" "$t.cpp" "$R/src/engine.cpp" "$R/src/parameters.cpp" \

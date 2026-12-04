@@ -5,6 +5,7 @@
 #include "gui.h"
 #include <atomic>
 #include <array>
+#include <mutex>
 #include <vector>
 #include <clap/clap.h>
 
@@ -23,14 +24,21 @@ public:
 
   bool init();
   void activate(double sampleRate);
+  // params.flush: [active ? audio-thread : main-thread]. Takes a pending patch,
+  // applies the host's events, and sends the UI's queued edits out.
+  void flush(const clap_input_events_t* in, const clap_output_events_t* out);
   void deactivate();
   void reset();
   clap_process_status process(const clap_process* p);
 
   // --- parameters ---
   double paramValue(uint32_t id) const;
+  // Main thread. One value; the engine takes it at its next block if active.
   void   setParamValue(uint32_t id, double v);
-  bool   stateSave(const clap_ostream* s) const;
+  bool   stateSave(const clap_ostream* s) const { return stateSave(s, false); }
+  // forPreset: Appearance is written as its default, because it belongs to the
+  // person, not the patch. Nothing is changed to do it.
+  bool   stateSave(const clap_ostream* s, bool forPreset) const;
   bool   stateLoad(const clap_istream* s);
   // Presets. Both set every carried parameter through setParamValue, then tell
   // the host its values moved. Main thread, like state loads.
@@ -98,6 +106,31 @@ public:
   const clap_host* host = nullptr;
 
 private:
+  // ---- whole-patch changes made on the main thread ------------------------
+  // State and preset loads replace many values at once on the main thread,
+  // while process() may be running. Writing engineValues from there let one
+  // block read half the old patch and half the new. When active, the new
+  // values wait here and the audio thread takes them at its next block or
+  // flush; it only ever try_locks, so it never waits on the main thread.
+  using Values = std::array<double, ParameterManager::TOTAL_PARAMS>;
+  bool active = false;                       // main thread only
+  std::mutex pendingLock;
+  Values pendingValues{};
+  std::atomic<bool> pendingReady{false};
+  Values currentValues() const;              // main thread: what the host sees
+  void applyFromMain(const Values& next);    // main thread
+  bool takePending();                        // audio thread, or flush
+  // Clamped and rounded the way every stored value is.
+  static double conform(uint32_t id, double v);
+  // Parses a saved state into `next`. False when it is not one of ours.
+  bool parseState(const clap_istream* s, Values& next, bool& empty) const;
+
+  // What process() hands the engine: stored value plus modulation. A member,
+  // not a thread_local: a thread_local vector allocated on the first block of
+  // every audio thread the host used, and its destructor lives in this bundle,
+  // which may already be unloaded when the host's thread exits.
+  Values modulated{};
+
   void drainUiQueue(const clap_output_events_t* out, uint32_t frames);
   void handleParamEvents(const clap_input_events_t* in);
 
