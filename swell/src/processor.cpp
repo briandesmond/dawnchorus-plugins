@@ -16,7 +16,15 @@
 
 namespace Arpeggio {
 
-static std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>> g_plugins;
+// Allocated once and never destroyed, on purpose. A host that tears down
+// properly empties it through destroy() and entry_deinit(). One that exits
+// with an instance still alive would otherwise run ~SwellPlugin from a static
+// destructor, and the MTS-ESP client's own static may already have dlclose'd
+// libMTS by then: deregistering jumps into an unmapped library and crashes
+// the host on quit. Static destruction order across files is unspecified, so
+// the only safe order is none.
+static auto& g_plugins =
+    *new std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>>();
 
 static SwellPlugin* self(const clap_plugin* plugin) {
   auto it = g_plugins.find(plugin);
