@@ -1,0 +1,79 @@
+# Build both plugins, run every headless check, and run clap-validator.
+#
+# Only on pushes to main and on pull requests: macOS runners count against
+# Actions minutes at ten times the Linux rate on a private repo. Testing in
+# Bitwig stays a person's job; this catches what can be caught without one.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    # Apple silicon, macOS 27, Xcode 27 -- the toolchain releases are built with.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          cmake --version | head -1
+
+      # install.sh builds, signs ad-hoc and installs into ~/Library, which is
+      # where tools/run-tests looks for the bundle.
+      - name: Build and install Swell
+        run: swell/install.sh
+      - name: Build and install Shoal
+        run: shoal/install.sh
+
+      - name: Universal, and loads on macOS 12
+        run: |
+          for P in swell shoal; do
+            BIN="$HOME/Library/Audio/Plug-Ins/CLAP/$P-clap.clap/Contents/MacOS/$P-clap"
+            ARCHS="$(lipo -archs "$BIN")"; echo "$P: $ARCHS"
+            case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$P is not universal"; exit 1;; esac
+            for A in $ARCHS; do
+              MINOS="$(vtool -arch "$A" -show-build "$BIN" | awk '/minos/{print $2}')"
+              echo "$P $A minos $MINOS"
+              [ "$MINOS" = "12.0" ] || { echo "::error::$P $A minos is $MINOS, expected 12.0"; exit 1; }
+            done
+          done
+
+      - name: Swell checks
+        run: swell/tools/run-tests
+      - name: Shoal checks
+        run: shoal/tools/run-tests
+
+      - name: Fetch clap-validator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: "0.4.1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/cv" && cd "$RUNNER_TEMP/cv"
+          gh release download "$VERSION" -R free-audio/clap-validator -p '*mac*'
+          for f in *; do
+            case "$f" in
+              *.tar.gz|*.tgz) tar xzf "$f" ;;
+              *.zip) unzip -q "$f" ;;
+            esac
+          done
+          BIN="$(find . -type f -name clap-validator | head -1)"
+          [ -n "$BIN" ] || { ls -R; echo "::error::no clap-validator binary in the release"; exit 1; }
+          chmod +x "$BIN"
+          echo "CLAP_VALIDATOR=$PWD/$BIN" >> "$GITHUB_ENV"
+
+      - name: clap-validator
+        run: |
+          for P in swell shoal; do
+            echo "== $P"
+            "$CLAP_VALIDATOR" validate --only-failed \
+              "$HOME/Library/Audio/Plug-Ins/CLAP/$P-clap.clap"
+          done

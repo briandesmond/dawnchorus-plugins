@@ -16,8 +16,9 @@ add params "every id round-trips through the host; mute and solo release"
 add presets "eight files, discovered, named, loadable, and different"
 
 # The two audits: what the interface promises, and what the format expects.
+AUDIT=0
 echo
-python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell-clap" || AUDIT=1
+python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell" || AUDIT=1
 "$R/../seabed/tools/parity" || AUDIT=1
 cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
 echo
@@ -56,4 +57,5 @@ for i in "${!NAMES[@]}"; do
 done
 printf -- "----------------------------------------------------------------------------\n"
 printf "%d passed, %d failed%s\n" "$pass" "$fail" "$([ -n "$failed" ] && echo " :$failed")"
-[ "$fail" -eq 0 ]
+# Audits count too: they used to set AUDIT and nothing read it.
+[ "$fail" -eq 0 ] && [ "$AUDIT" -eq 0 ]

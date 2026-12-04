@@ -46,27 +46,12 @@ if(APPLE)
     MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.0")
   target_compile_options(shoal-clap PRIVATE -Wall -Wextra -fvisibility=hidden)
 
-  # ui.html is declared a SOURCE of the target, not merely something a
-  # POST_BUILD copies. Without this the target is "up to date" whenever only
-  # the page changed, CMake skips every POST_BUILD step, and the build bundle
-  # keeps a stale ui.html that install.sh then faithfully copies -- which looks
-  # exactly like "the fixes did not land" and wastes a round trip to find.
-  set(SHOAL_UI "${CMAKE_CURRENT_SOURCE_DIR}/ui/ui.html")
-  target_sources(shoal-clap PRIVATE "${SHOAL_UI}")
-  set_source_files_properties("${SHOAL_UI}" PROPERTIES HEADER_FILE_ONLY TRUE)
-
-  # Stage the UI before signing, so the signature covers it. Signing a bundle
-  # and then adding files invalidates it -- the mistake Swell's comment records.
-  add_custom_command(TARGET shoal-clap POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-            $<TARGET_BUNDLE_DIR:shoal-clap>/Contents/Resources
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/ui/ui.html"
-            $<TARGET_BUNDLE_DIR:shoal-clap>/Contents/Resources/ui.html
-    COMMENT "Staging ui.html into the bundle")
-
-  add_custom_command(TARGET shoal-clap POST_BUILD
-    COMMAND xattr -cr $<TARGET_BUNDLE_DIR:shoal-clap> || true
-    COMMAND codesign --force --deep -s - $<TARGET_BUNDLE_DIR:shoal-clap>
-    COMMENT "Ad-hoc signing for local use")
+  # The interface and the factory presets, staged into the bundle by the
+  # build itself. Signing is done by install.sh and tools/release, on the
+  # finished bundle -- see ../seabed/cmake/DawnChorus.cmake for why.
+  include("${SEABED}/cmake/DawnChorus.cmake")
+  dc_plugin_resources(shoal-clap
+    GEN_PRESETS_SOURCES src/presets.cpp src/parameters.cpp
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include" "${SEABED}/include"
+             "${CLAP_SDK_PATH}/include")
 endif()

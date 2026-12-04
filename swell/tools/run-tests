@@ -52,7 +52,7 @@ pass=0; fail=0; failed=""
 # They run first because they are the cheap ones, and because a UI that has
 # drifted from the other product is worth knowing before anything else.
 AUDIT=0
-python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal-clap" || AUDIT=1
+python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal" || AUDIT=1
 "$R/../seabed/tools/parity" || AUDIT=1
 cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
 echo
@@ -108,3 +108,6 @@ for i in "${!NAMES[@]}"; do
 done
 printf '%.0s-' {1..76}; echo
 echo "$pass passed, $fail failed${failed:+ :$failed}"
+# Exit non-zero on any failure, audits included, so CI can tell. It used to
+# print the tally and exit 0 whatever it said.
+[ "$fail" -eq 0 ] && [ "$AUDIT" -eq 0 ]
