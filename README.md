@@ -2,7 +2,7 @@
 
 Two CLAP note generators, sold as companions:
 
-- **Swell** (`swell/`): a duophonic note generator. An Anchor voice on Euclidean and clave rhythms, and Waves that move through the held chord. MTS-ESP aware.
+- **Swell** (`swell/`): a duophonic note generator. An Anchor voice on Euclidean and clave rhythms, and a Waves voice on classical arpeggio figures, with MTS-ESP tuning.
 - **Shoal** (`shoal/`): a Euclidean drum generator. Eight lanes, one note each, on a shared clock.
 - **seabed** (`seabed/`): what both share. The CLAP SDK (vendored, see `seabed/VENDOR.md`), the Euclid and Weyl maths, the interface core, the build helper, and the install and release scripts.
 
