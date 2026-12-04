@@ -113,7 +113,13 @@ for f in $FORMATS; do
   CID="llc.dawnchorus.$PRODUCT.$EXT"
   PLIST="$DIST/$EXT.plist"
   pkgbuild --analyze --root "$DIST/stage/$EXT" "$PLIST" >/dev/null
-  /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$PLIST"
+  # One entry per bundle pkgbuild recognises; it may recognise none (a .clap is
+  # not a type it knows), and then there is nothing to relocate either.
+  i=0
+  while /usr/libexec/PlistBuddy -c "Print :$i" "$PLIST" >/dev/null 2>&1; do
+    /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$PLIST"
+    i=$((i + 1))
+  done
   # (No empty arrays here: macOS's bash 3.2 calls "${a[@]}" unbound under set -u.)
   if [ "$EXT" = component ]; then
     set -- --scripts "$SCRIPTS"
