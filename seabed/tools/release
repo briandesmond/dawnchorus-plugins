@@ -1,134 +1,182 @@
 #!/bin/bash
-# Seabed: build a shareable CLAP -- signed with Developer ID, hardened,
-# notarised and stapled. Product-agnostic; a product's tools/release is a
-# wrapper that sets PRODUCT, BUNDLE and NOTARY_PROFILE and calls this.
-#
-# It lived in Swell, which meant Shoal had no release path at all.
-# Originally: signed with Developer ID, hardened, notarised and
-# stapled, so it opens on any Mac without a Gatekeeper warning.
+# Seabed: build a shareable release -- one installer .pkg per product holding
+# the CLAP, VST3 and AU, each bundle signed with Developer ID and hardened, the
+# .pkg signed with Developer ID Installer, notarised and stapled. Product-
+# agnostic; a product's tools/release sets PRODUCT, NAME and ROOT and calls this.
 #
 # One-time setup, done by you, not by this script -- it needs an app-specific
 # password from appleid.apple.com and this script never sees or stores it:
 #
 #   xcrun notarytool store-credentials <product> \
-#       --apple-id brian.desmond@me.com --team-id JHAN8UFJRR
+#       --apple-id <your Apple ID> --team-id JHAN8UFJRR
 #
-# Then: tools/release
+# You also need a "Developer ID Installer" certificate in the keychain (Xcode >
+# Settings > Accounts > Manage Certificates), separate from the Application one.
+#
+# Then: tools/release        (SKIP_NOTARY=1 stops before Apple is involved)
 set -euo pipefail
 
 : "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
 : "${ROOT:?set ROOT to the product directory before calling}"
+NAME="${NAME:?set NAME (e.g. Swell) before calling}"
 DIST="$ROOT/dist"
-NAME="${BUNDLE:?set BUNDLE (e.g. Swell.clap) before calling}"
-ID="${SIGN_ID:-Developer ID Application: BRIAN CURTIS FRAZIER DESMOND (JHAN8UFJRR)}"
+TEAM="JHAN8UFJRR"
+# SIGN_ID=- with INSTALLER_ID= (empty) and SKIP_NOTARY=1 is a dry run that needs
+# no certificates: ad-hoc bundles in an unsigned .pkg. CI uses it to rehearse
+# packaging on every change.
+APP_ID="${SIGN_ID-Developer ID Application: BRIAN CURTIS FRAZIER DESMOND ($TEAM)}"
+PKG_ID="${INSTALLER_ID-Developer ID Installer: BRIAN CURTIS FRAZIER DESMOND ($TEAM)}"
 PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
+VERSION="$(sed -n 's/^project([A-Za-z]* VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"
+[ -n "$VERSION" ] || { echo "Could not read VERSION from $ROOT/CMakeLists.txt"; exit 1; }
+# extension : folder under /Library/Audio/Plug-Ins : name shown in the installer
+FORMATS="clap:CLAP:CLAP vst3:VST3:VST3 component:Components:Audio Unit"
 
 step(){ printf '\n==> %s\n' "$1"; }
 
-step "Building"
-# The build makes the bundle complete: interface, factory presets and all --
-# see ../cmake/DawnChorus.cmake. This script used to stage both itself, and the
-# first notarised build with presets shipped without any because it did not.
+step "Checking signing identities"
+if [ "$APP_ID" = "-" ]; then
+  echo "    bundles: ad-hoc (dry run)"
+else
+  security find-identity -v -p codesigning | grep -qF "$APP_ID" \
+    || { echo "    FAILED: no '$APP_ID' in the keychain"; exit 1; }
+  echo "    bundles: $APP_ID"
+fi
+if [ -z "$PKG_ID" ]; then
+  echo "    installer: unsigned (dry run)"
+else
+  security find-identity -v | grep -qF "$PKG_ID" \
+    || { echo "    FAILED: no '$PKG_ID' in the keychain (see the header of this script)"; exit 1; }
+  echo "    installer: $PKG_ID"
+fi
+if { [ "$APP_ID" = "-" ] || [ -z "$PKG_ID" ]; } && [ "${SKIP_NOTARY:-0}" != "1" ]; then
+  echo "    FAILED: a dry-run signature cannot be notarised; set SKIP_NOTARY=1"; exit 1
+fi
+
+step "Building $NAME $VERSION"
+# The build makes every bundle complete: interface, factory presets and all --
+# see ../cmake/DawnChorus.cmake.
 cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$ROOT/build" --config Release >/dev/null
 
-step "Staging a clean copy in dist/"
-rm -rf "$DIST"; mkdir -p "$DIST"
-ditto "$ROOT/build/$NAME" "$DIST/$NAME"
-PRESETS="$(ls "$DIST/$NAME/Contents/Resources/Presets" 2>/dev/null | wc -l | tr -d ' ')"
-[ "$PRESETS" -gt 0 ] || { echo "    FAILED: the built bundle has no factory presets"; exit 1; }
-cmp -s "$ROOT/ui/ui.html" "$DIST/$NAME/Contents/Resources/ui.html" \
-  || { echo "    FAILED: the built bundle's ui.html is not ui/ui.html"; exit 1; }
-ARCHS="$(lipo -archs "$DIST/$NAME/Contents/MacOS/${NAME%.clap}")"
-echo "    $PRESETS factory presets; architectures: $ARCHS"
-case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *)
-  echo "    FAILED: not a universal binary"; exit 1;; esac
-# The oldest macOS it will load on, per slice. Set by CMAKE_OSX_DEPLOYMENT_TARGET;
-# a missing one used to mean "the macOS this was built on".
-for A in $ARCHS; do
-  echo "    $A minos $(vtool -arch "$A" -show-build "$DIST/$NAME/Contents/MacOS/${NAME%.clap}" | awk '/minos/{print $2}')"
+rm -rf "$DIST"; mkdir -p "$DIST/stage" "$DIST/components"
+for f in $FORMATS; do
+  EXT="${f%%:*}"; B="$NAME.$EXT"; S="$DIST/stage/$EXT"
+  step "$B: checking, then signing with Developer ID"
+  mkdir -p "$S"
+  ditto "$ROOT/build/$B" "$S/$B"
+  BIN="$S/$B/Contents/MacOS/$NAME"
+  PRESETS="$(ls "$S/$B/Contents/Resources/Presets" 2>/dev/null | wc -l | tr -d ' ')"
+  [ "$PRESETS" -gt 0 ] || { echo "    FAILED: no factory presets in $B"; exit 1; }
+  cmp -s "$ROOT/ui/ui.html" "$S/$B/Contents/Resources/ui.html" \
+    || { echo "    FAILED: $B's ui.html is not ui/ui.html"; exit 1; }
+  ARCHS="$(lipo -archs "$BIN")"
+  case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *)
+    echo "    FAILED: $B is not universal ($ARCHS)"; exit 1;; esac
+  for A in $ARCHS; do
+    echo "    $A minos $(vtool -arch "$A" -show-build "$BIN" | awk '/minos/{print $2}')"
+  done
+  echo "    $PRESETS factory presets"
+  # Strip quarantine and iCloud metadata before signing, or the signature
+  # covers a tainted bundle; and again after, because the file provider can
+  # re-apply it, and a quarantined bundle is refused by dlopen.
+  xattr -cr "$S/$B"
+  # --options=runtime (hardened) and --timestamp are both required by
+  # notarisation. No --deep: each bundle has one binary and no nested code.
+  if [ "$APP_ID" = "-" ]; then
+    codesign --force --sign - "$S/$B"
+  else
+    codesign --force --options=runtime --timestamp --sign "$APP_ID" "$S/$B"
+  fi
+  xattr -cr "$S/$B"
+  codesign --verify --strict --verbose=2 "$S/$B"
 done
-# Strip quarantine and iCloud metadata before signing, or the signature
-# covers a tainted bundle.
-xattr -cr "$DIST/$NAME"
 
-step "Signing with Developer ID"
-# --options=runtime is the hardened runtime, which notarisation requires.
-# --timestamp is also required: without it the signature expires with the cert.
-# No --deep: the bundle has no nested code, and Apple advises signing each
-# piece of code explicitly rather than relying on it.
-codesign --force --options=runtime --timestamp \
-         --sign "$ID" "$DIST/$NAME"
-# ...and strip quarantine AGAIN. The file provider re-applies it during signing,
-# and a quarantined bundle is refused by dlopen with "library load disallowed by
-# system policy" -- which reads exactly like a signing failure and is not one.
-# Clearing xattrs does not disturb the signature.
-xattr -cr "$DIST/$NAME"
-codesign --verify --strict --verbose=2 "$DIST/$NAME"
+step "Building the installer"
+# One component package per format. BundleIsRelocatable is turned OFF: left on,
+# Installer finds any other copy of the bundle with the same identifier (a
+# build folder, an old install) and "upgrades" that one instead.
+SCRIPTS="$DIST/scripts"; mkdir -p "$SCRIPTS"
+cat > "$SCRIPTS/postinstall" <<'POST'
+#!/bin/sh
+# macOS caches Audio Unit registrations; restart the registrar so a new or
+# updated AU appears without logging out.
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0
+POST
+chmod +x "$SCRIPTS/postinstall"
 
-step "Zipping for submission"
-ZIP="$DIST/${NAME%.clap}.zip"
-ditto -c -k --keepParent "$DIST/$NAME" "$ZIP"
+CHOICES=""; OUTLINE=""
+for f in $FORMATS; do
+  EXT="${f%%:*}"; REST="${f#*:}"; DIR="${REST%%:*}"; LABEL="${REST#*:}"
+  CID="llc.dawnchorus.$PRODUCT.$EXT"
+  PLIST="$DIST/$EXT.plist"
+  pkgbuild --analyze --root "$DIST/stage/$EXT" "$PLIST" >/dev/null
+  /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$PLIST"
+  # (No empty arrays here: macOS's bash 3.2 calls "${a[@]}" unbound under set -u.)
+  if [ "$EXT" = component ]; then
+    set -- --scripts "$SCRIPTS"
+  else
+    set --
+  fi
+  pkgbuild --root "$DIST/stage/$EXT" --component-plist "$PLIST" \
+           --identifier "$CID" --version "$VERSION" \
+           --install-location "/Library/Audio/Plug-Ins/$DIR" \
+           "$@" "$DIST/components/$EXT.pkg" >/dev/null
+  # What went in, so a missing bundle shows up here and not on someone's Mac.
+  # (Read it whole first: grep -q stops early, and pipefail would call that a failure.)
+  PAYLOAD="$(pkgutil --payload-files "$DIST/components/$EXT.pkg")"
+  printf '%s\n' "$PAYLOAD" | grep -qE "/$NAME\.$EXT\$" \
+    || { echo "    FAILED: $EXT.pkg does not contain $NAME.$EXT"; exit 1; }
+  echo "    $EXT.pkg -> /Library/Audio/Plug-Ins/$DIR/$NAME.$EXT"
+  CHOICES+="  <choice id=\"$CID\" title=\"$LABEL\" description=\"$NAME as $LABEL, in /Library/Audio/Plug-Ins/$DIR\">
+    <pkg-ref id=\"$CID\"/>
+  </choice>
+  <pkg-ref id=\"$CID\" version=\"$VERSION\">$EXT.pkg</pkg-ref>
+"
+  OUTLINE+="    <line choice=\"$CID\"/>
+"
+done
+
+# Every format is ticked by default; the Customize button lets people drop any.
+cat > "$DIST/distribution.xml" <<DIST
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>$NAME $VERSION</title>
+  <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <choices-outline>
+$OUTLINE  </choices-outline>
+$CHOICES</installer-gui-script>
+DIST
+
+PKG="$DIST/$NAME-$VERSION.pkg"
+if [ -n "$PKG_ID" ]; then
+  set -- --sign "$PKG_ID" --timestamp
+else
+  set --
+fi
+productbuild --distribution "$DIST/distribution.xml" \
+             --package-path "$DIST/components" "$@" "$PKG"
+pkgutil --check-signature "$PKG" | sed 's/^/    /' || true
 
 if [ "${SKIP_NOTARY:-0}" = "1" ]; then
   echo "    SKIP_NOTARY=1 -- stopping before notarisation."
-  echo "    dist/$NAME is signed but NOT yet shareable."
+  echo "    $PKG is signed but NOT yet shareable."
   exit 0
 fi
 
-step "Notarising (this waits on Apple, usually a minute or two)"
-xcrun notarytool submit "$ZIP" --keychain-profile "$PROFILE" --wait
+step "Notarising (this waits on Apple, usually a few minutes)"
+# Notarising the .pkg covers every bundle inside it.
+xcrun notarytool submit "$PKG" --keychain-profile "$PROFILE" --wait
 
-step "Stapling the ticket to the bundle"
-xcrun stapler staple "$DIST/$NAME"
-xcrun stapler validate "$DIST/$NAME"
+step "Stapling the ticket to the installer"
+xcrun stapler staple "$PKG"
+xcrun stapler validate "$PKG"
 
-step "Re-zipping the stapled bundle -- this is the file you send"
-# Clear xattrs FIRST, and zip without them.
-#
-# This project lives on an iCloud-synced Desktop, so every file carries
-# com.apple.provenance and friends. Plain ditto encodes extended attributes as
-# AppleDouble "._" members, and the first build to ship that way put a
-# ._Capillary.swell next to every preset -- files a host crawls, asks for
-# metadata about, and gets nothing back for. Eight broken entries in the
-# browser, in the copy that goes to someone else and never in the one on this
-# machine, because install.sh copies differently.
-#
-# Safe to clear here: the staple ticket is a FILE (Contents/CodeResources), not
-# an xattr, and a bundle's signature lives in _CodeSignature. Only the iCloud
-# metadata goes.
-xattr -cr "$DIST/$NAME"
-rm -f "$ZIP"
-ditto -c -k --keepParent --norsrc --noextattr "$DIST/$NAME" "$ZIP"
+step "As Gatekeeper would see it"
+spctl --assess --type install -vv "$PKG"
 
-step "Final check -- on the ZIP, which is the thing that gets sent"
-# The bundle on disk was checked above. What matters is what comes OUT of the
-# zip: it is the only artefact anyone else sees, and it is where the AppleDouble
-# problem lived while every check against the local bundle passed.
-CHECK="$(mktemp -d)"
-ditto -x -k "$ZIP" "$CHECK"
-JUNK="$(find "$CHECK" -name '._*' | wc -l | tr -d ' ')"
-if [ "$JUNK" != "0" ]; then
-  echo "    FAILED: $JUNK AppleDouble file(s) in the zip"
-  find "$CHECK" -name '._*' | sed 's/^/      /' | head -5
-  rm -rf "$CHECK"; exit 1
-fi
-echo "    no AppleDouble files in the zip"
-PRESETS="$(ls "$CHECK/$NAME/Contents/Resources/Presets" | wc -l | tr -d ' ')"
-echo "    $PRESETS factory presets"
-xcrun stapler validate "$CHECK/$NAME" | sed 's/^/    /'
-codesign --verify --strict --deep "$CHECK/$NAME" && echo "    signature verifies after a round trip"
-rm -rf "$CHECK"
-
-step "And as Gatekeeper would see it"
-# Assess the BUNDLE, not the zip. A zip carries no signature of its own, so
-# assessing it always came back "rejected: no usable signature" -- which reads
-# like a failed release and never was one. For a plugin the meaningful checks
-# are that the ticket is stapled and the signature verifies strictly.
-xcrun stapler validate "$DIST/$NAME"
-codesign --verify --strict --deep --verbose=2 "$DIST/$NAME"
-spctl --assess --type install -vv "$DIST/$NAME" || true
-codesign -dvv "$DIST/$NAME" 2>&1 | grep -E 'Authority|TeamIdentifier|flags'
-
-printf '\nDone. Send %s\n' "$ZIP"
-printf 'They unzip it into ~/Library/Audio/Plug-Ins/CLAP/ -- no Terminal needed.\n'
+rm -rf "$DIST/stage" "$DIST/components" "$DIST/scripts" "$DIST"/*.plist "$DIST/distribution.xml"
+printf '\nDone. Send %s\n' "$PKG"
+printf 'It installs into /Library/Audio/Plug-Ins (CLAP, VST3, Components).\n'

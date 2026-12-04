@@ -1,4 +1,5 @@
-# Build both plugins, run every headless check, and run clap-validator.
+# Build both plugins in every format, run every headless check, run
+# clap-validator, the VST3 SDK validator and auval, and rehearse the installer.
 #
 # Only on pushes to main and on pull requests: macOS runners count against
 # Actions minutes at ten times the Linux rate on a private repo. Testing in
@@ -18,7 +19,7 @@ jobs:
   macos:
     # Apple silicon, macOS 27, Xcode 27 -- the toolchain releases are built with.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -36,8 +37,10 @@ jobs:
 
       - name: Universal, and loads on macOS 12
         run: |
-          for P in Swell Shoal; do
-            BIN="$HOME/Library/Audio/Plug-Ins/CLAP/$P.clap/Contents/MacOS/$P"
+          for B in CLAP/Swell.clap CLAP/Shoal.clap VST3/Swell.vst3 VST3/Shoal.vst3 \
+                   Components/Swell.component Components/Shoal.component; do
+            P="$(basename "$B")"; N="${P%.*}"
+            BIN="$HOME/Library/Audio/Plug-Ins/$B/Contents/MacOS/$N"
             ARCHS="$(lipo -archs "$BIN")"; echo "$P: $ARCHS"
             case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$P is not universal"; exit 1;; esac
             for A in $ARCHS; do
@@ -77,3 +80,39 @@ jobs:
               "$HOME/Library/Audio/Plug-Ins/CLAP/$P.clap" || status=1
           done
           exit $status
+
+      - name: VST3 validator
+        run: |
+          # Built from the vendored SDK, so it matches the SDK the plugins use.
+          cmake -S seabed/vendor/vst3sdk -B "$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release \
+                -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ADD_VSTGUI=OFF \
+                -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF \
+                -DSMTG_RUN_VST_VALIDATOR=OFF >/dev/null
+          cmake --build "$RUNNER_TEMP/vst3sdk" --target validator -j >/dev/null
+          V="$(find "$RUNNER_TEMP/vst3sdk/bin" -type f -name validator | head -1)"
+          status=0
+          for P in Swell Shoal; do
+            echo "== $P"
+            "$V" "$HOME/Library/Audio/Plug-Ins/VST3/$P.vst3" || status=1
+          done
+          exit $status
+
+      - name: auval
+        run: |
+          # aumi = MIDI processor, Dwnc = Dawn Chorus.
+          status=0
+          auval -a | grep -i dwnc || true
+          for S in Swel Shol; do
+            echo "== aumi $S Dwnc"
+            auval -strict -v aumi "$S" Dwnc || status=1
+          done
+          exit $status
+
+      - name: Installer dry run
+        run: |
+          # Ad-hoc bundles in an unsigned .pkg: the packaging path without the
+          # certificates, which live only on the release Mac.
+          for P in swell shoal; do
+            SIGN_ID=- INSTALLER_ID= SKIP_NOTARY=1 "$P/tools/release"
+          done
+          ls -la swell/dist shoal/dist

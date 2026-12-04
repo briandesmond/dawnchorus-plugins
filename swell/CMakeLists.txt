@@ -75,8 +75,8 @@ set_source_files_properties("${MTS_ESP_SDK_PATH}/Client/libMTSClient.cpp"
   PROPERTIES COMPILE_OPTIONS "-Wno-error")
 
 # ---- the bundles ------------------------------------------------------------
-# Swell.clap for now. VST3 and AUV2 join this list in later phases of the
-# plan; nothing above changes when they do.
+# Swell.clap, Swell.vst3 and Swell.component, all from swell-impl. The AU is
+# a MIDI processor (aumi) with codes Dwnc/Swel; never change them once shipped.
 if(APPLE)
   dc_plugin(swell
     OUTPUT_NAME "Swell"
@@ -84,7 +84,8 @@ if(APPLE)
     VERSION "${PROJECT_VERSION}"
     IMPL swell-impl
     ENTRY "${CMAKE_CURRENT_SOURCE_DIR}/src/entry.cpp"
-    FORMATS CLAP
+    FORMATS CLAP VST3 AUV2
+    AU_SUBTYPE "Swel"
     GEN_PRESETS_SOURCES src/presets.cpp src/parameters.cpp
     INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include" "${SEABED}/include"
              "${CLAP_SDK_PATH}/include")

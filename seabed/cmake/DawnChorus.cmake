@@ -21,6 +21,8 @@ set(DC_SEABED "${CMAKE_CURRENT_LIST_DIR}/.." CACHE INTERNAL "")
 # are one code path everywhere. Vendored and pinned: see ../VENDOR.md.
 if(NOT COMMAND make_clapfirst_plugins)
   set(CLAP_SDK_ROOT "${DC_SEABED}/vendor/clap" CACHE PATH "CLAP SDK" FORCE)
+  set(VST3_SDK_ROOT "${DC_SEABED}/vendor/vst3sdk" CACHE PATH "VST3 SDK" FORCE)
+  set(AUDIOUNIT_SDK_ROOT "${DC_SEABED}/vendor/AudioUnitSDK" CACHE PATH "AudioUnit SDK" FORCE)
   set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES OFF CACHE BOOL "" FORCE)
   add_subdirectory("${DC_SEABED}/vendor/clap-wrapper"
                    "${CMAKE_BINARY_DIR}/clap-wrapper" EXCLUDE_FROM_ALL)
@@ -33,11 +35,25 @@ endif()
 #     IMPL <static library target>
 #     ENTRY <entry.cpp>
 #     FORMATS <CLAP VST3 AUV2 ...>
+#     AU_SUBTYPE <4 chars>           # AUv2 only; type aumi, manufacturer Dwnc
 #     GEN_PRESETS_SOURCES <files...>
 #     INCLUDES <dirs...>)
 function(dc_plugin product)
-  cmake_parse_arguments(DC "" "OUTPUT_NAME;BUNDLE_ID;VERSION;IMPL;ENTRY"
+  cmake_parse_arguments(DC "" "OUTPUT_NAME;BUNDLE_ID;VERSION;IMPL;ENTRY;AU_SUBTYPE"
                         "FORMATS;GEN_PRESETS_SOURCES;INCLUDES" ${ARGN})
+  # Both products are note effects, so the AU is a MIDI processor (aumi).
+  # Codes are fixed once shipped: a host keys saved projects on them.
+  set(au_args "")
+  if("AUV2" IN_LIST DC_FORMATS)
+    if(NOT DC_AU_SUBTYPE)
+      message(FATAL_ERROR "dc_plugin(${product}): AUV2 needs AU_SUBTYPE")
+    endif()
+    set(au_args
+      AUV2_MANUFACTURER_NAME "Dawn Chorus"
+      AUV2_MANUFACTURER_CODE "Dwnc"
+      AUV2_SUBTYPE_CODE "${DC_AU_SUBTYPE}"
+      AUV2_INSTRUMENT_TYPE "aumi")
+  endif()
   make_clapfirst_plugins(
     TARGET_NAME ${product}
     IMPL_TARGET ${DC_IMPL}
@@ -46,6 +62,7 @@ function(dc_plugin product)
     BUNDLE_IDENTIFIER "${DC_BUNDLE_ID}"
     BUNDLE_VERSION "${DC_VERSION}"
     COPY_AFTER_BUILD FALSE
+    ${au_args}
     PLUGIN_FORMATS ${DC_FORMATS})
 
   set(bundles "")

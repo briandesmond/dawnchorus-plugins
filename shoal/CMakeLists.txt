@@ -47,8 +47,8 @@ endif()
 target_compile_options(shoal-impl PRIVATE -Wall -Wextra -fvisibility=hidden)
 
 # ---- the bundles ------------------------------------------------------------
-# Shoal.clap for now. VST3 and AUV2 join this list in later phases of the
-# plan; nothing above changes when they do.
+# Shoal.clap, Shoal.vst3 and Shoal.component, all from shoal-impl. The AU is
+# a MIDI processor (aumi) with codes Dwnc/Shol; never change them once shipped.
 if(APPLE)
   dc_plugin(shoal
     OUTPUT_NAME "Shoal"
@@ -56,7 +56,8 @@ if(APPLE)
     VERSION "${PROJECT_VERSION}"
     IMPL shoal-impl
     ENTRY "${CMAKE_CURRENT_SOURCE_DIR}/src/entry.cpp"
-    FORMATS CLAP
+    FORMATS CLAP VST3 AUV2
+    AU_SUBTYPE "Shol"
     GEN_PRESETS_SOURCES src/presets.cpp src/parameters.cpp
     INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include" "${SEABED}/include"
              "${CLAP_SDK_PATH}/include")
