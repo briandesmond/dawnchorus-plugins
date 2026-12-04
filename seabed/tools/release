@@ -19,7 +19,7 @@ set -euo pipefail
 : "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
 : "${ROOT:?set ROOT to the product directory before calling}"
 DIST="$ROOT/dist"
-NAME="${BUNDLE:-$PRODUCT-clap.clap}"
+NAME="${BUNDLE:?set BUNDLE (e.g. Swell.clap) before calling}"
 ID="${SIGN_ID:-Developer ID Application: BRIAN CURTIS FRAZIER DESMOND (JHAN8UFJRR)}"
 PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
 

@@ -44,6 +44,6 @@ swell/tools/release
 shoal/tools/release
 ```
 
-This signs with Developer ID, notarizes, staples, and writes `dist/<product>-clap.zip`. Before the first release, set up a notary profile once (see the top of `seabed/tools/release`).
+This signs with Developer ID, notarizes, staples, and writes `dist/<Product>.zip`. Before the first release, set up a notary profile once (see the top of `seabed/tools/release`).
 
 Keep the checkout out of iCloud-synced folders such as Desktop and Documents. iCloud adds quarantine flags to new files, and macOS refuses to load a quarantined plugin.

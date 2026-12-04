@@ -36,8 +36,8 @@ jobs:
 
       - name: Universal, and loads on macOS 12
         run: |
-          for P in swell shoal; do
-            BIN="$HOME/Library/Audio/Plug-Ins/CLAP/$P-clap.clap/Contents/MacOS/$P-clap"
+          for P in Swell Shoal; do
+            BIN="$HOME/Library/Audio/Plug-Ins/CLAP/$P.clap/Contents/MacOS/$P"
             ARCHS="$(lipo -archs "$BIN")"; echo "$P: $ARCHS"
             case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$P is not universal"; exit 1;; esac
             for A in $ARCHS; do
@@ -71,9 +71,9 @@ jobs:
         run: |
           # Validate both before failing, so a Swell failure can't hide one in Shoal.
           status=0
-          for P in swell shoal; do
+          for P in Swell Shoal; do
             echo "== $P"
             "$CLAP_VALIDATOR" validate --only-failed \
-              "$HOME/Library/Audio/Plug-Ins/CLAP/$P-clap.clap" || status=1
+              "$HOME/Library/Audio/Plug-Ins/CLAP/$P.clap" || status=1
           done
           exit $status

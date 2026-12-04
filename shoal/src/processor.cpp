@@ -2,6 +2,7 @@
 #include "seabed/mkdirs.h"
 #include "seabed/window.h"
 #include "presets.h"
+#include "entry.h"
 #include <dlfcn.h>
 #include <cstdlib>
 #include <cstring>
@@ -484,6 +485,10 @@ const void* entry_get_factory(const char* id) {
 
 } // namespace
 
-extern "C" CLAP_EXPORT const clap_plugin_entry clap_entry = {
-  CLAP_VERSION_INIT, entry_init, entry_deinit, entry_get_factory
-};
+// clap_entry itself is in entry.cpp: the clap-first build links this file into
+// a static library shared by every format, and each bundle exports the entry.
+namespace Shoal {
+bool entryInit(const char* path) { return entry_init(path); }
+void entryDeinit() { entry_deinit(); }
+const void* entryGetFactory(const char* id) { return entry_get_factory(id); }
+}

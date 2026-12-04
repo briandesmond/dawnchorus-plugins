@@ -17,7 +17,7 @@ set -euo pipefail
 
 : "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
 : "${ROOT:?set ROOT to the product directory before calling}"
-NAME="${BUNDLE:-$PRODUCT-clap.clap}"
+NAME="${BUNDLE:?set BUNDLE (e.g. Swell.clap) before calling}"
 DEST="$HOME/Library/Audio/Plug-Ins/CLAP"
 
 echo "==> Building"
@@ -30,6 +30,9 @@ codesign --force -s - "$ROOT/build/$NAME" 2>&1 | sed 's/^/    /'
 
 echo "==> Installing to $DEST"
 mkdir -p "$DEST"
+# The bundle was <product>-clap.clap until the clap-first build. Left behind,
+# it would show up in the host as a second copy of the plugin.
+rm -rf "${DEST:?}/$PRODUCT-clap.clap"
 rm -rf "${DEST:?}/${NAME}"
 # ditto rather than cp -R: it preserves bundle structure and metadata.
 ditto "$ROOT/build/$NAME" "$DEST/$NAME"
