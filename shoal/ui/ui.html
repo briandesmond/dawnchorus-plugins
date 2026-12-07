@@ -824,17 +824,17 @@
      is #playhead. It survived the mockup and kept a second, brighter wash
      colour alive where nobody would look for it.) */
 
-/* Section lock: a 14px control like .lbtn, no synthetic bold, no native chrome. */
+/* Section link (all lanes): a 14px control like .lbtn, no synthetic bold, no native chrome. */
 .lock{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;margin-left:auto;
   width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
   color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
 .lock[aria-pressed="true"]{color:var(--on);}
-/* Open: the shackle sits to the right, its right leg lifted clear of the body
-   -- the shape every padlock icon uses. Closed: both legs in the body. Two
-   paths, no transforms; a rotated shackle read as a broken glyph. */
-.lock[aria-pressed="false"] .shackle-closed{display:none}
-.lock[aria-pressed="true"] .shackle-open{display:none}
+/* Stacked lanes: the front card is one lane, the edges behind it are the
+   others. Same glyph both ways so it reads as one switch; on fills the front
+   card and takes the accent colour. Original drawing, not an SF Symbol. */
+.lock .front{fill:none}
+.lock[aria-pressed="true"] .front{fill:currentColor}
 .phead{display:flex;align-items:center}
 /* Build-mismatch banner: hidden unless the handshake fails. */
 #mismatch{display:none;position:absolute;left:0;right:0;top:0;z-index:9;padding:6px 10px;
@@ -903,23 +903,23 @@
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div>
         <button class="lock" data-lock="feel" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes">
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg>
         </button></div>
       <div class="pbody"><div class="ctlrow" id="c-feel"></div></div>
     </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div>
-        <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-dyn"></div></div>
     </div>
     <div class="panel" id="pFlam">
       <div class="phead"><div class="ptitle">Flam</div>
-        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
     </div>
     <div class="panel" id="pMotion">
       <div class="phead"><div class="ptitle">Motion</div>
-        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="shackle-closed" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.2"/><path class="shackle-open" d="M3 5.5V3.5a2.5 2.5 0 0 1 5 0v.6" fill="none" stroke="currentColor" stroke-width="1.2" transform="translate(2.5 0)"/><rect x="1.5" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/></svg></button></div>
+        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
     </div>
   </div>
