@@ -25,8 +25,10 @@ public:
   // songBeats is the host's position. When the host gives one, every step
   // index is DERIVED from it rather than accumulated -- which is what makes
   // return-to-zero work, and makes an offline bounce identical to playback.
+  // loop / loopStart / loopEnd: the host's loop region, when it has one on.
   void process(uint32_t frames, double tempo, double songBeats, bool haveBeats,
-               std::vector<Note>& out);
+               std::vector<Note>& out, bool loop = false,
+               double loopStart = 0.0, double loopEnd = 0.0);
   void allNotesOff(std::vector<Note>& out);
 
   // What the interface draws. Read on the main thread, written here.
@@ -37,6 +39,14 @@ public:
   // the figure index that fired, which is what the page tagged its notes with.
   uint32_t fireSeq(int lane) const { return st[lane].fireSeq; }
   int      firePos(int lane) const { return st[lane].firePos; }
+  // The column each lane is on, on its OWN clock: a x2 lane walks its row
+  // twice as fast as the main playhead, a /2 lane half as fast. -1 before the
+  // lane has taken a step.
+  int laneColumn(int lane) const {
+    const LaneState& s = st[lane];
+    if (s.lastIdx < 0 || seqLength <= 0) return -1;
+    return static_cast<int>(((s.step % seqLength) + seqLength) % seqLength);
+  }
 
 private:
   struct LaneState {

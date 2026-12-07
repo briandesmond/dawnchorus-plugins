@@ -573,8 +573,12 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
     const double beats = hasBeats
         ? static_cast<double>(proc->transport->song_pos_beats) / CLAP_BEATTIME_FACTOR
         : 0.0;
+    const bool looping = (proc->transport->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE) != 0;
     arpeggiator.setTransportInfo(
-        beats, (proc->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0, hasBeats);
+        beats, (proc->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0, hasBeats,
+        looping,
+        static_cast<double>(proc->transport->loop_start_beats) / CLAP_BEATTIME_FACTOR,
+        static_cast<double>(proc->transport->loop_end_beats) / CLAP_BEATTIME_FACTOR);
   }
 
   drainUiEvents(proc->out_events);

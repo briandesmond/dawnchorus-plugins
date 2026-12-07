@@ -9,7 +9,7 @@
 const GLOBAL_COUNT = 5, LANE_PARAMS = 17, LANES = 8, COLS = 32;
 const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
-             ACCENT:7, RATE:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
+             ACCENT:7, SPEED:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
              DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
 const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
 /* Weyl streams, in the engine's enum order (types.h: enum Stream). A literal
@@ -30,10 +30,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
   {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
-  {def:0,   lo:-16,hi:16 },   /* 5  rotate   */
+  {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
   {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
   {def:0,   lo:0,  hi:32 },   /* 7  accent   */
-  {def:2,   lo:0,  hi:4  },   /* 8  rate     */
+  {def:1,   lo:0,  hi:2  },   /* 8  speed: /2, x1, x2 */
   {def:100, lo:1,  hi:127},   /* 9  velocity */
   {def:0,   lo:0,  hi:100},   /* 10 randvel  */
   {def:0,   lo:0,  hi:100},   /* 11 swing    */
@@ -78,6 +78,7 @@ const Shoal = {
   // through a re-render: a re-render at 60Hz would rebuild eight lanes of DOM
   // for something that only needs one class toggled.
   onFire(lane, pos){ lightNote(lane, pos); },
+  onLaneStep(lane, col){ setLaneStep(lane, col); },
   // Redraw them all: there are twelve, they are cheap, and which knob shows a
   // given parameter depends on the selected lane -- a lookup keyed by id would
   // have to be rebuilt on every selection.
@@ -104,6 +105,18 @@ function lightNote(lane, pos){
     n.classList.remove(a ? "lit-a" : "lit-b");
     n.classList.add(a ? "lit-b" : "lit-a");
   });
+}
+/* Each lane's own step marker, one style write. The engine reports the
+   column on the lane's clock, so a x2 lane's marker crosses its row twice for
+   each pass of the main Rate's. */
+const laneCol = new Array(8).fill(-1);
+function setLaneStep(lane, col){
+  laneCol[lane] = col;
+  const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
+  const m = tr && tr.querySelector(".lph");
+  if (!m) return;
+  if (col < 0) m.hidden = true;
+  else { m.hidden = false; m.style.setProperty("--ph", col); }
 }
 window.Shoal = Shoal;
 
@@ -144,20 +157,20 @@ function scheduleRender(){
 const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
-/* Rate reads as the NOTE VALUE the row plays, not as a multiplier. "x2" is
-   ambiguous in a sequencer -- twice the speed or twice the time? -- and both
-   readings are defensible, which is why it kept feeling wrong. A note value
-   cannot be misread: at a 1/16 grid, a row one notch slower plays 1/8s. */
-const RATE_DENOM = [1, 2, 4, 8, 16, 32, 64];   /* global Rate index -> denominator, Swell's seven */
-function rateText(rateIx){
-  const base = RATE_DENOM[Math.max(0, Math.min(6, Math.round(state[G.RATE])))];
-  rateIx = Math.max(0, Math.min(RATE_MULT.length - 1, Math.round(rateIx)));
-  const denom = Math.round(base / RATE_MULT[rateIx]);
-  return "1/" + denom;
+/* Speed is a multiple of the main Rate: half as fast, the same, or twice as
+   fast. Every lane draws its own steps in full-size cells whatever its Speed;
+   what Speed changes is how fast that lane's own step marker walks its row.
+   Scaling the cells to time instead (ticks for fast lanes, double-width notes
+   for slow ones) read as a change of note size, not of speed. Columns line
+   up in time only between lanes at the same Speed. */
+const SPEED_TEXT = ["\u00F72", "\u00D71", "\u00D72"];   /* ÷2 ×1 ×2, as engine parameters.cpp */
+function speedText(ix){
+  return SPEED_TEXT[Math.max(0, Math.min(SPEED_TEXT.length - 1, Math.round(ix)))];
 }
-/* TIME multipliers: x2 means the row takes twice as long. Steps per grid
-   column is the RECIPROCAL, which is what the drawing walks. */
-const RATE_MULT = [0.25, 0.5, 1, 2, 4];
+/* The TIME one lane step takes, in grid steps: x2 is half a step, /2 is two.
+   Steps per grid column is the RECIPROCAL, which is what the drawing walks.
+   Mirrors SPEED_TIME in types.h. */
+const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
@@ -173,21 +186,20 @@ function driftPhaseKey(step, loop){
   for (let li = 0; li < LANES; li++){
     const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
     const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const mult = RATE_MULT[Math.round(state[lp(li,LP.RATE)])] || 1;
     const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
     const LEN = Math.round(state[G.LENGTH]);
-    key += Math.floor(Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / mult) / perStep) + ",";
+    /* On the main grid, like engine.cpp: every lane turns together. */
+    key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
   }
   return key;
 }
 function setPlayhead(step, loop){
   { const k = driftPhaseKey(step, loop); if (k !== lastDriftKey){ lastDriftKey = k; scheduleRender(); } }
-  /* Move the column marker directly -- one property write, no render(). */
+  /* The window-wide column marker is retired: each lane has its own, moved
+     by onLaneStep, because a x2 lane is two columns along for every one of
+     the main Rate's. */
   const ph = playheadEl();
-  if (ph){
-    if (step < 0) ph.hidden = true;
-    else { ph.hidden = false; ph.style.setProperty("--ph", step); }
-  }
+  if (ph) ph.hidden = true;
   const loopMoved = loop !== playLoop;
   playStep = step; playLoop = loop;
   // Repaint ONLY when the loop turns over, because that is the only thing
@@ -323,6 +335,10 @@ function makeKnob(host, label, which, tint, fmt, inert){
   };
 
   let dragging = false, y0 = 0, v0 = 0;
+  // Double-click puts the knob back to its default, as one undo step.
+  svg.addEventListener("dblclick", e => {
+    const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
+  });
   svg.addEventListener("pointerdown", e => {
     dragging = true; y0 = e.clientY; v0 = state[pid()];
     svg.setPointerCapture(e.pointerId);
@@ -361,7 +377,7 @@ onChange(G.APPEARANCE, applyAppearance);
 const INK = "var(--ink)", ACC = "var(--anchor)";
 const pct = v => v + "%";
 
-/* (Lane panel removed: Rotate and Rate live in the gutter.)
+/* (Lane panel removed: Shift and Speed live in the gutter.)
 /* Rotate takes the slot the Note knob had. Note moved onto the lane, where you
    can drag it while looking at the grid; Rotate came OFF the panel earlier and
    was then reported broken twice -- it worked the whole time, but it was an 8px
@@ -444,6 +460,10 @@ function makeDrag(el, id, perUnit, lane){
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   });
+  el.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(id, () => setValue(id, PARAMS[id].def));
+  });
   el.tabIndex = 0;
   el.setAttribute("role", "slider");
   el.setAttribute("aria-valuenow", state[id]);
@@ -467,6 +487,7 @@ function makeField(host, label, id, fmt){
 
   let dragging = false, y0 = 0, v0 = 0;
   const p = PARAMS[id];
+  val.addEventListener("dblclick", e => { gesture(id, () => setValue(id, p.def)); e.preventDefault(); });
   val.addEventListener("pointerdown", e => {
     dragging = true; y0 = e.clientY; v0 = state[id];
     val.setPointerCapture(e.pointerId);
@@ -573,6 +594,10 @@ sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
     Shoal.send({type:"gestureBegin", id:G.LENGTH}); e.preventDefault();
   });
   h.addEventListener("pointermove", e => { if (drag) fromX(e.clientX); });
+  h.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(G.LENGTH, () => setValue(G.LENGTH, PARAMS[G.LENGTH].def));
+  });
   const end = e => {
     if (!drag) return;
     drag = false; h.classList.remove("drag");
@@ -642,6 +667,9 @@ function buildLanes(){
       g.style.left = (i / COLS * 100) + "%";
       tr.appendChild(g);
     }
+    const lph = document.createElement("div"); lph.className = "lph";
+    lph.hidden = laneCol[li] < 0; lph.style.setProperty("--ph", Math.max(0, laneCol[li]));
+    tr.appendChild(lph);
     const notes = document.createElement("div"); notes.className = "notes";
     tr.appendChild(notes);
 
@@ -653,8 +681,8 @@ function buildLanes(){
       makeDrag(el, lp(li, which), perUnit, li);
       return el;
     };
-    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "rotate");
-    const sRate = mkDrag("q q-rate drag",  LP.RATE,  22,  "rate");
+    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
+    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
     sg.append(sRot, sRate);
 
     lane.append(nm, tr, sg);
@@ -674,9 +702,9 @@ function laneFigure(li){
   const flamTime= state[lp(li,LP.FLAMTIME)];
   const accent  = Math.round(state[lp(li,LP.ACCENT)]);
   const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
-  const rateIx  = Math.round(state[lp(li,LP.RATE)]);
-  const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
-  const adv     = 1 / mult;               /* lane steps per grid column */
+  const rateIx  = Math.round(state[lp(li,LP.SPEED)]);
+  const mult    = SPEED_TIME[rateIx] || 1;   /* how much TIME a lane step takes */
+  const adv     = 1;                      /* one lane step per column, at any Speed */
   const randVel = state[lp(li,LP.RANDVEL)];
   const swing   = state[lp(li,LP.SWING)];
   const humanize= state[lp(li,LP.HUMANIZE)];
@@ -726,13 +754,11 @@ function paint(){
        accumulates. Mirrors engine.cpp. */
     let rot = F.rotate, turn = 0;   // turn: how far Motion has walked; 0 when it is off
     if (F.drift !== 0){
-      /* The engine walks by LANE step: rot += drift * floor(s.step / perStep),
-         and s.step counts every step, not every loop. Counting loops here made
-         Cycle "1/4 loops" a figure that moved four times per loop in the ear
-         and never on screen. The lane step is the grid step over the lane's
-         rate multiplier. */
+      /* The engine walks by MAIN grid step: rot += drift * floor(g / perStep),
+         counting every step, not every loop, and the same for every lane
+         whatever its Speed, so the lanes turn together. */
       const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
-      const laneStep = Math.floor((Math.max(0, playLoop) * F.LEN + Math.max(0, playStep)) / F.mult);
+      const laneStep = Math.max(0, playLoop) * F.LEN + Math.max(0, playStep);   /* main-grid steps: all lanes turn together */
       turn = Math.floor(laneStep / perStep);
       rot += F.drift * turn;
     }
@@ -755,9 +781,13 @@ function paint(){
         if (!F.fig[pos]) continue;
 
         const ord = hitsBefore(F.fig, pos);
+        /* Dynamics and Flam are the HIT's: keyed on its rank and figure step,
+           which Rotate carries, never on the column or Motion's turn. So a hit
+           keeps its accent, ghost, flam and velocity as it travels. Swing and
+           Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, turn);
+          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
@@ -765,26 +795,26 @@ function paint(){
           const nAcc = Math.min(F.accent, F.k);
           let accBefore = 0;
           for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, turn)) accBefore++;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
           const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, turn);
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, turn);
+          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);
         let split = 0;
         if (flam){
           const centre = 0.06 + 0.44 * (F.flamTime / 100);
-          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, p)) * 2 - 1;
+          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
           split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
         }
         const reps = flam ? 2 : 1;
 
         const past = c >= LEN;
 
-        const span = colW * Math.min(1, F.mult);
+        const span = colW;               /* one lane step, one cell */
         /* Swing and Humanize are pushed into the DRAWING, not just the audio.
            A feel control you cannot see is one you have to take on trust, and
            the grid is meant to show what will play. Both are in lane-steps,
@@ -794,7 +824,7 @@ function paint(){
         if (F.swing > 0 && (p & 1) === 1) shift += (F.swing / 100) * 0.5;
         if (F.humanize > 0)
           shift += weyl01(WEYL_B, weylIndex(STREAM.HUMANIZE * LANES + li, p)) * (F.humanize / 100) * 0.25;
-        const base = c * colW + ((p - from) / F.adv) * colW + shift * F.mult * colW;
+        const base = c * colW + ((p - from) / F.adv) * colW + shift * colW;
         for (let r = 0; r < reps; r++){
           const n = document.createElement("div");
           let cls = "note";
@@ -802,7 +832,7 @@ function paint(){
           if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
-          if (reps > 1 || F.mult < 1) cls += " rep";
+          if (reps > 1) cls += " rep";
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
@@ -811,13 +841,13 @@ function paint(){
           // engine.cpp does it -- same stream, same slope, same +/-45 range.
           // Without this the knob moved what you HEARD and nothing you SAW.
           if (F.randVel > 0)
-            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, p + r)) * 2 - 1) * (F.randVel / 100) * 45);
+            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos + r)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
-          if (reps > 1 || F.mult < 1){
+          if (reps > 1){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
             /* One hairline between the halves -- the same gap Swell leaves
@@ -836,8 +866,8 @@ function paint(){
 
     R.sRot.textContent = (F.rotate > 0 ? "+" : "") + F.rotate;   // signed, so the direction reads at a glance
     R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
-    R.sRate.textContent = rateText(F.rateIx);
-    R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 2 ? " zero" : "");
+    R.sRate.textContent = speedText(F.rateIx);
+    R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 1 ? " zero" : "");
   }
 
   const frac = LEN / COLS;

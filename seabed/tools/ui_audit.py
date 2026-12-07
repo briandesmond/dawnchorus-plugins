@@ -221,7 +221,7 @@ def audit(root, peer=None):
     # in it: what the figure IS, not what happens to it. The rule is written
     # beside .lsig in the stylesheet; this is what stops it drifting.
     if ".lsig" in css:
-        want = ["ROTATE", "RATE"]
+        want = ["ROTATE", "SPEED"]   # Shift and Speed; LP keeps the ROTATE name
         got = re.findall(r"mkDrag\(\s*\"[^\"]*\",\s*LP\.(\w+)", js)
         check(got == want, "the lane gutter carries exactly what moves the figure, and no counts",
               f"{got}")

@@ -424,7 +424,6 @@ static bool preset_provider_init(const clap_preset_discovery_provider* provider)
   any = declare(preset_dir_user(), CLAP_PRESET_DISCOVERY_IS_USER_CONTENT, "Shoal User") || any;
   return any;
 }
-static void preset_provider_destroy(const clap_preset_discovery_provider*) {}
 
 static void describe(const clap_preset_discovery_metadata_receiver_t* r, const char* desc) {
   if (r->add_plugin_id)   r->add_plugin_id(r, &PRESET_PLUGIN_ID);

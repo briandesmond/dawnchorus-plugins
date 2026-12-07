@@ -28,10 +28,6 @@ bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
   return seabed::hit(seabed::rotate(fig, k, rot), ord % k);
 }
 
-int scaled(int percent, int k) {
-  return static_cast<int>(std::lround(k * (percent / 100.0)));
-}
-
 } // namespace
 
 
@@ -82,7 +78,7 @@ void Engine::readParams(const double* v) {
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
     ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
     ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
-    ln.rate     = RATE_TABLE[std::clamp(iv(laneParamId(L, LaneParam::RATE)), 0, RATE_COUNT - 1)];
+    ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
@@ -122,17 +118,18 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // Reckoned in STEPS against the full 32-step figure, never against Length:
   // dragging the handle must not change how far the walk has come.
   int rot = ln.rotate;
-  // How many turns the figure has taken. Zero unless Motion is on -- and it is
-  // what the choosers below index by, so with Motion off a pass is identical to
-  // the one before it. They used to index by the loop counter, which meant the
-  // accents, ghosts and flams wandered to different hits every loop while the
-  // hits stood still: a lane visibly moving with Rotate off. Motion is the only
-  // control allowed to change a pattern over time, and now it is.
+  // How many turns the figure has taken. Zero unless Motion is on. It moves
+  // the figure and nothing else: the choosers below key on the hit, so its
+  // accent, ghost and flam travel with it instead of being re-chosen per turn.
   long long turn = 0;
   if (drift[lane] != 0) {
     const int perStep = std::max(1, static_cast<int>(
         std::lround(DRIFT_CYCLES[cycle[lane]] * STEPS_MAX)));
-    turn = s.step / perStep;
+    // Counted on the MAIN grid, not the lane's own steps, so every lane turns
+    // together whatever its Speed. Counting lane steps made a x2 lane turn
+    // twice as often as its neighbours, and a /2 lane half as often.
+    const long long g = gridStep < 0 ? 0 : gridStep;
+    turn = g / perStep;
     rot += drift[lane] * static_cast<int>(turn);
   }
 
@@ -173,9 +170,15 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // renders identically whether you played into it or dropped the playhead on
   // it, and identically again offline, with no random state to save.
 
+  // Dynamics and Flam belong to the HIT, not to the cell or the turn. ord is
+  // the hit's rank in the figure, and the figure is what Rotate moves, so
+  // choosing by ord alone lets an accented hit stay accented as it travels.
+  // These used to be re-chosen with every turn of Motion, so the hits slid
+  // along and their accents, ghosts and flams jumped to different hits.
+  constexpr long long NOTE = 0;
   const bool hard = ln.accent > 0 &&
       chosen(std::min(ln.accent, k), k, ord, WEYL_B,
-             static_cast<int>(Stream::ACCENT) * LANES + lane, turn);
+             static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE);
 
   // Ghosts converts hits into ghost notes the way Accent converts hits into
   // accents: Ghosts of the k hits, chosen by the same mechanism on its own
@@ -187,10 +190,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const int nAcc = std::min(ln.accent, k);
     int accBefore = 0;
     for (int o = 0; o < ord; o++)
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, turn)) accBefore++;
+      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE)) accBefore++;
     const int nonAcc = k - nAcc;
     ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
-                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, turn);
+                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, NOTE);
   }
 
   s.firePos = pos;
@@ -209,7 +212,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // burst with the count drawn at random, which is a roll, not a flam.
   const bool flam = ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, turn);
+             static_cast<int>(Stream::REPEATS) * LANES + lane, NOTE);
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and
@@ -221,7 +224,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const double t     = ln.flamTime / 100.0;
     const double centre = floor + (half - floor) * t;
     const double w = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, s.step)) * 2.0 - 1.0;
+        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, pos)) * 2.0 - 1.0;
     split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
@@ -257,7 +260,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
             :         ln.velocity;
     if (ln.randVel > 0) {
       const double w = weyl01(WEYL_A, weylIndex(
-          static_cast<int>(Stream::RAND_VEL) * LANES + lane, s.step + r)) * 2.0 - 1.0;
+          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos + r)) * 2.0 - 1.0;
       vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
     }
     const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
@@ -273,7 +276,8 @@ void Engine::allNotesOff(std::vector<Note>& out) {
 }
 
 void Engine::process(uint32_t frames, double tempo, double songBeats,
-                     bool haveBeats, std::vector<Note>& out) {
+                     bool haveBeats, std::vector<Note>& out, bool loop,
+                     double loopStart, double loopEnd) {
   if (tempo <= 0.0) tempo = 120.0;
   const double bps = tempo / 60.0 / sampleRate;         // beats per sample
   const double gridBeats = std::max(1e-6,
@@ -296,6 +300,23 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
   const double b0 = songBeats;
 
+  // The host's loop, followed INSIDE the block. A host may hand over a buffer
+  // that runs across its loop end and only report the jump in the next one.
+  // Reading the timeline straight on, the samples past the end were steps
+  // after the loop -- a turn further on for Motion -- and the step on the
+  // loop start fired twice: once past the end, again when the jump arrived.
+  // The figure moved on and straight back, and the downbeat doubled. Wrapping
+  // here puts those samples where the host will actually be.
+  //
+  // Only while the block starts inside the loop: started past its end, a host
+  // plays straight on, and so does this.
+  const double loopLen = loopEnd - loopStart;
+  const bool wrapping = haveBeats && loop && loopLen > 1e-9 &&
+                        b0 >= loopStart - 1e-9 && b0 < loopEnd;
+  auto host = [&](double x) {
+    return (wrapping && x >= loopEnd) ? x - loopLen : x;
+  };
+
   // Realign folds the timeline before any index is taken from it, so every
   // lane comes back to the top together every N bars however fast it runs.
   // Free (0) leaves the timeline alone, and a x2 lane keeps walking.
@@ -303,7 +324,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       ? static_cast<double>(realign) * seqLength * gridBeats : 0.0;
 
   for (uint32_t i = 0; i < frames; i++) {
-    double beats = b0 + i * bps;
+    double beats = host(b0 + i * bps);
     if (span > 0.0) beats = std::fmod(beats, span);
     if (beats < 0.0) beats += (span > 0.0 ? span : 0.0);
 
@@ -348,7 +369,9 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
 
   if (!haveBeats) internalBeats = b0 + frames * bps;
-  lastBeats = b0 + frames * bps; haveLast = true;
+  // Where the host will be next, so a wrap this block already followed does
+  // not read as a jump and throw away the flams scheduled across it.
+  lastBeats = host(b0 + frames * bps); haveLast = true;
 
   // Anything this block produced for a later block waits for it. Without this
   // the plugin clamped every late note to the block's last sample: a 40 ms

@@ -309,13 +309,18 @@ function buildSequence(){
         const k = (s * 61 + r * 7 + 1) >>> 0;
         // The engine's weyl01 index: consecutive steps consecutive, ratchet
         // repeats offset by a stride within the same sequence.
-        const wi = s + phase + r * 13;
+        // The wave's Voices values ride its rotated step g, like its pitch and
+        // octave jump, so Rotate moves a note with its length and velocity.
+        // The Anchor does not rotate and keeps its cell. Humanise is Feel and
+        // stays on the grid, like swing. Mirrors Arpeggiator::stepSequencer.
+        const wi = (voice === "m" ? g : s) + phase + r * 13;
+        const ti = s + phase + r * 13;
         ev.push({
           step:s, tone, jump:j, voice, slot:r, slots:n,
           vel:    Math.max(1, Math.min(127, baseVel +
                     (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
           lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
-          nudge:  (rTim > 0 ? weyl01(WEYL_A, wi + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
+          nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
                   + (s % 2 === 1 ? swing : 0),
           // Mutes is a wave control, so the Anchor is never muted.
           muted:  voice === "a" ? false : !!muted,
@@ -743,6 +748,10 @@ handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   });
   handle.addEventListener("pointermove", e => {
     if (dragging) setValue(P.STEPS, fromX(e.clientX));
+  });
+  handle.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(P.STEPS, () => setValue(P.STEPS, PARAMS[P.STEPS].def));
   });
   const end = e => {
     if (!dragging) return;

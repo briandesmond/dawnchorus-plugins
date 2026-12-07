@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 #include <cmath>
+#include <algorithm>
 using namespace Shoal;
 
 static int failures = 0;
@@ -320,10 +321,10 @@ int main() {
         if (!n.on || n.key != 36) continue;
         const long at = (long)i * 128 + n.sampleOffset;
         const int lp2 = (int)(at / loopSamples);
-        /* By STEP, not by sample: a flam's second attack is spread by a Weyl
-           walk on the step so no two flams share a length, and that wobble is
-           meant to keep moving. What must repeat is WHICH hits are accented,
-           ghosted and doubled. */
+        /* By STEP, not by sample: a flam's second attack is spread a little
+           either side of the Timing centre, so its exact sample is not the
+           point. What must repeat is WHICH hits are accented, ghosted and
+           doubled. */
         if (lp2 < 3) pass[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
       }
     }
@@ -347,6 +348,174 @@ int main() {
       }
     }
     check(moved[0] != moved[1], "and Motion on still moves it");
+
+    /* And what moves is the HIT, with its dynamics and flam. Rotate one step
+       per loop: the second pass must be the first, one step later, every hit
+       keeping its accent, ghost, flam and random velocity. These used to be
+       re-chosen with each turn and keyed to the step clock, so the hits slid
+       along and their accents and velocities stayed behind or jumped. */
+    Engine e3; e3.setSampleRate(48000);
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 60;
+    std::vector<std::pair<long, int>> carried[2];
+    for (int i = 0; i < blocks; i++) {
+      e3.readParams(v.data()); out.clear();
+      e3.process(128, tempo, i * bpb, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long at = (long)i * 128 + n.sampleOffset;
+        const int lp2 = (int)(at / loopSamples);
+        if (lp2 >= 2) continue;
+        long st = (at - (long)(lp2 * loopSamples)) / 6000;
+        if (lp2 == 1) st = (st + 31) % 32;          /* undo the one-step turn */
+        carried[lp2].push_back({ st, n.velocity });
+      }
+    }
+    for (auto& c : carried) std::sort(c.begin(), c.end());
+    snprintf(d, sizeof d, "%zu and %zu notes", carried[0].size(), carried[1].size());
+    check(!carried[0].empty() && carried[0] == carried[1],
+          "Rotate carries each hit's dynamics and flam with it", d);
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 0;
+  }
+
+  /* ---- a host loop moves the figure once per turn, and fires once --------
+     Reported in Bitwig: with its loop on, the lanes moved twice at the loop
+     point, the second time right after the first. The host hands over a
+     buffer that runs past its loop end and reports the jump in the next one,
+     so the samples past the end read as steps after the loop -- a turn further
+     on -- and the downbeat fired there and again after the jump.
+
+     Four bars of loop, two passes of the 32-step figure at 1/16, Motion one
+     turn a loop. Every pass of the host loop must be exactly the first 16
+     beats of an unlooped run, and the interface must never be told about a
+     loop past the second. The harness wraps at block ends, as such a host
+     does. */
+  {
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::HITS)]          = 5;
+    v[laneParamId(0, LaneParam::ACCENT)]        = 2;
+    v[laneParamId(0, LaneParam::REPEATS)]       = 1;
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 50;
+    v[laneParamId(0, LaneParam::SOLO)]          = 1;
+    v[laneParamId(0, LaneParam::DRIFT)]         = 1;
+    v[laneParamId(0, LaneParam::CYCLE)]         = 2;
+    const double tempo = 120.0, sr = 48000.0, bps = tempo / 60.0 / sr;
+    const uint32_t block = 100;                 /* does not divide a step */
+    const double hi = 16.0;
+    auto collect = [&](bool looped, int passes, std::vector<std::vector<std::pair<long,int>>>& out2,
+                       int& maxLoop) {
+      Engine e; e.setSampleRate(sr);
+      out2.assign(passes, {});
+      maxLoop = 0;
+      double b = 0.0; int pass = 0;
+      while (pass < passes) {
+        e.readParams(v.data()); out.clear();
+        e.process(block, tempo, b, true, out, looped, 0.0, hi);
+        maxLoop = std::max(maxLoop, e.currentLoop());
+        for (const Note& n : out) {
+          if (!n.on || n.key != 36) continue;
+          double at = b + n.sampleOffset * bps;
+          int pp = pass;
+          if (at >= hi) { at -= hi; pp++; }
+          if (pp < passes)
+            out2[pp].push_back({ std::lround(at * 4.0 * 1000.0), n.velocity });
+        }
+        b += block * bps;
+        if (b >= hi) { b -= hi; pass++; if (!looped) break; }
+      }
+    };
+    std::vector<std::vector<std::pair<long,int>>> plain, looped;
+    int maxPlain = 0, maxLooped = 0;
+    collect(false, 1, plain, maxPlain);
+    collect(true, 4, looped, maxLooped);
+    int bad = 0;
+    for (auto& p : looped) if (p != plain[0]) bad++;
+    char d[128];
+    snprintf(d, sizeof d, "%d of 4 passes differ; %zu notes a pass", bad, plain[0].size());
+    check(!plain[0].empty() && bad == 0, "a host loop plays every pass exactly like the first", d);
+    snprintf(d, sizeof d, "highest loop reported %d", maxLooped);
+    check(maxLooped <= 1, "and the interface never sees a turn past the loop end", d);
+  }
+
+  /* ---- Speed is a multiple of the main Rate ----------------------------- */
+  {
+    auto count = [&](int speed) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::HITS)]  = 32;     /* every step */
+      v[laneParamId(0, LaneParam::SOLO)]  = 1;
+      v[laneParamId(0, LaneParam::SPEED)] = speed;
+      int keys[128] = {0};
+      run(e, v, 0.0, 8.0, out, keys);               /* 8 beats = 32 steps at 1/16 */
+      return keys[36];
+    };
+    const int half = count(0), same = count(1), twice = count(2);
+    char d[96]; snprintf(d, sizeof d, "/2 %d, x1 %d, x2 %d hits in two bars", half, same, twice);
+    check(same == 32 && half == 16 && twice == 64, "Speed /2, x1 and x2 play half, the same and double", d);
+
+    /* Each lane reports its own column, on its own clock, for its own step
+       marker: after 2.1 beats at 1/16 a x1 lane is on column 8, a x2 lane on
+       16 and a /2 lane on 4. */
+    int col[3];
+    for (int sp = 0; sp < 3; sp++) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::SPEED)] = sp;
+      run(e, v, 0.0, 2.1, out);
+      col[sp] = e.laneColumn(0);
+    }
+    snprintf(d, sizeof d, "/2 on %d, x1 on %d, x2 on %d", col[0], col[1], col[2]);
+    check(col[0] == 4 && col[1] == 8 && col[2] == 16, "each lane's step marker walks at the lane's Speed", d);
+  }
+
+  /* ---- Motion turns every lane together, whatever its Speed ------------- */
+  {
+    /* One hit, Rotate forward, Cycle one loop. Cycle counts loops of the
+       MAIN grid, so a x2 lane -- two of its own loops per main loop -- moves
+       its hit one column every second pass of its row: 0 0 1 1 2 2 3 3.
+       Counted on the lane's own steps it moved every pass: 0 1 2 3 ... */
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::HITS)]   = 1;
+    v[laneParamId(0, LaneParam::SOLO)]   = 1;
+    v[laneParamId(0, LaneParam::SPEED)]  = 2;      /* x2 */
+    v[laneParamId(0, LaneParam::DRIFT)]  = 1;
+    v[laneParamId(0, LaneParam::CYCLE)]  = 2;      /* one loop */
+    const double tempo = 120.0, sr = 48000.0, bps = tempo / 60.0 / sr;
+    const double bpb = 128 * bps;
+    int colOfPass[8]; for (int& c : colOfPass) c = -1;
+    for (double b = 0.0; b < 32.0; b += bpb) {
+      e.readParams(v.data()); out.clear();
+      e.process(128, tempo, b, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long ls = std::lround((b + n.sampleOffset * bps) / 0.125);   /* x2 lane step */
+        const int pass = (int)(ls / 32);
+        if (pass < 8 && colOfPass[pass] < 0) colOfPass[pass] = (int)(ls % 32);
+      }
+    }
+    const int want[8] = { 0, 0, 1, 1, 2, 2, 3, 3 };
+    bool ok = true; char d[96]; int at = 0;
+    for (int i = 0; i < 8; i++) { ok = ok && colOfPass[i] == want[i];
+      at += snprintf(d + at, sizeof d - at, "%d ", colOfPass[i]); }
+    check(ok, "Motion turns a x2 lane with the main loop, not its own", d);
+  }
+
+  /* ---- an older state's lane Rate becomes the nearest Speed ---------------- */
+  {
+    /* Old ladder, as time: x1/4, x1/2, x1, x2, x4. Speed is the inverse
+       sense; the two ends no longer exist and fold onto x2 and /2. */
+    const double want[5] = { 2, 2, 1, 0, 0 };
+    bool ok = true;
+    for (int i = 0; i < 5; i++) {
+      double v = i;
+      const int k = ParameterManager::legacyKey("lane3.rate", v);
+      ok = ok && k == (int)laneParamId(2, LaneParam::SPEED) && v == want[i];
+    }
+    double v = 2;
+    ok = ok && ParameterManager::legacyKey("lane9.rate", v) < 0
+            && ParameterManager::legacyKey("lane1.rates", v) < 0
+            && ParameterManager::legacyKey("global.rate", v) < 0;
+    check(ok, "an old lane Rate loads as the nearest Speed");
   }
 
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */

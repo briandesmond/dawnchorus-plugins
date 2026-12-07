@@ -409,6 +409,109 @@ static signed char base[288], moved[288];
               "turned at beat %.2f; cycle is %.0f beats", turnBeat, cycleBeats);
   }
 
+  /* ---- 11. a host loop of two pattern lengths turns Rotate ONCE per pass --
+     Reported: Rate 1/8, Cycle 1 grid, a host loop of eight bars. Each pass of
+     the pattern turned the wave once, but every second pass -- the host's
+     loop point -- turned it twice, a step apart. The re-anchor after the jump
+     took the loop start for the step AFTER the next one, so from then on the
+     turn came a step early, and at the loop end it turned once more before the
+     jump put it back.
+
+     The rotation on any step must be what the SONG position says, so a looped
+     run has to match an unlooped one step for step at the same song beat. The
+     harness wraps at block ends, which is the harder case: the step on the
+     loop start sounds before the host reports the jump. */
+  {
+    static signed char plainL[288], loopL[288];
+    const double lo = 0.0, hi = 32.0;           /* eight bars of 4/4 */
+    const int songSteps = 64;                   /* hi / 0.5 at 1/8 */
+    for (int pass = 0; pass < 2; pass++){
+      fresh(path);
+      hz_param(HZ_ANCHOR_ON, 0.0);
+      hz_param(HZ_STEPS, 32);
+      hz_param(HZ_HUMANIZE, 0.0);
+      hz_param(HZ_WAVE_STEPS, 1.0);
+      hz_param(HZ_SPREAD, 0.0);
+      hz_param(HZ_MUTES, 0.0);
+      hz_param(HZ_SYNC, 1.0);
+      hz_param(HZ_CYCLE, 2);
+      hz_param(HZ_MOTION_ROTATE, 1.0);
+      hz_beatpos = 0.0;
+      if (pass){ hz_loop_lo = lo; hz_loop_hi = hi; }
+      hz_note_on(60);
+      hz_run_steps(pass ? songSteps * 4 : songSteps, 0.125);
+      keyPerStep(0.125, pass ? loopL : plainL, pass ? songSteps * 4 : songSteps);
+    }
+    int wrong = 0, compared = 0, firstWrong = -1;
+    for (int st = 0; st < songSteps * 4; st++){
+      if (loopL[st] < 0) continue;
+      double b = fmod(beatAt[st] - lo + 1e-6, hi - lo);
+      int song = (int)lround(b / 0.5) % songSteps;
+      if (plainL[song] < 0) continue;
+      compared++;
+      if (loopL[st] != plainL[song]){ wrong++; if (firstWrong < 0) firstWrong = st; }
+    }
+    hz_checkf(compared > 150 && wrong == 0,
+              "a host loop turns Rotate once per cycle, never twice",
+              "%d of %d steps off the song's rotation (first at step %d)",
+              wrong, compared, firstWrong);
+  }
+
+  /* ---- 12. a rotated note keeps its length and velocity ------------------
+     Random Length and Random Velocity belong to the note, like its pitch and
+     octave jump. They used to be keyed to the cell, so every turn of Rotate
+     moved the notes along and handed each one the length and velocity of the
+     cell it landed in -- the phrase kept its pitches and changed its shapes.
+
+     Cycle 1 grid: the second pass is the first turned one step. Every note in
+     it must be the note one step earlier in the first pass, in key, velocity
+     and length. */
+  {
+    const int per = PER_STEP[2];
+    fresh(path);
+    hz_param(HZ_ANCHOR_ON, 0.0);
+    hz_param(HZ_STEPS, 32);
+    hz_param(HZ_HUMANIZE, 0.0);
+    hz_param(HZ_WAVE_STEPS, 1.0);
+    hz_param(HZ_SPREAD, 0.0);
+    hz_param(HZ_MUTES, 0.0);
+    hz_param(HZ_SWING, 0.5);
+    hz_param(HZ_RAND_LENGTH, 0.8);
+    hz_param(HZ_RAND_VELOCITY, 0.8);
+    hz_param(HZ_CYCLE, 2);
+    hz_param(HZ_MOTION_ROTATE, 1.0);
+    hz_note_on(60);
+    hz_run_steps(per * 2 + 4, 0.125);
+    const double sps = hz_sps(0.125);
+    static int key[2][32], vel[2][32]; static long len[2][32];
+    for (int p = 0; p < 2; p++) for (int s2 = 0; s2 < 32; s2++){ key[p][s2] = -1; len[p][s2] = -1; }
+    for (int i = 0; i < hz_nev; i++){
+      if (!hz_ev[i].on) continue;
+      long st = (long)(hz_ev[i].at / sps);
+      if (st < 0 || st >= 2 * per) continue;
+      long off = -1;
+      for (int j = i + 1; j < hz_nev; j++)
+        if (!hz_ev[j].on && hz_ev[j].id == hz_ev[i].id){ off = hz_ev[j].at; break; }
+      const int p = (int)(st / per), s2 = (int)(st % per);
+      key[p][s2] = hz_ev[i].key; vel[p][s2] = hz_ev[i].vel;
+      len[p][s2] = off < 0 ? -1 : off - hz_ev[i].at;
+    }
+    int wrong = 0, compared = 0, lens = 0, vels = 0;
+    for (int s2 = 0; s2 < per; s2++){
+      const int from = (s2 + per - 1) % per;   /* turned one step forward */
+      if (key[1][s2] < 0 || key[0][from] < 0) continue;
+      if (len[1][s2] < 0 || len[0][from] < 0) continue;
+      compared++;
+      if (key[1][s2] != key[0][from] || vel[1][s2] != vel[0][from]
+          || labs(len[1][s2] - len[0][from]) > 1) wrong++;
+      if (len[0][s2] != len[0][from]) lens++;
+      if (vel[0][s2] != vel[0][from]) vels++;
+    }
+    hz_checkf(compared > 8 && lens > 0 && vels > 0 && wrong == 0,
+              "Rotate carries each note's length and velocity with it",
+              "%d of %d notes changed shape when turned", wrong, compared);
+  }
+
   hz_shutdown();
   return hz_report();
 }

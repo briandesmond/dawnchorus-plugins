@@ -238,7 +238,14 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   double tempo = 120.0;
   bool playing = true, haveBeats = false;
   double beats = 0.0;
+  bool looping = false;
+  double loopStart = 0.0, loopEnd = 0.0;
   if (p->transport) {
+    looping = (p->transport->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE) != 0;
+    loopStart = static_cast<double>(p->transport->loop_start_beats)
+              / static_cast<double>(CLAP_BEATTIME_FACTOR);
+    loopEnd   = static_cast<double>(p->transport->loop_end_beats)
+              / static_cast<double>(CLAP_BEATTIME_FACTOR);
     if (p->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) tempo = p->transport->tempo;
     playing = (p->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
     if (p->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) {
@@ -263,7 +270,8 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
     // did briefly -- buys "play always starts the beat" and costs every one of
     // those. The timeline is the better master.
     wasPlaying = true;
-    engine.process(p->frames_count, tempo, beats, haveBeats, notes);
+    engine.process(p->frames_count, tempo, beats, haveBeats, notes,
+                   looping, loopStart, loopEnd);
   } else {
     // Stopped: close anything still sounding rather than leaving it hanging.
     // A drum lane holding a note across a transport stop is the one thing a
@@ -303,6 +311,7 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   for (int L = 0; L < LANES; L++) {
     laneSeq[L].store(engine.fireSeq(L), std::memory_order_relaxed);
     lanePos[L].store(engine.firePos(L), std::memory_order_relaxed);
+    laneCol[L].store(engine.laneColumn(L), std::memory_order_relaxed);
   }
   return CLAP_PROCESS_CONTINUE;
 }
@@ -355,6 +364,8 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
     double v = 0.0;
     if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
     const std::string id = line.substr(0, sp);
+    const int legacy = ParameterManager::legacyKey(id.c_str(), v);
+    if (legacy >= 0) { next[static_cast<size_t>(legacy)] = v; continue; }
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
       if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
@@ -455,7 +466,7 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
   snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
   const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
     LaneParam::NOTE, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
-    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::RATE
+    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::SPEED
   };
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
     page->param_ids[i] = stableId(laneParamId(lane, order[i]));

@@ -57,10 +57,15 @@ public:
   int getCurrentStep() const { return currentStep; }
 
   // songPosBeats is the host timeline in quarter notes.
-  void setTransportInfo(double songPosBeats, bool isPlaying, bool valid);
+  // loop / loopStart / loopEnd: the host's loop region, when it has one on.
+  void setTransportInfo(double songPosBeats, bool isPlaying, bool valid,
+                        bool loop = false, double loopStartBeats = 0.0,
+                        double loopEndBeats = 0.0);
 
 private:
   int driftOffset() const;
+  long long nextSongStep(double posBeats, double beatsPerStep) const;
+  void wrapAtHostLoop();
 public:
 
 private:
@@ -108,6 +113,8 @@ private:
   bool wasPlaying;
   double songPosBeats = 0.0;
   bool songPosValid = false;
+  bool loopActive = false;
+  double loopStart = 0.0, loopEnd = 0.0;
   // The song step the pattern was armed to, when there was a transport to arm
   // against. Rotate counts from here so its turns belong to the song.
   long long songStepAtStart = 0;

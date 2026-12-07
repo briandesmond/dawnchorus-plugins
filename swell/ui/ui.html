@@ -987,36 +987,6 @@
   </div>
 
   <div class="row" id="bottom">
-    <div class="panel" id="note">
-      <div class="phead"><div class="ptitle">Voices</div></div>
-      <div class="pbody">
-        <div class="ctlrow">
-          <div id="k-len"></div><div id="k-rlen"></div>
-          <div id="k-vel"></div><div id="k-rvel"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- The two dice: how many times a step fires, and whether it sounds at all
-         this pass. Both read 0% = nothing happens, like every other chance
-         control here -- which is why Chance became Skip. -->
-    <div class="panel" id="timing">
-      <div class="phead"><div class="ptitle">Feel</div></div>
-      <div class="pbody"><div class="ctlrow">
-        <div id="k-swing"></div><div id="k-hum"></div>
-      </div></div>
-    </div>
-
-    <!-- Octave Spread moves the wave and never the Anchor, which holds the root
-         on one rung by design -- so Range carries the wave mark, and sits with
-         the other wave-only sections at the right of the row. -->
-    <div class="panel" id="variation">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
-      <div class="pbody"><div class="ctlrow">
-        <div id="k-spread"></div><div id="k-roct"></div>
-      </div></div>
-    </div>
-
     <!-- Which of the grid's steps the wave plays on. Steps lays down k hits,
          spread Euclidean; Mutes drops m of those, spread Euclidean across the
          hits themselves. One decision, so one panel -- they were two
@@ -1029,11 +999,43 @@
       </div></div>
     </div>
 
-    <!-- And how it travels on its own. -->
+    <!-- And how it travels on its own. The row reads pattern, then note,
+         then time: Steps and Motion shape the pattern, Voices and Range shape
+         each note (and travel with it), Feel places notes on the grid. Shoal's
+         row follows the same order. -->
     <div class="panel" id="chance">
       <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-drift"></div><div id="k-cycle"></div>
+      </div></div>
+    </div>
+
+    <div class="panel" id="note">
+      <div class="phead"><div class="ptitle">Voices</div></div>
+      <div class="pbody">
+        <div class="ctlrow">
+          <div id="k-len"></div><div id="k-rlen"></div>
+          <div id="k-vel"></div><div id="k-rvel"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Octave Spread moves the wave and never the Anchor, which holds the root
+         on one rung by design -- so Range carries the wave mark. -->
+    <div class="panel" id="variation">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-spread"></div><div id="k-roct"></div>
+      </div></div>
+    </div>
+
+    <!-- The two dice: how many times a step fires, and whether it sounds at all
+         this pass. Both read 0% = nothing happens, like every other chance
+         control here -- which is why Chance became Skip. -->
+    <div class="panel" id="timing">
+      <div class="phead"><div class="ptitle">Feel</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-swing"></div><div id="k-hum"></div>
       </div></div>
     </div>
   </div>
@@ -1688,13 +1690,18 @@ function buildSequence(){
         const k = (s * 61 + r * 7 + 1) >>> 0;
         // The engine's weyl01 index: consecutive steps consecutive, ratchet
         // repeats offset by a stride within the same sequence.
-        const wi = s + phase + r * 13;
+        // The wave's Voices values ride its rotated step g, like its pitch and
+        // octave jump, so Rotate moves a note with its length and velocity.
+        // The Anchor does not rotate and keeps its cell. Humanise is Feel and
+        // stays on the grid, like swing. Mirrors Arpeggiator::stepSequencer.
+        const wi = (voice === "m" ? g : s) + phase + r * 13;
+        const ti = s + phase + r * 13;
         ev.push({
           step:s, tone, jump:j, voice, slot:r, slots:n,
           vel:    Math.max(1, Math.min(127, baseVel +
                     (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
           lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
-          nudge:  (rTim > 0 ? weyl01(WEYL_A, wi + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
+          nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
                   + (s % 2 === 1 ? swing : 0),
           // Mutes is a wave control, so the Anchor is never muted.
           muted:  voice === "a" ? false : !!muted,
@@ -2122,6 +2129,10 @@ handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   });
   handle.addEventListener("pointermove", e => {
     if (dragging) setValue(P.STEPS, fromX(e.clientX));
+  });
+  handle.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(P.STEPS, () => setValue(P.STEPS, PARAMS[P.STEPS].def));
   });
   const end = e => {
     if (!dragging) return;
