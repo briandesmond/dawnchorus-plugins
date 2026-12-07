@@ -32,7 +32,7 @@ static int run(Engine& e, std::vector<double>& v, double startBeat, double beats
   for (double b = startBeat; b < startBeat + beats; b += beatsPerBlock) {
     e.readParams(v.data());
     out.clear();
-    e.process(block, tempo, b, true, out, looped, 0.0, hi);
+    e.process(block, tempo, b, true, out);
     for (const Note& n : out) if (n.on) { ons++; if (perKey) perKey[n.key]++; }
   }
   return ons;
