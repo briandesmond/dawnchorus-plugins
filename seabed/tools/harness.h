@@ -64,6 +64,10 @@ static long     hz_clock   = 0;     /* absolute samples handed to process() */
    from the sample clock would make a tempo change teleport the timeline, which
    no host does and which would hide exactly the drift a tempo test looks for. */
 static double   hz_beatpos = 0.0;
+/* A host loop region, in beats. Off while hi <= lo. Wrapped at the END of a
+   block, so the block that crosses the loop end runs on past it -- the way a
+   host that does not split its buffer at the loop point delivers it. */
+static double   hz_loop_lo = 0.0, hz_loop_hi = 0.0;
 
 /* Samples per step for a given Rate parameter, at the harness tempo and rate.
    Rate is a fraction of a WHOLE note, so 0.125 is an eighth. */
@@ -177,6 +181,7 @@ static void hz_boot(const char* path){
      shorter than a step at any rate these tests use, so no note changes
      column. */
   hz_clock = 0; hz_beatpos = -0.08; hz_nev = 0; hz_nin = 0;
+  hz_loop_lo = hz_loop_hi = 0.0;
 }
 
 /* Put the transport back where hz_boot left it, without restarting the plugin.
@@ -228,11 +233,20 @@ static void hz_block(void){
     hz_tr.flags = CLAP_TRANSPORT_HAS_TEMPO | (hz_playing ? CLAP_TRANSPORT_IS_PLAYING : 0);
     hz_tr.song_pos_beats = 0;
   }
+  if (hz_loop_hi > hz_loop_lo){
+    hz_tr.flags |= CLAP_TRANSPORT_IS_LOOP_ACTIVE;
+    hz_tr.loop_start_beats = (clap_beattime)(hz_loop_lo * CLAP_BEATTIME_FACTOR);
+    hz_tr.loop_end_beats   = (clap_beattime)(hz_loop_hi * CLAP_BEATTIME_FACTOR);
+  } else {
+    hz_tr.loop_start_beats = hz_tr.loop_end_beats = 0;
+  }
   hz_tr.tempo = hz_tempo;
   hz_plugin->process(hz_plugin, &hz_pr);
   hz_nin = 0;
   hz_clock   += (long)hz_frames;
   hz_beatpos += (hz_frames / hz_sr) * (hz_tempo / 60.0);
+  if (hz_loop_hi > hz_loop_lo && hz_beatpos >= hz_loop_hi)
+    hz_beatpos -= hz_loop_hi - hz_loop_lo;
 }
 static void hz_run_blocks(long n){ for (long i = 0; i < n; i++) hz_block(); }
 /* Run for approximately n steps at the given Rate. */

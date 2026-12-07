@@ -70,7 +70,31 @@ void Arpeggiator::computeSamplesPerStep() {
   samplesPerStep = samplesPerWhole * static_cast<double>(rate);
 }
 
-void Arpeggiator::setTransportInfo(double posBeats, bool isPlaying, bool valid) {
+// The song step that the NEXT step of this sequencer will sound on, with the
+// transport at posBeats.
+//
+// Read from the sequencer's own clock, not from the transport alone. The step
+// about to sound is (samplesPerStep - sampleCounter) samples away, so its song
+// position is posBeats plus that distance; rounding lands it on its line.
+//
+// This used to be floor(pos) + 1: "the step the transport is INSIDE, plus
+// one". That holds only when the transport is strictly inside a step. A host
+// loop puts the transport EXACTLY on a line -- the loop start -- and there the
+// step that sounds next is that line, not the one after it. Every loop of the
+// host therefore pushed Rotate one step early: it turned on the last step of
+// the pattern instead of the first, and at the host's loop point it turned
+// again and came straight back. That was the second redraw.
+long long Arpeggiator::nextSongStep(double posBeats, double beatsPerStep) const {
+  if (samplesPerStep <= 0.0)
+    return static_cast<long long>(std::floor(posBeats / beatsPerStep)) + 1;
+  const double untilNext = std::max(0.0, samplesPerStep - sampleCounter);
+  return static_cast<long long>(
+      std::llround(posBeats / beatsPerStep + untilNext / samplesPerStep));
+}
+
+void Arpeggiator::setTransportInfo(double posBeats, bool isPlaying, bool valid,
+                                   bool loop, double loopStartBeats,
+                                   double loopEndBeats) {
   if (!isPlaying && wasPlaying) {
     currentStep = 0;
     sampleCounter = 0.0;
@@ -92,17 +116,13 @@ void Arpeggiator::setTransportInfo(double posBeats, bool isPlaying, bool valid) 
   if (valid && songPosValid && songStepKnown && hadNotes && beatsPerStep > 0.0) {
     const double delta = posBeats - songPosBeats;
     if (delta < -1e-6 || delta > 1.0) {
-      // +1 for the same reason rephaseToBeat carries one: floor() is the step
-      // the transport is INSIDE, and the step that actually sounds next is the
-      // one after it. Without it the turn landed half a beat early -- one step
-      // at 1/8 -- which is precisely the off-by-one this engine has produced
-      // three times now under three different names.
-      const long long whole =
-          static_cast<long long>(std::floor(posBeats / beatsPerStep));
-      songStepAtStart = whole + 1 - stepsElapsed;
+      songStepAtStart = nextSongStep(posBeats, beatsPerStep) - stepsElapsed;
     }
   }
 
+  loopActive = valid && loop && loopEndBeats > loopStartBeats;
+  loopStart = loopStartBeats;
+  loopEnd = loopEndBeats;
   wasPlaying = isPlaying;
   songPosBeats = posBeats;
   songPosValid = valid;
@@ -289,6 +309,7 @@ void Arpeggiator::stepSequencer() {
   // Rotate plus whatever Drift is adding this loop. Everything the wave does --
   // its gate, its slot, its octave jumps, its ratchets -- keys off this single
   // number, so the phrase moves as one piece.
+  wrapAtHostLoop();
   const int thisDrift = driftOffset();
   const int effRotate = thisDrift;
 
@@ -775,6 +796,28 @@ const double Arpeggiator::DRIFT_CYCLES[6] = { 0.25, 0.5, 1.0, 2.0, 3.0, 4.0 };
 //
 // The count resets with each new chord, because loopCount does -- press again
 // and the walk starts from where you left the Rotate knob.
+// A step that lands on or past the host's loop end sounds at the loop START.
+//
+// The host only tells us it looped in the block AFTER the wrap. When the wrap
+// falls inside a block, the step on the loop start is played before that news
+// arrives, and it was reckoned at the song step past the loop end -- one turn
+// further on -- then put back a step later when the jump was seen. Two turns in
+// a step, on every pass of the host loop. Using the loop region the host
+// already reports moves the anchor before the step is played instead.
+void Arpeggiator::wrapAtHostLoop() {
+  if (!loopActive || !songStepKnown || !songPosValid) return;
+  const double beatsPerStep = static_cast<double>(rate) * 4.0;
+  if (beatsPerStep <= 0.0) return;
+  // Only when the transport is inside the loop. Started past its end, a host
+  // plays straight on, and so must we.
+  if (songPosBeats < loopStart - 1e-6 || songPosBeats >= loopEnd) return;
+  const long long here = songStepAtStart + stepsElapsed;
+  const double beat = static_cast<double>(here) * beatsPerStep;
+  if (beat < loopEnd - 1e-6) return;
+  const double wrapped = loopStart + (beat - loopEnd);
+  songStepAtStart = std::llround(wrapped / beatsPerStep) - stepsElapsed;
+}
+
 int Arpeggiator::driftOffset() const {
   if (waveDrift == 0) return 0;
 

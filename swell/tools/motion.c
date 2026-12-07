@@ -409,6 +409,54 @@ static signed char base[288], moved[288];
               "turned at beat %.2f; cycle is %.0f beats", turnBeat, cycleBeats);
   }
 
+  /* ---- 11. a host loop of two pattern lengths turns Rotate ONCE per pass --
+     Reported: Rate 1/8, Cycle 1 grid, a host loop of eight bars. Each pass of
+     the pattern turned the wave once, but every second pass -- the host's
+     loop point -- turned it twice, a step apart. The re-anchor after the jump
+     took the loop start for the step AFTER the next one, so from then on the
+     turn came a step early, and at the loop end it turned once more before the
+     jump put it back.
+
+     The rotation on any step must be what the SONG position says, so a looped
+     run has to match an unlooped one step for step at the same song beat. The
+     harness wraps at block ends, which is the harder case: the step on the
+     loop start sounds before the host reports the jump. */
+  {
+    static signed char plainL[288], loopL[288];
+    const double lo = 0.0, hi = 32.0;           /* eight bars of 4/4 */
+    const int songSteps = 64;                   /* hi / 0.5 at 1/8 */
+    for (int pass = 0; pass < 2; pass++){
+      fresh(path);
+      hz_param(HZ_ANCHOR_ON, 0.0);
+      hz_param(HZ_STEPS, 32);
+      hz_param(HZ_HUMANIZE, 0.0);
+      hz_param(HZ_WAVE_STEPS, 1.0);
+      hz_param(HZ_SPREAD, 0.0);
+      hz_param(HZ_MUTES, 0.0);
+      hz_param(HZ_SYNC, 1.0);
+      hz_param(HZ_CYCLE, 2);
+      hz_param(HZ_MOTION_ROTATE, 1.0);
+      hz_beatpos = 0.0;
+      if (pass){ hz_loop_lo = lo; hz_loop_hi = hi; }
+      hz_note_on(60);
+      hz_run_steps(pass ? songSteps * 4 : songSteps, 0.125);
+      keyPerStep(0.125, pass ? loopL : plainL, pass ? songSteps * 4 : songSteps);
+    }
+    int wrong = 0, compared = 0, firstWrong = -1;
+    for (int st = 0; st < songSteps * 4; st++){
+      if (loopL[st] < 0) continue;
+      double b = fmod(beatAt[st] - lo + 1e-6, hi - lo);
+      int song = (int)lround(b / 0.5) % songSteps;
+      if (plainL[song] < 0) continue;
+      compared++;
+      if (loopL[st] != plainL[song]){ wrong++; if (firstWrong < 0) firstWrong = st; }
+    }
+    hz_checkf(compared > 150 && wrong == 0,
+              "a host loop turns Rotate once per cycle, never twice",
+              "%d of %d steps off the song's rotation (first at step %d)",
+              wrong, compared, firstWrong);
+  }
+
   hz_shutdown();
   return hz_report();
 }
