@@ -457,6 +457,61 @@ static signed char base[288], moved[288];
               wrong, compared, firstWrong);
   }
 
+  /* ---- 12. a rotated note keeps its length and velocity ------------------
+     Random Length and Random Velocity belong to the note, like its pitch and
+     octave jump. They used to be keyed to the cell, so every turn of Rotate
+     moved the notes along and handed each one the length and velocity of the
+     cell it landed in -- the phrase kept its pitches and changed its shapes.
+
+     Cycle 1 grid: the second pass is the first turned one step. Every note in
+     it must be the note one step earlier in the first pass, in key, velocity
+     and length. */
+  {
+    const int per = PER_STEP[2];
+    fresh(path);
+    hz_param(HZ_ANCHOR_ON, 0.0);
+    hz_param(HZ_STEPS, 32);
+    hz_param(HZ_HUMANIZE, 0.0);
+    hz_param(HZ_WAVE_STEPS, 1.0);
+    hz_param(HZ_SPREAD, 0.0);
+    hz_param(HZ_MUTES, 0.0);
+    hz_param(HZ_SWING, 0.5);
+    hz_param(HZ_RAND_LENGTH, 0.8);
+    hz_param(HZ_RAND_VELOCITY, 0.8);
+    hz_param(HZ_CYCLE, 2);
+    hz_param(HZ_MOTION_ROTATE, 1.0);
+    hz_note_on(60);
+    hz_run_steps(per * 2 + 4, 0.125);
+    const double sps = hz_sps(0.125);
+    static int key[2][32], vel[2][32]; static long len[2][32];
+    for (int p = 0; p < 2; p++) for (int s2 = 0; s2 < 32; s2++){ key[p][s2] = -1; len[p][s2] = -1; }
+    for (int i = 0; i < hz_nev; i++){
+      if (!hz_ev[i].on) continue;
+      long st = (long)(hz_ev[i].at / sps);
+      if (st < 0 || st >= 2 * per) continue;
+      long off = -1;
+      for (int j = i + 1; j < hz_nev; j++)
+        if (!hz_ev[j].on && hz_ev[j].id == hz_ev[i].id){ off = hz_ev[j].at; break; }
+      const int p = (int)(st / per), s2 = (int)(st % per);
+      key[p][s2] = hz_ev[i].key; vel[p][s2] = hz_ev[i].vel;
+      len[p][s2] = off < 0 ? -1 : off - hz_ev[i].at;
+    }
+    int wrong = 0, compared = 0, lens = 0, vels = 0;
+    for (int s2 = 0; s2 < per; s2++){
+      const int from = (s2 + per - 1) % per;   /* turned one step forward */
+      if (key[1][s2] < 0 || key[0][from] < 0) continue;
+      if (len[1][s2] < 0 || len[0][from] < 0) continue;
+      compared++;
+      if (key[1][s2] != key[0][from] || vel[1][s2] != vel[0][from]
+          || labs(len[1][s2] - len[0][from]) > 1) wrong++;
+      if (len[0][s2] != len[0][from]) lens++;
+      if (vel[0][s2] != vel[0][from]) vels++;
+    }
+    hz_checkf(compared > 8 && lens > 0 && vels > 0 && wrong == 0,
+              "Rotate carries each note's length and velocity with it",
+              "%d of %d notes changed shape when turned", wrong, compared);
+  }
+
   hz_shutdown();
   return hz_report();
 }

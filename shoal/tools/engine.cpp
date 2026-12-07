@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 #include <cmath>
+#include <algorithm>
 using namespace Shoal;
 
 static int failures = 0;
@@ -320,10 +321,10 @@ int main() {
         if (!n.on || n.key != 36) continue;
         const long at = (long)i * 128 + n.sampleOffset;
         const int lp2 = (int)(at / loopSamples);
-        /* By STEP, not by sample: a flam's second attack is spread by a Weyl
-           walk on the step so no two flams share a length, and that wobble is
-           meant to keep moving. What must repeat is WHICH hits are accented,
-           ghosted and doubled. */
+        /* By STEP, not by sample: a flam's second attack is spread a little
+           either side of the Timing centre, so its exact sample is not the
+           point. What must repeat is WHICH hits are accented, ghosted and
+           doubled. */
         if (lp2 < 3) pass[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
       }
     }
@@ -347,6 +348,33 @@ int main() {
       }
     }
     check(moved[0] != moved[1], "and Motion on still moves it");
+
+    /* And what moves is the HIT, with its dynamics and flam. Rotate one step
+       per loop: the second pass must be the first, one step later, every hit
+       keeping its accent, ghost, flam and random velocity. These used to be
+       re-chosen with each turn and keyed to the step clock, so the hits slid
+       along and their accents and velocities stayed behind or jumped. */
+    Engine e3; e3.setSampleRate(48000);
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 60;
+    std::vector<std::pair<long, int>> carried[2];
+    for (int i = 0; i < blocks; i++) {
+      e3.readParams(v.data()); out.clear();
+      e3.process(128, tempo, i * bpb, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long at = (long)i * 128 + n.sampleOffset;
+        const int lp2 = (int)(at / loopSamples);
+        if (lp2 >= 2) continue;
+        long st = (at - (long)(lp2 * loopSamples)) / 6000;
+        if (lp2 == 1) st = (st + 31) % 32;          /* undo the one-step turn */
+        carried[lp2].push_back({ st, n.velocity });
+      }
+    }
+    for (auto& c : carried) std::sort(c.begin(), c.end());
+    snprintf(d, sizeof d, "%zu and %zu notes", carried[0].size(), carried[1].size());
+    check(!carried[0].empty() && carried[0] == carried[1],
+          "Rotate carries each hit's dynamics and flam with it", d);
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 0;
   }
 
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */

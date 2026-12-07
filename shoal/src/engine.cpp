@@ -122,12 +122,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // Reckoned in STEPS against the full 32-step figure, never against Length:
   // dragging the handle must not change how far the walk has come.
   int rot = ln.rotate;
-  // How many turns the figure has taken. Zero unless Motion is on -- and it is
-  // what the choosers below index by, so with Motion off a pass is identical to
-  // the one before it. They used to index by the loop counter, which meant the
-  // accents, ghosts and flams wandered to different hits every loop while the
-  // hits stood still: a lane visibly moving with Rotate off. Motion is the only
-  // control allowed to change a pattern over time, and now it is.
+  // How many turns the figure has taken. Zero unless Motion is on. It moves
+  // the figure and nothing else: the choosers below key on the hit, so its
+  // accent, ghost and flam travel with it instead of being re-chosen per turn.
   long long turn = 0;
   if (drift[lane] != 0) {
     const int perStep = std::max(1, static_cast<int>(
@@ -173,9 +170,15 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // renders identically whether you played into it or dropped the playhead on
   // it, and identically again offline, with no random state to save.
 
+  // Dynamics and Flam belong to the HIT, not to the cell or the turn. ord is
+  // the hit's rank in the figure, and the figure is what Rotate moves, so
+  // choosing by ord alone lets an accented hit stay accented as it travels.
+  // These used to be re-chosen with every turn of Motion, so the hits slid
+  // along and their accents, ghosts and flams jumped to different hits.
+  constexpr long long NOTE = 0;
   const bool hard = ln.accent > 0 &&
       chosen(std::min(ln.accent, k), k, ord, WEYL_B,
-             static_cast<int>(Stream::ACCENT) * LANES + lane, turn);
+             static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE);
 
   // Ghosts converts hits into ghost notes the way Accent converts hits into
   // accents: Ghosts of the k hits, chosen by the same mechanism on its own
@@ -187,10 +190,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const int nAcc = std::min(ln.accent, k);
     int accBefore = 0;
     for (int o = 0; o < ord; o++)
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, turn)) accBefore++;
+      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE)) accBefore++;
     const int nonAcc = k - nAcc;
     ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
-                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, turn);
+                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, NOTE);
   }
 
   s.firePos = pos;
@@ -209,7 +212,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // burst with the count drawn at random, which is a roll, not a flam.
   const bool flam = ln.repeats > 0 &&
       chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, turn);
+             static_cast<int>(Stream::REPEATS) * LANES + lane, NOTE);
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and
@@ -221,7 +224,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const double t     = ln.flamTime / 100.0;
     const double centre = floor + (half - floor) * t;
     const double w = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, s.step)) * 2.0 - 1.0;
+        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, pos)) * 2.0 - 1.0;
     split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
@@ -257,7 +260,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
             :         ln.velocity;
     if (ln.randVel > 0) {
       const double w = weyl01(WEYL_A, weylIndex(
-          static_cast<int>(Stream::RAND_VEL) * LANES + lane, s.step + r)) * 2.0 - 1.0;
+          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos + r)) * 2.0 - 1.0;
       vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
     }
     const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));

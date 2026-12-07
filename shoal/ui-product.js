@@ -755,9 +755,13 @@ function paint(){
         if (!F.fig[pos]) continue;
 
         const ord = hitsBefore(F.fig, pos);
+        /* Dynamics and Flam are the HIT's: keyed on its rank and figure step,
+           which Rotate carries, never on the column or Motion's turn. So a hit
+           keeps its accent, ghost, flam and velocity as it travels. Swing and
+           Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
         const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, turn);
+          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
@@ -765,19 +769,19 @@ function paint(){
           const nAcc = Math.min(F.accent, F.k);
           let accBefore = 0;
           for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, turn)) accBefore++;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
           const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, turn);
+          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: nested Euclid, rotated per loop.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, turn);
+          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);
         let split = 0;
         if (flam){
           const centre = 0.06 + 0.44 * (F.flamTime / 100);
-          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, p)) * 2 - 1;
+          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
           split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
         }
         const reps = flam ? 2 : 1;
@@ -811,7 +815,7 @@ function paint(){
           // engine.cpp does it -- same stream, same slope, same +/-45 range.
           // Without this the knob moved what you HEARD and nothing you SAW.
           if (F.randVel > 0)
-            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, p + r)) * 2 - 1) * (F.randVel / 100) * 45);
+            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos + r)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.

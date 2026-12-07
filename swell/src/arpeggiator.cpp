@@ -372,7 +372,13 @@ void Arpeggiator::stepSequencer() {
   const double swing = (currentStep % 2 == 1)
       ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
 
-  auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice) {
+  // noteStep: the step whose Voices values this note carries. The Anchor's
+  // own cell; for the wave, the ROTATED step, the one its pitch, gate and
+  // octave jump already come from. Keyed on the cell instead, a note that
+  // Rotate moved took on the length and velocity of whatever cell it landed
+  // in, so the phrase kept its notes but changed their shapes every turn.
+  auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice,
+                  int noteStep) {
     if (events.empty()) return;
 
     int slots = 1;
@@ -388,7 +394,10 @@ void Arpeggiator::stepSequencer() {
       // stops three loud notes landing in a row, not the distribution alone.
       // A ratchet's repeats are offset by a stride rather than given their own
       // sequence, so they differ from each other without breaking that order.
-      const long long wi = static_cast<long long>(currentStep) + phase
+      const long long wi = static_cast<long long>(noteStep) + phase
+                         + static_cast<long long>(i) * 13;
+      // Humanise is Feel, like swing: it belongs to the grid, not the note.
+      const long long ti = static_cast<long long>(currentStep) + phase
                          + static_cast<long long>(i) * 13;
 
       // Random Velocity: +/- up to 45 either side, scaled by the amount.
@@ -462,7 +471,7 @@ void Arpeggiator::stepSequencer() {
         // index selects a Weyl stream, so Timing is its own sequence and not a
         // rotation of Velocity's. This was the last hashed draw in either
         // product; every chance in Swell and Shoal is now Weyl or Euclid.
-        delay += weyl01(WEYL_A, wi + (1 << 20)) * weylTiming * slotSamples * 0.33;
+        delay += weyl01(WEYL_A, ti + (1 << 20)) * weylTiming * slotSamples * 0.33;
       }
 
       // Scheduled, not emitted. `delay` is measured from this step boundary and
@@ -473,8 +482,8 @@ void Arpeggiator::stepSequencer() {
     }
   };
 
-  emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR);
-  emit(movementEvents, movementNoteLength, Voice::MOVEMENT);
+  emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   currentStep);
+  emit(movementEvents, movementNoteLength, Voice::MOVEMENT, waveStep);
 
   settling = false;          // the pattern is under way; stop gathering
   lastFired = currentStep;
