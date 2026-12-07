@@ -436,6 +436,41 @@ int main() {
     check(maxLooped <= 1, "and the interface never sees a turn past the loop end", d);
   }
 
+  /* ---- Speed is a multiple of the main Rate ----------------------------- */
+  {
+    auto count = [&](int speed) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::HITS)]  = 32;     /* every step */
+      v[laneParamId(0, LaneParam::SOLO)]  = 1;
+      v[laneParamId(0, LaneParam::SPEED)] = speed;
+      int keys[128] = {0};
+      run(e, v, 0.0, 8.0, out, keys);               /* 8 beats = 32 steps at 1/16 */
+      return keys[36];
+    };
+    const int half = count(0), same = count(1), twice = count(2);
+    char d[96]; snprintf(d, sizeof d, "/2 %d, x1 %d, x2 %d hits in two bars", half, same, twice);
+    check(same == 32 && half == 16 && twice == 64, "Speed /2, x1 and x2 play half, the same and double", d);
+  }
+
+  /* ---- an older state's lane Rate becomes the nearest Speed ---------------- */
+  {
+    /* Old ladder, as time: x1/4, x1/2, x1, x2, x4. Speed is the inverse
+       sense; the two ends no longer exist and fold onto x2 and /2. */
+    const double want[5] = { 2, 2, 1, 0, 0 };
+    bool ok = true;
+    for (int i = 0; i < 5; i++) {
+      double v = i;
+      const int k = ParameterManager::legacyKey("lane3.rate", v);
+      ok = ok && k == (int)laneParamId(2, LaneParam::SPEED) && v == want[i];
+    }
+    double v = 2;
+    ok = ok && ParameterManager::legacyKey("lane9.rate", v) < 0
+            && ParameterManager::legacyKey("lane1.rates", v) < 0
+            && ParameterManager::legacyKey("global.rate", v) < 0;
+    check(ok, "an old lane Rate loads as the nearest Speed");
+  }
+
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */
   {
     /* Bar three renders the same whether you played into it or paused at it and

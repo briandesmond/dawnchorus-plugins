@@ -363,6 +363,8 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
     double v = 0.0;
     if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
     const std::string id = line.substr(0, sp);
+    const int legacy = ParameterManager::legacyKey(id.c_str(), v);
+    if (legacy >= 0) { next[static_cast<size_t>(legacy)] = v; continue; }
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
       if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
@@ -463,7 +465,7 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
   snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
   const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
     LaneParam::NOTE, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
-    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::RATE
+    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::SPEED
   };
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
     page->param_ids[i] = stableId(laneParamId(lane, order[i]));

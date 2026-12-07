@@ -34,7 +34,9 @@ enum class LaneParam : uint32_t {
   //
   // No gate Length: a drum is a one-shot and the instrument owns its decay, so
   // the control did nothing you could hear on a normal kit.
-  MUTE = 0, SOLO, NOTE, HITS, MUTES, ROTATE, REPEATS, ACCENT, RATE,
+  // ROTATE is shown as Shift and SPEED was Rate. Both keep their slot, so
+  // their host ids do not move; see stableId below.
+  MUTE = 0, SOLO, NOTE, HITS, MUTES, ROTATE, REPEATS, ACCENT, SPEED,
   VELOCITY, RAND_VELOCITY, SWING, HUMANIZE, DRIFT, CYCLE,
   // Where a flam's second attack lands. Appended rather than placed beside
   // REPEATS so no existing parameter id moves; state loads by name anyway.
@@ -106,6 +108,11 @@ public:
   static uint32_t getCount() { return TOTAL_PARAMS; }
   static void valueToString(uint32_t id, double v, char* out, size_t outSize);
   static bool stringToValue(uint32_t id, const char* str, double& out);
+  // A key written by an older version, translated: the parameter index it
+  // now feeds, with v converted in place. -1 if the key is not a legacy one.
+  // laneN.rate was a 5-step time ladder (x1/4 .. x4); it is laneN.speed now,
+  // three steps, and the two ends fold onto the nearest that still exists.
+  static int legacyKey(const char* key, double& v);
 
 private:
   static void initialize();

@@ -238,6 +238,8 @@
        so raising it to a power darkens twice. 1 -> 0.35, 64 -> 0.68, 127 -> 1. */
     opacity:calc(.35 + .65 * var(--vel,1))}
   .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor)}
+  /* A faster lane's hit: a tick where it lands, not a smaller square. */
+  .note.tick{width:3px;border-radius:1px}
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
      bar on the edge the note travelled toward: same note, same size, same

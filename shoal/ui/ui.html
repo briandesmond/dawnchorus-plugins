@@ -663,6 +663,8 @@
        so raising it to a power darkens twice. 1 -> 0.35, 64 -> 0.68, 127 -> 1. */
     opacity:calc(.35 + .65 * var(--vel,1))}
   .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor)}
+  /* A faster lane's hit: a tick where it lands, not a smaller square. */
+  .note.tick{width:3px;border-radius:1px}
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
      bar on the edge the note travelled toward: same note, same size, same
@@ -885,7 +887,7 @@
       <div id="rulerrow">
         <span class="gh-l">Note</span>
         <div id="ruler"></div>
-        <span class="gh-r"><i>Rotate</i><i>Rate</i></span>
+        <span class="gh-r"><i>Shift</i><i>Speed</i></span>
       </div>
       <div id="gridwrap">
         <div id="lanes"></div>
@@ -1275,7 +1277,7 @@ Seabed.Size = (() => {
 const GLOBAL_COUNT = 5, LANE_PARAMS = 17, LANES = 8, COLS = 32;
 const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
-             ACCENT:7, RATE:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
+             ACCENT:7, SPEED:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
              DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
 const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
 /* Weyl streams, in the engine's enum order (types.h: enum Stream). A literal
@@ -1296,10 +1298,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
   {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
-  {def:0,   lo:-16,hi:16 },   /* 5  rotate   */
+  {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
   {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
   {def:0,   lo:0,  hi:32 },   /* 7  accent   */
-  {def:2,   lo:0,  hi:4  },   /* 8  rate     */
+  {def:1,   lo:0,  hi:2  },   /* 8  speed: /2, x1, x2 */
   {def:100, lo:1,  hi:127},   /* 9  velocity */
   {def:0,   lo:0,  hi:100},   /* 10 randvel  */
   {def:0,   lo:0,  hi:100},   /* 11 swing    */
@@ -1410,20 +1412,19 @@ function scheduleRender(){
 const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
-/* Rate reads as the NOTE VALUE the row plays, not as a multiplier. "x2" is
-   ambiguous in a sequencer -- twice the speed or twice the time? -- and both
-   readings are defensible, which is why it kept feeling wrong. A note value
-   cannot be misread: at a 1/16 grid, a row one notch slower plays 1/8s. */
-const RATE_DENOM = [1, 2, 4, 8, 16, 32, 64];   /* global Rate index -> denominator, Swell's seven */
-function rateText(rateIx){
-  const base = RATE_DENOM[Math.max(0, Math.min(6, Math.round(state[G.RATE])))];
-  rateIx = Math.max(0, Math.min(RATE_MULT.length - 1, Math.round(rateIx)));
-  const denom = Math.round(base / RATE_MULT[rateIx]);
-  return "1/" + denom;
+/* Speed is a multiple of the main Rate: half as fast, the same, or twice as
+   fast. It used to be a lane Rate shown as a note value, which meant two
+   numbers to compare before you knew whether a lane was fast or slow. A
+   multiple says it directly, and the drawing shows it: a faster lane's hits
+   are ticks inside the main cells, a slower lane's notes span two. */
+const SPEED_TEXT = ["\u00F72", "\u00D71", "\u00D72"];   /* ÷2 ×1 ×2, as engine parameters.cpp */
+function speedText(ix){
+  return SPEED_TEXT[Math.max(0, Math.min(SPEED_TEXT.length - 1, Math.round(ix)))];
 }
-/* TIME multipliers: x2 means the row takes twice as long. Steps per grid
-   column is the RECIPROCAL, which is what the drawing walks. */
-const RATE_MULT = [0.25, 0.5, 1, 2, 4];
+/* The TIME one lane step takes, in grid steps: x2 is half a step, /2 is two.
+   Steps per grid column is the RECIPROCAL, which is what the drawing walks.
+   Mirrors SPEED_TIME in types.h. */
+const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
@@ -1439,7 +1440,7 @@ function driftPhaseKey(step, loop){
   for (let li = 0; li < LANES; li++){
     const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
     const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const mult = RATE_MULT[Math.round(state[lp(li,LP.RATE)])] || 1;
+    const mult = SPEED_TIME[Math.round(state[lp(li,LP.SPEED)])] || 1;
     const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
     const LEN = Math.round(state[G.LENGTH]);
     key += Math.floor(Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / mult) / perStep) + ",";
@@ -1627,7 +1628,7 @@ onChange(G.APPEARANCE, applyAppearance);
 const INK = "var(--ink)", ACC = "var(--anchor)";
 const pct = v => v + "%";
 
-/* (Lane panel removed: Rotate and Rate live in the gutter.)
+/* (Lane panel removed: Shift and Speed live in the gutter.)
 /* Rotate takes the slot the Note knob had. Note moved onto the lane, where you
    can drag it while looking at the grid; Rotate came OFF the panel earlier and
    was then reported broken twice -- it worked the whole time, but it was an 8px
@@ -1919,8 +1920,8 @@ function buildLanes(){
       makeDrag(el, lp(li, which), perUnit, li);
       return el;
     };
-    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "rotate");
-    const sRate = mkDrag("q q-rate drag",  LP.RATE,  22,  "rate");
+    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
+    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
     sg.append(sRot, sRate);
 
     lane.append(nm, tr, sg);
@@ -1940,8 +1941,8 @@ function laneFigure(li){
   const flamTime= state[lp(li,LP.FLAMTIME)];
   const accent  = Math.round(state[lp(li,LP.ACCENT)]);
   const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
-  const rateIx  = Math.round(state[lp(li,LP.RATE)]);
-  const mult    = RATE_MULT[rateIx];      /* how much TIME a row takes */
+  const rateIx  = Math.round(state[lp(li,LP.SPEED)]);
+  const mult    = SPEED_TIME[rateIx] || 1;   /* how much TIME a lane step takes */
   const adv     = 1 / mult;               /* lane steps per grid column */
   const randVel = state[lp(li,LP.RANDVEL)];
   const swing   = state[lp(li,LP.SWING)];
@@ -2054,7 +2055,10 @@ function paint(){
 
         const past = c >= LEN;
 
-        const span = colW * Math.min(1, F.mult);
+        /* How wide one lane step is on the main grid: a cell at x1, two at
+           /2, half at x2. */
+        const span = colW * F.mult;
+        const fast = F.mult < 1, slow = F.mult > 1;
         /* Swing and Humanize are pushed into the DRAWING, not just the audio.
            A feel control you cannot see is one you have to take on trust, and
            the grid is meant to show what will play. Both are in lane-steps,
@@ -2072,7 +2076,8 @@ function paint(){
           if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
-          if (reps > 1 || F.mult < 1) cls += " rep";
+          if (fast) cls += " tick";
+          else if (reps > 1 || slow) cls += " rep";
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
@@ -2087,7 +2092,14 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
-          if (reps > 1 || F.mult < 1){
+          if (fast){
+            /* A faster lane is drawn as ticks at the moment each hit lands,
+               inside the main cells -- time-aligned with every other lane,
+               instead of a row of half-size squares that read as a different
+               grid. A flam is two ticks. */
+            const off = r === 0 ? 0 : split * span;
+            n.style.left = "calc(" + Math.min(base + off, 100 - colW / 4) + "% + var(--hair,1px))";
+          } else if (reps > 1 || slow){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
             /* One hairline between the halves -- the same gap Swell leaves
@@ -2106,8 +2118,8 @@ function paint(){
 
     R.sRot.textContent = (F.rotate > 0 ? "+" : "") + F.rotate;   // signed, so the direction reads at a glance
     R.sRot.className = "q q-rot drag sb-scrub" + (F.rotate ? "" : " zero");
-    R.sRate.textContent = rateText(F.rateIx);
-    R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 2 ? " zero" : "");
+    R.sRate.textContent = speedText(F.rateIx);
+    R.sRate.className = "q q-rate drag sb-scrub" + (F.rateIx === 1 ? " zero" : "");
   }
 
   const frac = LEN / COLS;

@@ -40,10 +40,12 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
   { "hits",     "Hits",      8,   0,  32,   true  },
   { "mutes",    "Mutes",     0,   0,  32,   true  },
-  { "rotate",   "Rotate",    0, -16,  16,   true  },   // signed: left or right of where the figure sits
+  // Shown as Shift: the figure's fixed offset. Motion's Rotate is the walk.
+  // The id stays "rotate" so saved states and automation still find it.
+  { "rotate",   "Shift",     0, -16,  16,   true  },   // signed: left or right of where the figure sits
   { "repeats",  "Flam Count",   0,   0,  32,   true  },
   { "accent",   "Accent",    0,   0,  32,   true  },
-  { "rate",     "Rate",      2,   0,   4,   true  },   // index into RATE_TABLE
+  { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
   { "randvel",  "Random",    0,   0, 100,   false },
   { "swing",    "Swing",     0,   0, 100,   false },
@@ -71,9 +73,10 @@ static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
 
 const char* RATE_TEXT[]     = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
 const char* DIVISION_TEXT[] = { "Straight", "Triplet", "Dotted" };
-// A TIME multiplier: x2 means the row takes twice as long, not that it fires
-// twice as often. Reading "x2" and hearing twice the notes was backwards.
-const char* LANE_RATE_TEXT[]= { "x1/4", "x1/2", "x1", "x2", "x4" };
+// Speed against the main Rate: x2 plays twice as fast, /2 half as fast. The
+// ASCII spellings are what a host's text field will most often be typed with.
+const char* SPEED_TEXT[]  = { "\xC3\xB7" "2", "\xC3\x97" "1", "\xC3\x97" "2" };   // ÷2 ×1 ×2
+const char* SPEED_ASCII[] = { "/2", "x1", "x2" };
 // How much of a pattern passes between one step of the walk and the next.
 // Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
 // one rotation and the back at the next -- the halves phase against each other
@@ -147,8 +150,8 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::NOTE:
         snprintf(out, n, "%d %s%d", iv, NOTE_NAME[((iv % 12) + 12) % 12],
                  iv / 12 - 2); return;
-      case LaneParam::RATE:
-        snprintf(out, n, "%s", LANE_RATE_TEXT[iv < 0 ? 0 : (iv > 4 ? 4 : iv)]); return;
+      case LaneParam::SPEED:
+        snprintf(out, n, "%s", SPEED_TEXT[iv < 0 ? 0 : (iv >= SPEED_COUNT ? SPEED_COUNT - 1 : iv)]); return;
       case LaneParam::REPEATS:
         if (iv <= 0) { snprintf(out, n, "none"); return; }
         snprintf(out, n, "%d", iv); return;
@@ -203,7 +206,8 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
       if (strncasecmp(str, "m", 1) == 0 || strncasecmp(str, "s", 1) == 0) { out = 1; return true; }
       if (strncasecmp(str, "-", 1) == 0 || strncasecmp(str, "off", 3) == 0) { out = 0; return true; }
     }
-    if (p == LaneParam::RATE) return match(LANE_RATE_TEXT, RATE_COUNT);
+    if (p == LaneParam::SPEED)
+      return match(SPEED_TEXT, SPEED_COUNT) || match(SPEED_ASCII, SPEED_COUNT);
     // Everything the interface spells as a WORD has to read back as one. A
     // host lets you type into a parameter, and if the text it just showed you
     // does not parse, typing what is already there changes the value.
@@ -221,6 +225,21 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
   if (end == str) return false;
   out = v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
   return true;
+}
+
+// The old lane Rate ladder was a TIME multiplier: index 0..4 = x1/4, x1/2,
+// x1, x2, x4 of the grid step. Speed is the inverse sense and three steps.
+// x1/4 of the time is four times as fast and x4 is a quarter as fast; neither
+// exists now, so they become x2 and /2, the nearest that do.
+int ParameterManager::legacyKey(const char* key, double& v) {
+  if (!key) return -1;
+  int lane = 0, used = 0;
+  if (sscanf(key, "lane%d.rate%n", &lane, &used) != 1 || key[used] != 0) return -1;
+  if (lane < 1 || lane > LANES) return -1;
+  static constexpr int FROM_RATE[5] = { 2, 2, 1, 0, 0 };
+  const int old = static_cast<int>(std::lround(v));
+  v = FROM_RATE[old < 0 ? 0 : (old > 4 ? 4 : old)];
+  return static_cast<int>(laneParamId(lane - 1, LaneParam::SPEED));
 }
 
 } // namespace Shoal

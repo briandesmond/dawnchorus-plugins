@@ -78,7 +78,7 @@ void Engine::readParams(const double* v) {
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
     ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
     ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
-    ln.rate     = RATE_TABLE[std::clamp(iv(laneParamId(L, LaneParam::RATE)), 0, RATE_COUNT - 1)];
+    ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);

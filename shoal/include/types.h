@@ -52,14 +52,16 @@ struct Lane {
   int ghosts = 0;       // soft hits on the empty steps, Euclid over the empties    // percent: where the second attack lands
 };
 
-// The Rate ladder, as TIME multipliers. x2 stretches the row over twice the
-// time; x1/2 runs it in half. The engine divides by this to get step duration.
-constexpr float RATE_TABLE[5] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
+// A lane's Speed, as a multiple of the main Rate: half, the same, or double.
+// Stored as an index; this is the TIME one lane step takes, in grid steps, so
+// x2 (twice as fast) is half a grid step and /2 is two.
+constexpr float SPEED_TIME[3] = { 2.0f, 1.0f, 0.5f };
+constexpr int   SPEED_COUNT   = 3;
+constexpr int   SPEED_DEFAULT = 1;        // x1, the main Rate
 
 // How many patterns pass between one step of Drift's walk and the next.
 // Swell's DRIFT_CYCLES, unchanged.
 constexpr double DRIFT_CYCLES[6] = { 0.25, 0.5, 1.0, 2.0, 3.0, 4.0 };
-constexpr int   RATE_COUNT    = 5;
 
 struct Note {
   uint8_t  key;

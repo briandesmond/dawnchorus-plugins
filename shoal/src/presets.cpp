@@ -10,14 +10,14 @@ namespace {
 // One lane of a preset. Everything a preset may set on a lane, with the
 // defaults a lane has anyway, so a row only spells out what it changes.
 struct LaneSet {
-  double hits, mutes, rot, flam, acc, vel, rvel, swing, hum, rate, drift, cycle, flamtime, ghosts;
+  double hits, mutes, rot, flam, acc, vel, rvel, swing, hum, speed, drift, cycle, flamtime, ghosts;
 };
 constexpr LaneSet L(double hits, double mutes = 0, double rot = 0, double flam = 0,
                     double acc = 0, double vel = 100, double rvel = 0,
-                    double swing = 0, double hum = 0, double rate = 2,
+                    double swing = 0, double hum = 0, double speed = SPEED_DEFAULT,
                     double drift = 0, double cycle = 2, double flamtime = 50,
                     double ghosts = 0) {
-  return { hits, mutes, rot, flam, acc, vel, rvel, swing, hum, rate, drift, cycle, flamtime, ghosts };
+  return { hits, mutes, rot, flam, acc, vel, rvel, swing, hum, speed, drift, cycle, flamtime, ghosts };
 }
 constexpr LaneSet OFF = L(0);
 
@@ -28,7 +28,7 @@ constexpr Field FIELDS[] = {
   { "hits", &LaneSet::hits }, { "mutes", &LaneSet::mutes }, { "rotate", &LaneSet::rot },
   { "repeats", &LaneSet::flam }, { "accent", &LaneSet::acc }, { "velocity", &LaneSet::vel },
   { "randvel", &LaneSet::rvel }, { "swing", &LaneSet::swing }, { "humanize", &LaneSet::hum },
-  { "rate", &LaneSet::rate }, { "drift", &LaneSet::drift }, { "cycle", &LaneSet::cycle },
+  { "speed", &LaneSet::speed }, { "drift", &LaneSet::drift }, { "cycle", &LaneSet::cycle },
   { "flamtime", &LaneSet::flamtime }, { "ghosts", &LaneSet::ghosts },
 };
 constexpr int FIELD_COUNT = sizeof(FIELDS) / sizeof(FIELDS[0]);
@@ -46,7 +46,7 @@ struct Row {
 // E(11,32) sits next to a clave. Named for water moving over a shoal, and
 // none of the names are Swell's.
 //
-//                                  hits mutes rot flam acc  vel rvel swing hum  rate drift cyc ftime
+//                                  hits mutes shift flam acc vel rvel swing hum speed drift cyc ftime
 const Row ROWS[] = {
   { "slack", "Slack Water", "Barely moving. A pulse, a hat, a ride.",
     4, 0, 32, {
@@ -81,7 +81,7 @@ const Row ROWS[] = {
     4, 0, 32, {
       L(7,  0, 0, 0, 3, 116, 6),
       L(5,  0, 3, 0, 0,  70, 20, 0, 12),
-      L(4,  0, 4, 0, 0, 114, 0, 0, 0, 2, 0, 2, 50, 1),   // one of the four snares is a ghost
+      L(4,  0, 4, 0, 0, 114, 0, 0, 0, 1, 0, 2, 50, 1),   // one of the four snares is a ghost
       OFF,
       L(16, 0, 0, 0, 4,  80, 10, 8, 12),
       OFF, OFF, OFF } },
@@ -100,7 +100,7 @@ const Row ROWS[] = {
     4, 0, 32, {
       L(5,  0, 0, 0, 0, 120),
       OFF,
-      L(4,  0, 4, 2, 0, 110, 0, 0, 0, 2, 0, 2, 35),
+      L(4,  0, 4, 2, 0, 110, 0, 0, 0, 1, 0, 2, 35),
       OFF,
       L(32, 4, 0, 0, 8,  76, 10, 15, 8),
       OFF, OFF,
@@ -109,20 +109,20 @@ const Row ROWS[] = {
   { "eddy", "Eddy", "Lanes at different speeds, one of them turning. It never quite repeats.",
     4, 0, 32, {
       L(8,  0, 0, 0, 0, 108),
-      L(5,  0, 0, 0, 0,  80, 10, 0, 0, 3, 1, 3),    // half speed, walking forward
+      L(5,  0, 0, 0, 0,  80, 10, 0, 0, 0, 1, 3),    // half speed, walking forward
       OFF,
-      L(3,  0, 0, 0, 0,  96, 0,  0, 0, 4),          // quarter speed
+      L(3,  0, 0, 0, 0,  96, 0,  0, 0, 0),          // half speed (was quarter, which Speed no longer has)
       L(16, 0, 0, 0, 4,  72, 12, 10, 10),
-      L(9,  0, 0, 0, 0,  88, 14, 0, 0, 2, -1, 4),   // walking back
+      L(9,  0, 0, 0, 0,  88, 14, 0, 0, 1, -1, 4),   // walking back
       OFF, OFF } },
 
   { "spume", "Spume", "Sparse and loose. Flams, wide velocity, a lot of human.",
     4, 0, 32, {
       L(6,  0, 0, 0, 0, 104, 20, 0, 30),
       OFF,
-      L(3,  0, 5, 2, 0, 106, 15, 0, 30, 2, 0, 2, 70),
+      L(3,  0, 5, 2, 0, 106, 15, 0, 30, 1, 0, 2, 70),
       OFF,
-      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 2, 0, 2, 50, 8),   // eight of the hats ghosted
+      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 1, 0, 2, 50, 8),   // eight of the hats ghosted
       OFF, OFF,
       L(10, 0, 0, 0, 3,  64, 30, 0, 30) } },
 };
@@ -236,9 +236,11 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     char* sp = strrchr(line, ' ');
     if (!sp) continue;
     *sp = 0;
-    const int k = indexOfKey(line);     // unknown ids are skipped, never misplaced
     double v = 0.0;
-    if (k >= 0 && static_cast<size_t>(k) < count && seabed::parseNumber(sp + 1, v))
+    if (!seabed::parseNumber(sp + 1, v)) continue;
+    int k = ParameterManager::legacyKey(line, v);   // an older file's laneN.rate
+    if (k < 0) k = indexOfKey(line);    // unknown ids are skipped, never misplaced
+    if (k >= 0 && static_cast<size_t>(k) < count)
       values[k] = clampTo(k, v);
   }
   fclose(f);
