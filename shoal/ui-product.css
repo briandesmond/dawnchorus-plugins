@@ -165,8 +165,8 @@
 
      The gutter is a COMPARISON view -- eight lanes at once -- so it carries
      only the two values you read across lanes to see how they line up:
-     Rotate, which slides a figure against the others, and Rate, the lane's
-     own clock. Two, and the same two for every lane, so they read as columns.
+     Shift, which slides a figure against the others, and Speed, the lane's
+     own clock against the main Rate. Two, and the same two for every lane, so they read as columns.
 
      Hits and Mutes lived here until they did not. They are counts, and a
      count answers a question about one lane on its own -- you read it in the
