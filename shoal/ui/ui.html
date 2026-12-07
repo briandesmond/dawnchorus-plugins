@@ -1608,6 +1608,10 @@ function makeKnob(host, label, which, tint, fmt, inert){
   };
 
   let dragging = false, y0 = 0, v0 = 0;
+  // Double-click puts the knob back to its default, as one undo step.
+  svg.addEventListener("dblclick", e => {
+    const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
+  });
   svg.addEventListener("pointerdown", e => {
     dragging = true; y0 = e.clientY; v0 = state[pid()];
     svg.setPointerCapture(e.pointerId);
@@ -1729,6 +1733,10 @@ function makeDrag(el, id, perUnit, lane){
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   });
+  el.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(id, () => setValue(id, PARAMS[id].def));
+  });
   el.tabIndex = 0;
   el.setAttribute("role", "slider");
   el.setAttribute("aria-valuenow", state[id]);
@@ -1752,6 +1760,7 @@ function makeField(host, label, id, fmt){
 
   let dragging = false, y0 = 0, v0 = 0;
   const p = PARAMS[id];
+  val.addEventListener("dblclick", e => { gesture(id, () => setValue(id, p.def)); e.preventDefault(); });
   val.addEventListener("pointerdown", e => {
     dragging = true; y0 = e.clientY; v0 = state[id];
     val.setPointerCapture(e.pointerId);
@@ -1858,6 +1867,10 @@ sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
     Shoal.send({type:"gestureBegin", id:G.LENGTH}); e.preventDefault();
   });
   h.addEventListener("pointermove", e => { if (drag) fromX(e.clientX); });
+  h.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(G.LENGTH, () => setValue(G.LENGTH, PARAMS[G.LENGTH].def));
+  });
   const end = e => {
     if (!drag) return;
     drag = false; h.classList.remove("drag");

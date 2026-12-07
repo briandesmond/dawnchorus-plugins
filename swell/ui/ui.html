@@ -2130,6 +2130,10 @@ handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   handle.addEventListener("pointermove", e => {
     if (dragging) setValue(P.STEPS, fromX(e.clientX));
   });
+  handle.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(P.STEPS, () => setValue(P.STEPS, PARAMS[P.STEPS].def));
+  });
   const end = e => {
     if (!dragging) return;
     dragging = false; handle.classList.remove("drag");
