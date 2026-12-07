@@ -28,10 +28,6 @@ bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
   return seabed::hit(seabed::rotate(fig, k, rot), ord % k);
 }
 
-int scaled(int percent, int k) {
-  return static_cast<int>(std::lround(k * (percent / 100.0)));
-}
-
 } // namespace
 
 
