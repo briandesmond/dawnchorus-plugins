@@ -53,4 +53,15 @@ Before the first release, do these steps once (the top of `seabed/tools/release`
 1. Set up a notary profile with `xcrun notarytool store-credentials`.
 2. Make sure the keychain has both a Developer ID Application and a Developer ID Installer certificate.
 
+### Versions
+
+Each product has its own version, in `swell/VERSION` and `shoal/VERSION` (semver: major.minor.patch). That file is the only place the version is written. The CLAP descriptor, the VST3 and AU versions, every Info.plist, the installer and the settings menu all read it. 1.0.0 is the first paid release; builds before it are 0.x.
+
+To release a new version:
+
+1. Change the product's `VERSION` file and commit the change.
+2. Run the product's `tools/release`.
+
+The release script stops if there are uncommitted changes, or if the tag for that version already marks a different commit. When the installer is notarized, it tags the commit `<product>-v<version>` (for example `swell-v0.9.0`) and pushes the tag. Each bundle's `CFBundleVersion` holds the build number (the commit count), so two builds of one version are different.
+
 Keep the checkout out of iCloud-synced folders such as Desktop and Documents. iCloud adds quarantine flags to new files, and macOS refuses to load a quarantined plugin.

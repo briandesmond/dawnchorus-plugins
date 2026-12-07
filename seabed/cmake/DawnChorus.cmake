@@ -65,6 +65,23 @@ function(dc_plugin product)
     ${au_args}
     PLUGIN_FORMATS ${DC_FORMATS})
 
+  # The build number: the commit count, so two builds of one version can be
+  # told apart and every build sorts after the one before it (Installer will
+  # not replace a bundle with one whose CFBundleVersion is lower). The version
+  # people read stays in CFBundleShortVersionString. Worked out when CMake
+  # configures; tools/release always reconfigures, so a release is never
+  # stamped with a stale count. DC_BUILD_NUMBER overrides it.
+  if(NOT DEFINED DC_BUILD_NUMBER)
+    execute_process(COMMAND git rev-list --count HEAD
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      OUTPUT_VARIABLE DC_BUILD_NUMBER OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET RESULT_VARIABLE git_failed)
+    if(git_failed OR NOT DC_BUILD_NUMBER MATCHES "^[0-9]+$")
+      set(DC_BUILD_NUMBER 0)
+    endif()
+  endif()
+  message(STATUS "${DC_OUTPUT_NAME} ${DC_VERSION} (build ${DC_BUILD_NUMBER})")
+
   set(bundles "")
   foreach(fmt IN LISTS DC_FORMATS)
     string(TOLOWER "${fmt}" f)
@@ -80,17 +97,19 @@ function(dc_plugin product)
     endif()
   endforeach()
   dc_plugin_resources(${product}
+    BUILD_NUMBER ${DC_BUILD_NUMBER}
     BUNDLES ${bundles}
     GEN_PRESETS_SOURCES ${DC_GEN_PRESETS_SOURCES}
     INCLUDES ${DC_INCLUDES})
 endfunction()
 
 # dc_plugin_resources(<product>
+#     BUILD_NUMBER <n>                   # into every Info.plist's CFBundleVersion
 #     BUNDLES <bundle targets...>        # every format's bundle gets the same
 #     GEN_PRESETS_SOURCES <files...>     # what tools/gen-presets.cpp links with
 #     INCLUDES <dirs...>)
 function(dc_plugin_resources product)
-  cmake_parse_arguments(DC "" "" "BUNDLES;GEN_PRESETS_SOURCES;INCLUDES" ${ARGN})
+  cmake_parse_arguments(DC "" "BUILD_NUMBER" "BUNDLES;GEN_PRESETS_SOURCES;INCLUDES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   set(seabed "${DC_SEABED}")
 
@@ -128,8 +147,14 @@ function(dc_plugin_resources product)
       COMMAND "${CMAKE_COMMAND}" -E rm -rf "${res}/Presets"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${res}/Presets"
       COMMAND $<TARGET_FILE:${product}-gen-presets> "${res}/Presets"
+      # clap-wrapper writes the version into CFBundleVersion as well as
+      # CFBundleShortVersionString, and the AU's Info.plist is copied in at
+      # link time. Stamping here, in a target that always runs, means the
+      # build number is right even when a reconfigure did not relink.
+      COMMAND plutil -replace CFBundleVersion -string "${DC_BUILD_NUMBER}"
+              "$<TARGET_BUNDLE_CONTENT_DIR:${b}>/Info.plist"
       DEPENDS ${product}-gen-presets ${product}-ui
-      COMMENT "Interface and factory presets into ${b}"
+      COMMENT "Interface, factory presets and build ${DC_BUILD_NUMBER} into ${b}"
       VERBATIM)
     add_dependencies(${b}-resources ${b} ${product}-ui)
   endforeach()

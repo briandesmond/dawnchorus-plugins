@@ -27,8 +27,16 @@ TEAM="JHAN8UFJRR"
 APP_ID="${SIGN_ID-Developer ID Application: BRIAN CURTIS FRAZIER DESMOND ($TEAM)}"
 PKG_ID="${INSTALLER_ID-Developer ID Installer: BRIAN CURTIS FRAZIER DESMOND ($TEAM)}"
 PROFILE="${NOTARY_PROFILE:-$PRODUCT}"
-VERSION="$(sed -n 's/^project([A-Za-z]* VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"
-[ -n "$VERSION" ] || { echo "Could not read VERSION from $ROOT/CMakeLists.txt"; exit 1; }
+# The one place the version is written; CMakeLists.txt reads the same file.
+VERSION="$(head -n 1 "$ROOT/VERSION" | tr -d '[:space:]')"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  || { echo "$ROOT/VERSION must be major.minor.patch, not '$VERSION'"; exit 1; }
+# Each release is tagged, so every version maps to exactly one commit.
+TAG="$PRODUCT-v$VERSION"
+# Only a run that ends in a notarised installer is a release. Anything less
+# (ad-hoc, unsigned, SKIP_NOTARY=1) is a rehearsal: no tag, no tag checks.
+REAL=1
+if [ "$APP_ID" = "-" ] || [ -z "$PKG_ID" ] || [ "${SKIP_NOTARY:-0}" = "1" ]; then REAL=0; fi
 # extension : folder under /Library/Audio/Plug-Ins : name shown in the installer
 # (Labels use _ for spaces: the list is split on whitespace.)
 FORMATS="clap:CLAP:CLAP vst3:VST3:VST3 component:Components:Audio_Unit"
@@ -54,6 +62,24 @@ if { [ "$APP_ID" = "-" ] || [ -z "$PKG_ID" ]; } && [ "${SKIP_NOTARY:-0}" != "1" 
   echo "    FAILED: a dry-run signature cannot be notarised; set SKIP_NOTARY=1"; exit 1
 fi
 
+if [ "$REAL" = 1 ]; then
+  step "Checking $TAG"
+  cd "$ROOT"
+  # Uncommitted changes would ship in a build the tag cannot reproduce.
+  [ -z "$(git status --porcelain)" ] \
+    || { echo "    FAILED: uncommitted changes; commit or stash them first"; git status --short; exit 1; }
+  HEAD="$(git rev-parse HEAD)"
+  if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+    # Re-running a release that failed partway (notarisation, say) is fine;
+    # shipping a different commit under a version already used is not.
+    [ "$(git rev-list -n 1 "$TAG")" = "$HEAD" ] \
+      || { echo "    FAILED: $TAG already exists on another commit; raise $PRODUCT/VERSION"; exit 1; }
+    echo "    $TAG already marks this commit"
+  else
+    echo "    $TAG is free"
+  fi
+fi
+
 step "Building $NAME $VERSION"
 # The build makes every bundle complete: interface, factory presets and all --
 # see ../cmake/DawnChorus.cmake.
@@ -77,6 +103,11 @@ for f in $FORMATS; do
   for A in $ARCHS; do
     echo "    $A minos $(vtool -arch "$A" -show-build "$BIN" | awk '/minos/{print $2}')"
   done
+  SHORT="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$S/$B/Contents/Info.plist")"
+  BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$S/$B/Contents/Info.plist")"
+  [ "$SHORT" = "$VERSION" ] \
+    || { echo "    FAILED: $B says version $SHORT, VERSION says $VERSION"; exit 1; }
+  echo "    version $SHORT (build $BUILD)"
   echo "    $PRESETS factory presets"
   # Strip quarantine and iCloud metadata before signing, or the signature
   # covers a tainted bundle; and again after, because the file provider can
@@ -184,6 +215,16 @@ xcrun stapler validate "$PKG"
 
 step "As Gatekeeper would see it"
 spctl --assess --type install -vv "$PKG"
+
+step "Tagging $TAG"
+if git -C "$ROOT" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  echo "    already tagged"
+else
+  git -C "$ROOT" tag -a "$TAG" -m "$NAME $VERSION"
+  echo "    tagged $(git -C "$ROOT" rev-parse --short HEAD)"
+fi
+git -C "$ROOT" push -q origin "refs/tags/$TAG" \
+  || echo "    Could not push the tag; run: git push origin $TAG"
 
 rm -rf "$DIST/stage" "$DIST/components" "$DIST/scripts" "$DIST"/*.plist "$DIST/distribution.xml"
 printf '\nDone. Send %s\n' "$PKG"

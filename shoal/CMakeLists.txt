@@ -7,7 +7,17 @@ cmake_minimum_required(VERSION 3.21)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Architectures to build")
 
-project(Shoal VERSION 1.0.0 LANGUAGES C CXX)
+# The version lives in VERSION and nowhere else: the CLAP descriptor, the
+# VST3 and AU versions, every Info.plist, the installer and the release tag all
+# read it from here. Each product has its own, because they are sold separately.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" DC_PRODUCT_VERSION LIMIT_COUNT 1)
+if(NOT DC_PRODUCT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  message(FATAL_ERROR "shoal/VERSION must be major.minor.patch, not '${DC_PRODUCT_VERSION}'")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+
+project(Shoal VERSION ${DC_PRODUCT_VERSION} LANGUAGES C CXX)
 
 if(APPLE)
   enable_language(OBJCXX)
@@ -33,6 +43,9 @@ add_library(shoal-impl STATIC
   src/presets.cpp
   src/engine.cpp
   src/userprefs.cpp)
+
+# The descriptor's version string, so the plugin reports what the bundle says.
+target_compile_definitions(shoal-impl PRIVATE DC_VERSION="${PROJECT_VERSION}")
 
 target_include_directories(shoal-impl PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"

@@ -34,7 +34,7 @@ const clap_plugin_descriptor PLUGIN_DESCRIPTOR = {
   "https://dawnchorus.llc/shoal",
   "https://dawnchorus.llc/shoal/manual",
   "https://dawnchorus.llc/shoal/support",
-  "1.0.0",
+  DC_VERSION,  // from VERSION, via CMakeLists.txt
   "Euclidean drum generator: eight lanes, one note each, on a shared clock.",
   FEATURES
 };

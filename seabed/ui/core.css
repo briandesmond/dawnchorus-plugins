@@ -253,6 +253,11 @@
   #gearmenu .mhint{font-size:var(--label);color:var(--ink-faint);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
+  /* What is running, for a bug report. Last, ruled off like a group, and
+     faint: it is read once in a while, never set. */
+  #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
+    font-family:var(--mono);font-size:var(--label);color:var(--ink-faint);
+    white-space:nowrap}
 
   
 
