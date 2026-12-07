@@ -90,6 +90,7 @@ public:
   double mirrorValue(uint32_t id) const;
   int playStep() const { return uiStep.load(std::memory_order_relaxed); }
   int playLoop() const { return uiLoop.load(std::memory_order_relaxed); }
+  int laneColumn(int lane) const { return laneCol[lane].load(std::memory_order_relaxed); }
   uint32_t fireSeq(int lane) const { return laneSeq[lane].load(std::memory_order_relaxed); }
   int      firePos(int lane) const { return lanePos[lane].load(std::memory_order_relaxed); }
 
@@ -150,6 +151,7 @@ private:
   std::atomic<uint8_t> paramInd[ParameterManager::TOTAL_PARAMS]{};
   std::atomic<uint32_t> laneSeq[LANES]{};
   std::atomic<int> lanePos[LANES]{};
+  std::atomic<int> laneCol[LANES]{};
 
   Engine engine;
   std::vector<Note> notes;

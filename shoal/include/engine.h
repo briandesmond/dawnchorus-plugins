@@ -39,6 +39,14 @@ public:
   // the figure index that fired, which is what the page tagged its notes with.
   uint32_t fireSeq(int lane) const { return st[lane].fireSeq; }
   int      firePos(int lane) const { return st[lane].firePos; }
+  // The column each lane is on, on its OWN clock: a x2 lane walks its row
+  // twice as fast as the main playhead, a /2 lane half as fast. -1 before the
+  // lane has taken a step.
+  int laneColumn(int lane) const {
+    const LaneState& s = st[lane];
+    if (s.lastIdx < 0 || seqLength <= 0) return -1;
+    return static_cast<int>(((s.step % seqLength) + seqLength) % seqLength);
+  }
 
 private:
   struct LaneState {

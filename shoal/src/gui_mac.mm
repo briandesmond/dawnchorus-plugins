@@ -87,6 +87,7 @@ struct Gui {
   int lastStep = -2;
   int lastLoop = -1;
   uint32_t lastFire[Shoal::LANES] = {0};
+  int lastCol[Shoal::LANES] = {-2, -2, -2, -2, -2, -2, -2, -2};
   double   lastMod[ParameterManager::TOTAL_PARAMS] = {0};
   uint8_t  lastInd[ParameterManager::TOTAL_PARAMS] = {0xFF};
 };
@@ -160,6 +161,14 @@ void pumpToPage(Gui* g) {
     g->lastFire[L] = seq;
     if (js == nil) js = [NSMutableString string];
     [js appendFormat:@"Shoal.onFire(%d,%d);", L, g->owner->firePos(L)];
+  }
+  // And where each lane is, on its own clock, for its own step marker.
+  for (int L = 0; L < Shoal::LANES; L++) {
+    const int col = g->owner->laneColumn(L);
+    if (col == g->lastCol[L]) continue;
+    g->lastCol[L] = col;
+    if (js == nil) js = [NSMutableString string];
+    [js appendFormat:@"Shoal.onLaneStep(%d,%d);", L, col];
   }
 
 

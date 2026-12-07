@@ -78,6 +78,7 @@ const Shoal = {
   // through a re-render: a re-render at 60Hz would rebuild eight lanes of DOM
   // for something that only needs one class toggled.
   onFire(lane, pos){ lightNote(lane, pos); },
+  onLaneStep(lane, col){ setLaneStep(lane, col); },
   // Redraw them all: there are twelve, they are cheap, and which knob shows a
   // given parameter depends on the selected lane -- a lookup keyed by id would
   // have to be rebuilt on every selection.
@@ -104,6 +105,18 @@ function lightNote(lane, pos){
     n.classList.remove(a ? "lit-a" : "lit-b");
     n.classList.add(a ? "lit-b" : "lit-a");
   });
+}
+/* Each lane's own step marker, one style write. The engine reports the
+   column on the lane's clock, so a x2 lane's marker crosses its row twice for
+   each pass of the main Rate's. */
+const laneCol = new Array(8).fill(-1);
+function setLaneStep(lane, col){
+  laneCol[lane] = col;
+  const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
+  const m = tr && tr.querySelector(".lph");
+  if (!m) return;
+  if (col < 0) m.hidden = true;
+  else { m.hidden = false; m.style.setProperty("--ph", col); }
 }
 window.Shoal = Shoal;
 
@@ -145,10 +158,11 @@ const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
-   fast. It used to be a lane Rate shown as a note value, which meant two
-   numbers to compare before you knew whether a lane was fast or slow. A
-   multiple says it directly, and the drawing shows it: a faster lane's hits
-   are ticks inside the main cells, a slower lane's notes span two. */
+   fast. Every lane draws its own steps in full-size cells whatever its Speed;
+   what Speed changes is how fast that lane's own step marker walks its row.
+   Scaling the cells to time instead (ticks for fast lanes, double-width notes
+   for slow ones) read as a change of note size, not of speed. Columns line
+   up in time only between lanes at the same Speed. */
 const SPEED_TEXT = ["\u00F72", "\u00D71", "\u00D72"];   /* ÷2 ×1 ×2, as engine parameters.cpp */
 function speedText(ix){
   return SPEED_TEXT[Math.max(0, Math.min(SPEED_TEXT.length - 1, Math.round(ix)))];
@@ -181,12 +195,11 @@ function driftPhaseKey(step, loop){
 }
 function setPlayhead(step, loop){
   { const k = driftPhaseKey(step, loop); if (k !== lastDriftKey){ lastDriftKey = k; scheduleRender(); } }
-  /* Move the column marker directly -- one property write, no render(). */
+  /* The window-wide column marker is retired: each lane has its own, moved
+     by onLaneStep, because a x2 lane is two columns along for every one of
+     the main Rate's. */
   const ph = playheadEl();
-  if (ph){
-    if (step < 0) ph.hidden = true;
-    else { ph.hidden = false; ph.style.setProperty("--ph", step); }
-  }
+  if (ph) ph.hidden = true;
   const loopMoved = loop !== playLoop;
   playStep = step; playLoop = loop;
   // Repaint ONLY when the loop turns over, because that is the only thing
@@ -641,6 +654,9 @@ function buildLanes(){
       g.style.left = (i / COLS * 100) + "%";
       tr.appendChild(g);
     }
+    const lph = document.createElement("div"); lph.className = "lph";
+    lph.hidden = laneCol[li] < 0; lph.style.setProperty("--ph", Math.max(0, laneCol[li]));
+    tr.appendChild(lph);
     const notes = document.createElement("div"); notes.className = "notes";
     tr.appendChild(notes);
 
@@ -675,7 +691,7 @@ function laneFigure(li){
   const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
   const rateIx  = Math.round(state[lp(li,LP.SPEED)]);
   const mult    = SPEED_TIME[rateIx] || 1;   /* how much TIME a lane step takes */
-  const adv     = 1 / mult;               /* lane steps per grid column */
+  const adv     = 1;                      /* one lane step per column, at any Speed */
   const randVel = state[lp(li,LP.RANDVEL)];
   const swing   = state[lp(li,LP.SWING)];
   const humanize= state[lp(li,LP.HUMANIZE)];
@@ -787,10 +803,7 @@ function paint(){
 
         const past = c >= LEN;
 
-        /* How wide one lane step is on the main grid: a cell at x1, two at
-           /2, half at x2. */
-        const span = colW * F.mult;
-        const fast = F.mult < 1, slow = F.mult > 1;
+        const span = colW;               /* one lane step, one cell */
         /* Swing and Humanize are pushed into the DRAWING, not just the audio.
            A feel control you cannot see is one you have to take on trust, and
            the grid is meant to show what will play. Both are in lane-steps,
@@ -800,7 +813,7 @@ function paint(){
         if (F.swing > 0 && (p & 1) === 1) shift += (F.swing / 100) * 0.5;
         if (F.humanize > 0)
           shift += weyl01(WEYL_B, weylIndex(STREAM.HUMANIZE * LANES + li, p)) * (F.humanize / 100) * 0.25;
-        const base = c * colW + ((p - from) / F.adv) * colW + shift * F.mult * colW;
+        const base = c * colW + ((p - from) / F.adv) * colW + shift * colW;
         for (let r = 0; r < reps; r++){
           const n = document.createElement("div");
           let cls = "note";
@@ -808,8 +821,7 @@ function paint(){
           if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
-          if (fast) cls += " tick";
-          else if (reps > 1 || slow) cls += " rep";
+          if (reps > 1) cls += " rep";
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
@@ -824,14 +836,7 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
-          if (fast){
-            /* A faster lane is drawn as ticks at the moment each hit lands,
-               inside the main cells -- time-aligned with every other lane,
-               instead of a row of half-size squares that read as a different
-               grid. A flam is two ticks. */
-            const off = r === 0 ? 0 : split * span;
-            n.style.left = "calc(" + Math.min(base + off, 100 - colW / 4) + "% + var(--hair,1px))";
-          } else if (reps > 1 || slow){
+          if (reps > 1){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);
             /* One hairline between the halves -- the same gap Swell leaves

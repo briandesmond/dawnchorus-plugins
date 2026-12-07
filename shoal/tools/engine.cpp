@@ -451,6 +451,20 @@ int main() {
     const int half = count(0), same = count(1), twice = count(2);
     char d[96]; snprintf(d, sizeof d, "/2 %d, x1 %d, x2 %d hits in two bars", half, same, twice);
     check(same == 32 && half == 16 && twice == 64, "Speed /2, x1 and x2 play half, the same and double", d);
+
+    /* Each lane reports its own column, on its own clock, for its own step
+       marker: after 2.1 beats at 1/16 a x1 lane is on column 8, a x2 lane on
+       16 and a /2 lane on 4. */
+    int col[3];
+    for (int sp = 0; sp < 3; sp++) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::SPEED)] = sp;
+      run(e, v, 0.0, 2.1, out);
+      col[sp] = e.laneColumn(0);
+    }
+    snprintf(d, sizeof d, "/2 on %d, x1 on %d, x2 on %d", col[0], col[1], col[2]);
+    check(col[0] == 4 && col[1] == 8 && col[2] == 16, "each lane's step marker walks at the lane's Speed", d);
   }
 
   /* ---- an older state's lane Rate becomes the nearest Speed ---------------- */

@@ -311,6 +311,7 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   for (int L = 0; L < LANES; L++) {
     laneSeq[L].store(engine.fireSeq(L), std::memory_order_relaxed);
     lanePos[L].store(engine.firePos(L), std::memory_order_relaxed);
+    laneCol[L].store(engine.laneColumn(L), std::memory_order_relaxed);
   }
   return CLAP_PROCESS_CONTINUE;
 }
