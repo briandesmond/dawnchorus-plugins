@@ -1,7 +1,8 @@
 #!/bin/bash
-# Seabed: build a product and install it where the DAW will find it, signed
-# ad-hoc for this Mac. A product's install.sh sets PRODUCT and ROOT and calls
-# this. tools/release is the same job for a bundle that goes to anyone else.
+# Seabed: build a product and install its CLAP, VST3 and AU where the DAW
+# will find them, signed ad-hoc for this Mac. A product's install.sh sets
+# PRODUCT, NAME and ROOT and calls this. tools/release is the same job for a
+# build that goes to anyone else.
 #
 # Why not "cp the .clap": a quarantined bundle is refused by dlopen ("library
 # load disallowed by system policy"), so the plugin silently never loads. An
@@ -17,41 +18,49 @@ set -euo pipefail
 
 : "${PRODUCT:?set PRODUCT (e.g. swell) before calling}"
 : "${ROOT:?set ROOT to the product directory before calling}"
-NAME="${BUNDLE:-$PRODUCT-clap.clap}"
-DEST="$HOME/Library/Audio/Plug-Ins/CLAP"
+NAME="${NAME:?set NAME (e.g. Swell) before calling}"
+PLUGINS="$HOME/Library/Audio/Plug-Ins"
 
 echo "==> Building"
 cmake -S "$ROOT" -B "$ROOT/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$ROOT/build" --config Release
 
-echo "==> Signing the built bundle (ad-hoc, for this Mac)"
-xattr -cr "$ROOT/build/$NAME"
-codesign --force -s - "$ROOT/build/$NAME" 2>&1 | sed 's/^/    /'
+# One bundle per format, each into the folder its hosts scan.
+for pair in clap:CLAP vst3:VST3 component:Components; do
+  EXT="${pair%%:*}"; DEST="$PLUGINS/${pair##*:}"; B="$NAME.$EXT"
+  SRC="$ROOT/build/$B"
+  [ -d "$SRC" ] || { echo "    ERROR: $SRC was not built"; exit 1; }
 
-echo "==> Installing to $DEST"
-mkdir -p "$DEST"
-rm -rf "${DEST:?}/${NAME}"
-# ditto rather than cp -R: it preserves bundle structure and metadata.
-ditto "$ROOT/build/$NAME" "$DEST/$NAME"
-xattr -cr "$DEST/$NAME"
+  echo "==> $B: signing the built bundle (ad-hoc, for this Mac)"
+  xattr -cr "$SRC"
+  codesign --force -s - "$SRC" 2>&1 | sed 's/^/    /'
 
-echo "==> Verifying"
-codesign --verify --strict "$DEST/$NAME" && echo "    signature OK"
-if xattr -p com.apple.quarantine "$DEST/$NAME" >/dev/null 2>&1; then
-  echo "    WARNING: still quarantined -- the plugin will not load"; exit 1
-fi
-echo "    no quarantine"
-# Compare, don't just check for existence: a stale ui.html is still present.
-if cmp -s "$ROOT/ui/ui.html" "$DEST/$NAME/Contents/Resources/ui.html"; then
-  echo "    ui.html matches"
-else
-  echo "    ERROR: installed ui.html does not match ui/ui.html"; exit 1
-fi
-N="$(ls "$DEST/$NAME/Contents/Resources/Presets" | wc -l | tr -d ' ')"
-[ "$N" -gt 0 ] || { echo "    ERROR: no factory presets in the bundle"; exit 1; }
-echo "    $N factory presets"
-lipo -archs "$DEST/$NAME/Contents/MacOS/${NAME%.clap}" | sed 's/^/    architectures: /'
+  echo "==> $B: installing to $DEST"
+  mkdir -p "$DEST"
+  # The CLAP was <product>-clap.clap until the clap-first build. Left behind,
+  # it would show up in the host as a second copy of the plugin.
+  [ "$EXT" = clap ] && rm -rf "${DEST:?}/$PRODUCT-clap.clap"
+  rm -rf "${DEST:?}/$B"
+  # ditto rather than cp -R: it preserves bundle structure and metadata.
+  ditto "$SRC" "$DEST/$B"
+  xattr -cr "$DEST/$B"
+
+  codesign --verify --strict "$DEST/$B" && echo "    signature OK"
+  if xattr -p com.apple.quarantine "$DEST/$B" >/dev/null 2>&1; then
+    echo "    WARNING: still quarantined -- the plugin will not load"; exit 1
+  fi
+  # Compare, don't just check for existence: a stale ui.html is still present.
+  cmp -s "$ROOT/ui/ui.html" "$DEST/$B/Contents/Resources/ui.html" \
+    || { echo "    ERROR: installed ui.html does not match ui/ui.html"; exit 1; }
+  N="$(ls "$DEST/$B/Contents/Resources/Presets" | wc -l | tr -d ' ')"
+  [ "$N" -gt 0 ] || { echo "    ERROR: no factory presets in the bundle"; exit 1; }
+  echo "    ui.html matches, $N factory presets, $(lipo -archs "$DEST/$B/Contents/MacOS/$NAME")"
+done
+
+# macOS caches Audio Unit registrations. Restarting the registrar makes a
+# rebuilt AU show up without logging out.
+killall -9 AudioComponentRegistrar 2>/dev/null || true
 
 echo
-echo "Done. Rescan plugins in your DAW. Do not double-click the .clap in Finder:"
+echo "Done. Rescan plugins in your DAW. Do not double-click a bundle in Finder:"
 echo "it is a plugin, not an app, and the Gatekeeper dialog means nothing here."

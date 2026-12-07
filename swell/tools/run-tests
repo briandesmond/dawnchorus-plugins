@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build and run every Swell check against the installed bundle.
-B=~/Library/Audio/Plug-Ins/CLAP/swell-clap.clap/Contents/MacOS/swell-clap
-# Renamed with the product, 2026-09-02: seq-lab-clap -> swell-clap.
+B=~/Library/Audio/Plug-Ins/CLAP/Swell.clap/Contents/MacOS/Swell
+# Renamed with the product, 2026-09-02: seq-lab-clap -> swell-clap; and to
+# Swell.clap on 2026-12-04, when the clap-first build named it after the product.
 # The repo this script sits in, wherever it is checked out.
 R="$(cd "$(dirname "$0")/.." && pwd)"
 # The harnesses live next to this script; running it from the repo root used to

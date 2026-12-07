@@ -1,10 +1,10 @@
 # Dawn Chorus plugins
 
-Two CLAP note generators, sold as companions:
+Two note generators for CLAP, VST3 and Audio Unit hosts, sold as companions:
 
 - **Swell** (`swell/`): a duophonic note generator. An Anchor voice on Euclidean and clave rhythms, and a Waves voice on classical arpeggio figures, with MTS-ESP tuning.
 - **Shoal** (`shoal/`): a Euclidean drum generator. Eight lanes, one note each, on a shared clock.
-- **seabed** (`seabed/`): what both share. The CLAP SDK (vendored, see `seabed/VENDOR.md`), the Euclid and Weyl maths, the interface core, the build helper, and the install and release scripts.
+- **seabed** (`seabed/`): what both share. The CLAP, VST3 and Audio Unit SDKs and clap-wrapper (vendored, see `seabed/VENDOR.md`), the Euclid and Weyl maths, the interface core, the build helper, and the install and release scripts.
 
 ## Supported systems
 
@@ -17,7 +17,9 @@ swell/install.sh
 shoal/install.sh
 ```
 
-Each script builds a universal Release bundle, signs it ad-hoc, and installs it in `~/Library/Audio/Plug-Ins/CLAP`. Then rescan plugins in your DAW.
+Each script builds universal Release bundles in all three formats, signs them ad-hoc, and installs them in `~/Library/Audio/Plug-Ins` (`CLAP/`, `VST3/` and `Components/`). Then rescan plugins in your DAW.
+
+The CLAP is the only implementation. [clap-wrapper](https://github.com/free-audio/clap-wrapper) builds the VST3 and the Audio Unit from the same static library, so state, presets, parameters and the window behave the same in every format. The Audio Units are MIDI processors (type `aumi`, manufacturer `Dwnc`, subtypes `Swel` and `Shol`). Never change these codes after release, because hosts save projects against them.
 
 To build both plugins at once without installing them:
 
@@ -35,7 +37,7 @@ swell/tools/run-tests
 shoal/tools/run-tests
 ```
 
-Both test the installed bundle, so run `install.sh` first. CI runs the same checks and clap-validator on every pull request and every push to `main`.
+Both test the installed bundle, so run `install.sh` first. CI runs the same checks, clap-validator, the VST3 SDK validator, `auval`, and an unsigned installer dry run on every pull request and every push to `main`.
 
 ## Release
 
@@ -44,6 +46,11 @@ swell/tools/release
 shoal/tools/release
 ```
 
-This signs with Developer ID, notarizes, staples, and writes `dist/<product>-clap.zip`. Before the first release, set up a notary profile once (see the top of `seabed/tools/release`).
+This signs every bundle with Developer ID, builds one installer, `dist/<Product>-<version>.pkg`, signs it with Developer ID Installer, notarizes it, and staples it. The installer puts all three formats in `/Library/Audio/Plug-Ins`, and its Customize button lets people leave formats out.
+
+Before the first release, do these steps once (the top of `seabed/tools/release` has the details):
+
+1. Set up a notary profile with `xcrun notarytool store-credentials`.
+2. Make sure the keychain has both a Developer ID Application and a Developer ID Installer certificate.
 
 Keep the checkout out of iCloud-synced folders such as Desktop and Documents. iCloud adds quarantine flags to new files, and macOS refuses to load a quarantined plugin.
