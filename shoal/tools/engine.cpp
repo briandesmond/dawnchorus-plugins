@@ -467,6 +467,39 @@ int main() {
     check(col[0] == 4 && col[1] == 8 && col[2] == 16, "each lane's step marker walks at the lane's Speed", d);
   }
 
+  /* ---- Motion turns every lane together, whatever its Speed ------------- */
+  {
+    /* One hit, Rotate forward, Cycle one loop. Cycle counts loops of the
+       MAIN grid, so a x2 lane -- two of its own loops per main loop -- moves
+       its hit one column every second pass of its row: 0 0 1 1 2 2 3 3.
+       Counted on the lane's own steps it moved every pass: 0 1 2 3 ... */
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::HITS)]   = 1;
+    v[laneParamId(0, LaneParam::SOLO)]   = 1;
+    v[laneParamId(0, LaneParam::SPEED)]  = 2;      /* x2 */
+    v[laneParamId(0, LaneParam::DRIFT)]  = 1;
+    v[laneParamId(0, LaneParam::CYCLE)]  = 2;      /* one loop */
+    const double tempo = 120.0, sr = 48000.0, bps = tempo / 60.0 / sr;
+    const double bpb = 128 * bps;
+    int colOfPass[8]; for (int& c : colOfPass) c = -1;
+    for (double b = 0.0; b < 32.0; b += bpb) {
+      e.readParams(v.data()); out.clear();
+      e.process(128, tempo, b, true, out);
+      for (const Note& n : out) {
+        if (!n.on || n.key != 36) continue;
+        const long ls = std::lround((b + n.sampleOffset * bps) / 0.125);   /* x2 lane step */
+        const int pass = (int)(ls / 32);
+        if (pass < 8 && colOfPass[pass] < 0) colOfPass[pass] = (int)(ls % 32);
+      }
+    }
+    const int want[8] = { 0, 0, 1, 1, 2, 2, 3, 3 };
+    bool ok = true; char d[96]; int at = 0;
+    for (int i = 0; i < 8; i++) { ok = ok && colOfPass[i] == want[i];
+      at += snprintf(d + at, sizeof d - at, "%d ", colOfPass[i]); }
+    check(ok, "Motion turns a x2 lane with the main loop, not its own", d);
+  }
+
   /* ---- an older state's lane Rate becomes the nearest Speed ---------------- */
   {
     /* Old ladder, as time: x1/4, x1/2, x1, x2, x4. Speed is the inverse
