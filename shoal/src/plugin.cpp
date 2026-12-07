@@ -238,7 +238,14 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   double tempo = 120.0;
   bool playing = true, haveBeats = false;
   double beats = 0.0;
+  bool looping = false;
+  double loopStart = 0.0, loopEnd = 0.0;
   if (p->transport) {
+    looping = (p->transport->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE) != 0;
+    loopStart = static_cast<double>(p->transport->loop_start_beats)
+              / static_cast<double>(CLAP_BEATTIME_FACTOR);
+    loopEnd   = static_cast<double>(p->transport->loop_end_beats)
+              / static_cast<double>(CLAP_BEATTIME_FACTOR);
     if (p->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) tempo = p->transport->tempo;
     playing = (p->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
     if (p->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) {
@@ -263,7 +270,8 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
     // did briefly -- buys "play always starts the beat" and costs every one of
     // those. The timeline is the better master.
     wasPlaying = true;
-    engine.process(p->frames_count, tempo, beats, haveBeats, notes);
+    engine.process(p->frames_count, tempo, beats, haveBeats, notes,
+                   looping, loopStart, loopEnd);
   } else {
     // Stopped: close anything still sounding rather than leaving it hanging.
     // A drum lane holding a note across a transport stop is the one thing a

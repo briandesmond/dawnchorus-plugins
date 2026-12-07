@@ -32,7 +32,7 @@ static int run(Engine& e, std::vector<double>& v, double startBeat, double beats
   for (double b = startBeat; b < startBeat + beats; b += beatsPerBlock) {
     e.readParams(v.data());
     out.clear();
-    e.process(block, tempo, b, true, out);
+    e.process(block, tempo, b, true, out, looped, 0.0, hi);
     for (const Note& n : out) if (n.on) { ons++; if (perKey) perKey[n.key]++; }
   }
   return ons;
@@ -375,6 +375,65 @@ int main() {
     check(!carried[0].empty() && carried[0] == carried[1],
           "Rotate carries each hit's dynamics and flam with it", d);
     v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 0;
+  }
+
+  /* ---- a host loop moves the figure once per turn, and fires once --------
+     Reported in Bitwig: with its loop on, the lanes moved twice at the loop
+     point, the second time right after the first. The host hands over a
+     buffer that runs past its loop end and reports the jump in the next one,
+     so the samples past the end read as steps after the loop -- a turn further
+     on -- and the downbeat fired there and again after the jump.
+
+     Four bars of loop, two passes of the 32-step figure at 1/16, Motion one
+     turn a loop. Every pass of the host loop must be exactly the first 16
+     beats of an unlooped run, and the interface must never be told about a
+     loop past the second. The harness wraps at block ends, as such a host
+     does. */
+  {
+    auto v = defaults();
+    v[laneParamId(0, LaneParam::HITS)]          = 5;
+    v[laneParamId(0, LaneParam::ACCENT)]        = 2;
+    v[laneParamId(0, LaneParam::REPEATS)]       = 1;
+    v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 50;
+    v[laneParamId(0, LaneParam::SOLO)]          = 1;
+    v[laneParamId(0, LaneParam::DRIFT)]         = 1;
+    v[laneParamId(0, LaneParam::CYCLE)]         = 2;
+    const double tempo = 120.0, sr = 48000.0, bps = tempo / 60.0 / sr;
+    const uint32_t block = 100;                 /* does not divide a step */
+    const double hi = 16.0;
+    auto collect = [&](bool looped, int passes, std::vector<std::vector<std::pair<long,int>>>& out2,
+                       int& maxLoop) {
+      Engine e; e.setSampleRate(sr);
+      out2.assign(passes, {});
+      maxLoop = 0;
+      double b = 0.0; int pass = 0;
+      while (pass < passes) {
+        e.readParams(v.data()); out.clear();
+        e.process(block, tempo, b, true, out, looped, 0.0, hi);
+        maxLoop = std::max(maxLoop, e.currentLoop());
+        for (const Note& n : out) {
+          if (!n.on || n.key != 36) continue;
+          double at = b + n.sampleOffset * bps;
+          int pp = pass;
+          if (at >= hi) { at -= hi; pp++; }
+          if (pp < passes)
+            out2[pp].push_back({ std::lround(at * 4.0 * 1000.0), n.velocity });
+        }
+        b += block * bps;
+        if (b >= hi) { b -= hi; pass++; if (!looped) break; }
+      }
+    };
+    std::vector<std::vector<std::pair<long,int>>> plain, looped;
+    int maxPlain = 0, maxLooped = 0;
+    collect(false, 1, plain, maxPlain);
+    collect(true, 4, looped, maxLooped);
+    int bad = 0;
+    for (auto& p : looped) if (p != plain[0]) bad++;
+    char d[128];
+    snprintf(d, sizeof d, "%d of 4 passes differ; %zu notes a pass", bad, plain[0].size());
+    check(!plain[0].empty() && bad == 0, "a host loop plays every pass exactly like the first", d);
+    snprintf(d, sizeof d, "highest loop reported %d", maxLooped);
+    check(maxLooped <= 1, "and the interface never sees a turn past the loop end", d);
   }
 
   /* ---- the timeline is the master: pause continues, RTZ restarts --------- */

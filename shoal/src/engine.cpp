@@ -276,7 +276,8 @@ void Engine::allNotesOff(std::vector<Note>& out) {
 }
 
 void Engine::process(uint32_t frames, double tempo, double songBeats,
-                     bool haveBeats, std::vector<Note>& out) {
+                     bool haveBeats, std::vector<Note>& out, bool loop,
+                     double loopStart, double loopEnd) {
   if (tempo <= 0.0) tempo = 120.0;
   const double bps = tempo / 60.0 / sampleRate;         // beats per sample
   const double gridBeats = std::max(1e-6,
@@ -299,6 +300,23 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
   const double b0 = songBeats;
 
+  // The host's loop, followed INSIDE the block. A host may hand over a buffer
+  // that runs across its loop end and only report the jump in the next one.
+  // Reading the timeline straight on, the samples past the end were steps
+  // after the loop -- a turn further on for Motion -- and the step on the
+  // loop start fired twice: once past the end, again when the jump arrived.
+  // The figure moved on and straight back, and the downbeat doubled. Wrapping
+  // here puts those samples where the host will actually be.
+  //
+  // Only while the block starts inside the loop: started past its end, a host
+  // plays straight on, and so does this.
+  const double loopLen = loopEnd - loopStart;
+  const bool wrapping = haveBeats && loop && loopLen > 1e-9 &&
+                        b0 >= loopStart - 1e-9 && b0 < loopEnd;
+  auto host = [&](double x) {
+    return (wrapping && x >= loopEnd) ? x - loopLen : x;
+  };
+
   // Realign folds the timeline before any index is taken from it, so every
   // lane comes back to the top together every N bars however fast it runs.
   // Free (0) leaves the timeline alone, and a x2 lane keeps walking.
@@ -306,7 +324,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       ? static_cast<double>(realign) * seqLength * gridBeats : 0.0;
 
   for (uint32_t i = 0; i < frames; i++) {
-    double beats = b0 + i * bps;
+    double beats = host(b0 + i * bps);
     if (span > 0.0) beats = std::fmod(beats, span);
     if (beats < 0.0) beats += (span > 0.0 ? span : 0.0);
 
@@ -351,7 +369,9 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   }
 
   if (!haveBeats) internalBeats = b0 + frames * bps;
-  lastBeats = b0 + frames * bps; haveLast = true;
+  // Where the host will be next, so a wrap this block already followed does
+  // not read as a jump and throw away the flams scheduled across it.
+  lastBeats = host(b0 + frames * bps); haveLast = true;
 
   // Anything this block produced for a later block waits for it. Without this
   // the plugin clamped every late note to the block's last sample: a 40 ms

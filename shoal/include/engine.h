@@ -25,8 +25,10 @@ public:
   // songBeats is the host's position. When the host gives one, every step
   // index is DERIVED from it rather than accumulated -- which is what makes
   // return-to-zero work, and makes an offline bounce identical to playback.
+  // loop / loopStart / loopEnd: the host's loop region, when it has one on.
   void process(uint32_t frames, double tempo, double songBeats, bool haveBeats,
-               std::vector<Note>& out);
+               std::vector<Note>& out, bool loop = false,
+               double loopStart = 0.0, double loopEnd = 0.0);
   void allNotesOff(std::vector<Note>& out);
 
   // What the interface draws. Read on the main thread, written here.
