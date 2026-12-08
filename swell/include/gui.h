@@ -25,6 +25,10 @@ constexpr uint32_t HEIGHT = 479;
 
 Gui* create(SwellPlugin* owner);
 void destroy(Gui* g);
+// Closing the window parks the editor rather than destroying it, so reopening
+// does not build a new web view. resume() brings a parked one back.
+void park(Gui* g);
+void resume(Gui* g);
 
 // parent is the host's NSView*, from clap_window.cocoa.
 bool setParent(Gui* g, void* parent);

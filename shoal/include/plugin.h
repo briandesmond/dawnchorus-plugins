@@ -97,6 +97,8 @@ public:
   // --- gui ---
   bool guiCreate();
   void guiDestroy();
+  // Frees the editor for good, parked or open. Called as the instance goes.
+  void guiRelease();
   bool guiSetParent(void* parent);
   void guiSetSize(uint32_t w, uint32_t h);
   void guiGetSize(uint32_t* w, uint32_t* h) const;
@@ -156,6 +158,9 @@ private:
   Engine engine;
   std::vector<Note> notes;
   Gui* guiHandle = nullptr;
+  // The editor from the last time the window was open, kept so reopening it
+  // does not build a new web view. See gui::park.
+  Gui* parkedGui = nullptr;
   uint32_t guiW = gui::WIDTH, guiH = gui::HEIGHT;
   double sampleRate = 48000.0;
   // Only to notice the transport stopping, so sounding notes get closed. The

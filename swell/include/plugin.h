@@ -222,6 +222,9 @@ private:
   std::atomic<int> driftMirror{0};
   std::atomic<int> mtsMirror{0};
   Gui* guiHandle = nullptr;
+  // The editor from the last time the window was open, kept so reopening it
+  // does not build a new web view. See gui::park.
+  Gui* parkedGui = nullptr;
   // The window size, kept here rather than in the view: it has to survive the
   // window being closed and reopened, and it is what get_size answers with.
   uint32_t guiW = gui::WIDTH;

@@ -26,11 +26,20 @@ using Arpeggio::ParameterManager;
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { (void)event; return YES; }
 @end
 
-@interface SwellBridge : NSObject <WKScriptMessageHandler>
+@interface SwellBridge : NSObject <WKScriptMessageHandler, WKNavigationDelegate>
 @property (nonatomic, assign) SwellPlugin* owner;
+// Set when WebKit had to reload the page, so the poll sends every value again.
+@property (nonatomic, assign) BOOL reloaded;
 @end
 
 @implementation SwellBridge
+// A parked editor can stay closed for hours, and macOS may end a web content
+// process it thinks is idle. Reload the page then, or the window would reopen
+// blank.
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)webView {
+  self.reloaded = YES;
+  [webView reload];
+}
 - (void)userContentController:(WKUserContentController*)controller
       didReceiveScriptMessage:(WKScriptMessage*)message {
   (void)controller;
@@ -94,6 +103,8 @@ struct Gui {
   uint32_t       w       = gui::WIDTH;
   uint32_t       h       = gui::HEIGHT;
   bool           loaded  = false;
+  // When create() started, for the load time written to the system log.
+  CFAbsoluteTime started = 0;
   std::array<double, ParameterManager::TOTAL_PARAMS> lastSent{};
   // 0xFF so the first pump always sends, even when the answer is "nothing set".
   std::array<uint8_t, ParameterManager::TOTAL_PARAMS> lastInd{};
@@ -194,11 +205,56 @@ void setGround(Gui* g, int r, int gr, int b) {
     g->web.underPageBackgroundColor = c;
 }
 
+// The poll that feeds the page. Its own function because a parked editor
+// stops it and a reopened one starts it again.
+static void startTimer(Gui* g) {
+  // 30 Hz is plenty for reflecting host automation; the page owns its own
+  // redraw while the user is interacting.
+  // 60Hz, not 30. A step at 1/8 and 120bpm lasts 250ms, so a 33ms poll put the
+  // playhead up to an eighth of a step behind the sound it was marking.
+  //
+  // Added in the COMMON modes, not scheduled in the default one. A default-mode
+  // timer stops while the run loop is tracking -- a menu open, a window being
+  // dragged or resized -- so the playhead and automation froze exactly while
+  // someone was looking.
+  g->timer = [NSTimer timerWithTimeInterval:1.0/60.0
+                                    repeats:YES
+                                      block:^(NSTimer* t) {
+    (void)t;
+    if (g->bridge.reloaded) { g->bridge.reloaded = NO; g->loaded = false; }
+    if (!g->loaded) {
+      // Wait for the first load to finish before scripting into the page.
+      if (g->web.isLoading) return;
+      g->loaded = true;
+      NSLog(@"Swell: editor page loaded in %.0f ms",
+            (CFAbsoluteTimeGetCurrent() - g->started) * 1000.0);
+      NSMutableString* js = [NSMutableString string];
+      for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+        const double v = g->owner->mirrorValue(i);
+        g->lastSent[i] = v;
+        [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
+      }
+      [g->web evaluateJavaScript:js completionHandler:nil];
+      // The version, from the same macro as the CLAP descriptor.
+      [g->web evaluateJavaScript:@"Seabed.showVersion(\"Swell " DC_VERSION "\");"
+                completionHandler:nil];
+      return;
+    }
+    // Nothing to show while the window is hidden or closed: skip the work
+    // rather than script a page nobody can see. Everything is diffed, so the
+    // first tick after it reappears catches up in one go.
+    if (g->web.hidden || g->web.window == nil) return;
+    pumpToPage(g);
+  }];
+  [[NSRunLoop mainRunLoop] addTimer:g->timer forMode:NSRunLoopCommonModes];
+}
+
 Gui* create(SwellPlugin* owner) {
   if (![NSThread isMainThread]) return nullptr;
 
   Gui* g = new Gui();
   g->owner = owner;
+  g->started = CFAbsoluteTimeGetCurrent();
 
   WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
   g->bridge = [[SwellBridge alloc] init];
@@ -208,6 +264,7 @@ Gui* create(SwellPlugin* owner) {
   const NSRect frame = NSMakeRect(0, 0, WIDTH, HEIGHT);
   g->web = [[SwellWebView alloc] initWithFrame:frame configuration:cfg];
   g->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  g->web.navigationDelegate = g->bridge;
 
   // The page paints its own background; stop WebKit drawing white behind it.
   if ([g->web respondsToSelector:@selector(setValue:forKey:)]) {
@@ -236,42 +293,7 @@ Gui* create(SwellPlugin* owner) {
     g->lastInd[i]  = 0xFF;                 // force one send after the page loads
   }
 
-  // 30 Hz is plenty for reflecting host automation; the page owns its own
-  // redraw while the user is interacting.
-  // 60Hz, not 30. A step at 1/8 and 120bpm lasts 250ms, so a 33ms poll put the
-  // playhead up to an eighth of a step behind the sound it was marking.
-  //
-  // Added in the COMMON modes, not scheduled in the default one. A default-mode
-  // timer stops while the run loop is tracking -- a menu open, a window being
-  // dragged or resized -- so the playhead and automation froze exactly while
-  // someone was looking.
-  g->timer = [NSTimer timerWithTimeInterval:1.0/60.0
-                                    repeats:YES
-                                      block:^(NSTimer* t) {
-    (void)t;
-    if (!g->loaded) {
-      // Wait for the first load to finish before scripting into the page.
-      if (g->web.isLoading) return;
-      g->loaded = true;
-      NSMutableString* js = [NSMutableString string];
-      for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-        const double v = g->owner->mirrorValue(i);
-        g->lastSent[i] = v;
-        [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
-      }
-      [g->web evaluateJavaScript:js completionHandler:nil];
-      // The version, from the same macro as the CLAP descriptor.
-      [g->web evaluateJavaScript:@"Seabed.showVersion(\"Swell " DC_VERSION "\");"
-                completionHandler:nil];
-      return;
-    }
-    // Nothing to show while the window is hidden or closed: skip the work
-    // rather than script a page nobody can see. Everything is diffed, so the
-    // first tick after it reappears catches up in one go.
-    if (g->web.hidden || g->web.window == nil) return;
-    pumpToPage(g);
-  }];
-  [[NSRunLoop mainRunLoop] addTimer:g->timer forMode:NSRunLoopCommonModes];
+  startTimer(g);
 
   return g;
 }
@@ -286,6 +308,27 @@ void destroy(Gui* g) {
   }
   if (g->bridge) { g->bridge.owner = nullptr; g->bridge = nil; }
   delete g;
+}
+
+// Closing the window parks the editor instead of destroying it. Building a
+// WKWebView is the slow part of opening the window: WebKit starts a web
+// content process, then parses and lays out the page. A parked view keeps all
+// of that, so reopening is only re-adding a view to the host's window. The
+// cost is the memory of one web content process per instance whose editor
+// has been opened, until the instance is removed.
+void park(Gui* g) {
+  if (!g || g->web == nil) return;
+  if (g->timer) { [g->timer invalidate]; g->timer = nil; }
+  [g->web removeFromSuperview];
+}
+
+void resume(Gui* g) {
+  if (!g || g->web == nil) return;
+  g->web.hidden = NO;
+  // Everything the poll sends is diffed, so its first tick brings the page up
+  // to date with whatever changed while the window was closed.
+  if (g->timer == nil) startTimer(g);
+  NSLog(@"Swell: editor reopened from the parked view");
 }
 
 bool setParent(Gui* g, void* parent) {
