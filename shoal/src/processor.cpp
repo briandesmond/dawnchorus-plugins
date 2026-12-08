@@ -218,7 +218,7 @@ const clap_plugin_gui_t GUI_EXT = {
 
 // --- lifecycle ---------------------------------------------------------------
 bool plugin_init(const clap_plugin* p) { return self(p)->init(); }
-void plugin_destroy(const clap_plugin* p) { delete self(p); delete p; }
+void plugin_destroy(const clap_plugin* p) { self(p)->guiRelease(); delete self(p); delete p; }
 bool plugin_activate(const clap_plugin* p, double sr, uint32_t, uint32_t) {
   self(p)->activate(sr); return true;
 }

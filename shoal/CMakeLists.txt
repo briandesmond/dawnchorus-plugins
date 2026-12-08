@@ -54,6 +54,9 @@ target_include_directories(shoal-impl PUBLIC
 
 if(APPLE)
   target_sources(shoal-impl PRIVATE src/gui_mac.mm)
+  # ARC, as Swell has always had. Without it every web view this file made was
+  # leaked when the window closed, along with its web content process.
+  set_source_files_properties(src/gui_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   target_link_libraries(shoal-impl PUBLIC
     "-framework Cocoa" "-framework WebKit" "-framework Foundation"
     "-framework QuartzCore")   # CATransaction, used by the resize path

@@ -24,7 +24,10 @@ SwellPlugin::SwellPlugin(const clap_host* h)
 }
 
 SwellPlugin::~SwellPlugin() {
-  guiDestroy();
+  // The host closed the window (or will not now): this is where the web view
+  // actually goes, parked or not.
+  if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; }
+  if (parkedGui) { gui::destroy(parkedGui); parkedGui = nullptr; }
   mtsClient.deinitialize();
 }
 
@@ -54,13 +57,21 @@ bool SwellPlugin::init() {
 
 bool SwellPlugin::guiCreate() {
   if (guiHandle) return true;
+  if (parkedGui) {
+    guiHandle = parkedGui;
+    parkedGui = nullptr;
+    gui::resume(guiHandle);
+    return true;
+  }
   guiHandle = gui::create(this);
   return guiHandle != nullptr;
 }
 
+// Parks rather than destroys: see gui::park. The destructor frees it.
 void SwellPlugin::guiDestroy() {
   if (!guiHandle) return;
-  gui::destroy(guiHandle);
+  gui::park(guiHandle);
+  parkedGui = guiHandle;
   guiHandle = nullptr;
 }
 

@@ -405,8 +405,28 @@ bool ShoalPlugin::stateLoad(const clap_istream* s) {
 }
 
 // --- gui ---------------------------------------------------------------------
-bool ShoalPlugin::guiCreate() { guiHandle = gui::create(this); return guiHandle != nullptr; }
-void ShoalPlugin::guiDestroy() { if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; } }
+bool ShoalPlugin::guiCreate() {
+  if (guiHandle) return true;
+  if (parkedGui) {
+    guiHandle = parkedGui;
+    parkedGui = nullptr;
+    gui::resume(guiHandle);
+    return true;
+  }
+  guiHandle = gui::create(this);
+  return guiHandle != nullptr;
+}
+// Parks rather than destroys: see gui::park. guiRelease frees it.
+void ShoalPlugin::guiDestroy() {
+  if (!guiHandle) return;
+  gui::park(guiHandle);
+  parkedGui = guiHandle;
+  guiHandle = nullptr;
+}
+void ShoalPlugin::guiRelease() {
+  if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; }
+  if (parkedGui) { gui::destroy(parkedGui); parkedGui = nullptr; }
+}
 bool ShoalPlugin::guiSetParent(void* parent) { return guiHandle && gui::setParent(guiHandle, parent); }
 void ShoalPlugin::guiSetSize(uint32_t w, uint32_t h) {
   if (!w || !h) return;
