@@ -179,21 +179,22 @@ int main(int argc, char** argv){
      preferences: Retrigger changes what happens when a chord arrives, Sync to
      Song whether the pattern belongs to the bar, Roll Each Loop whether chance
      is thrown again. Those are musical behaviour and worth a value per section.
-     The check runs both ways so neither half can drift. */
+     Seed is the other exception: hidden, so not offered either (see
+     plugin.cpp). The check runs both ways so neither half can drift. */
   {
     int wrongOff = 0, wrongOn = 0; char first[96] = "";
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
       const int autom = (inf.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
       const int modul = (inf.flags & CLAP_PARAM_IS_MODULATABLE) != 0;
-      if (inf.id == 24){                       /* Appearance */
+      if (inf.id == 24 || (inf.flags & CLAP_PARAM_IS_HIDDEN)){  /* Appearance, Seed */
         if (autom || modul) wrongOff++;
       } else if (!autom || !modul){
         wrongOn++;
         if (!first[0]) snprintf(first, sizeof first, "%s", inf.name);
       }
     }
-    hz_checkf(wrongOff == 0, "Appearance is not offered for automation",
+    hz_checkf(wrongOff == 0, "Appearance and Seed are not offered for automation",
               "%d flag(s) still set", wrongOff);
     hz_checkf(wrongOn == 0, "every other parameter still is",
               "%d missing%s%s", wrongOn, first[0] ? ": " : "", first);

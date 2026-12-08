@@ -368,8 +368,12 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
-makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
+/* Settings: only Interface. Shoal always follows the song and has no tuning,
+   so it has no Playback or Tuning section. Realign used to sit here; see
+   Global::REALIGN in parameters.h for why it went. */
+const setInterface = Seabed.settingsGroup("Interface");
+makeSeg(Seabed.settingsField(setInterface, "Appearance"), G.APPEARANCE, ["System","Light","Dark"]);
+const setSize = Seabed.settingsField(setInterface, "Size");
 applyAppearance(state[G.APPEARANCE]);
 onChange(G.APPEARANCE, applyAppearance);
 
@@ -547,7 +551,7 @@ function reportGround(){
 /* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
 /* Kept, because fit() tells it what size the window ACTUALLY is on every
    layout -- including sizes nobody picked from the menu. */
-sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
+sizeCtl = Seabed.Size.build(setSize,
                   scale => Shoal.send({type:"resize", scale}), 100);
 
 (function(){

@@ -10,8 +10,8 @@ namespace Shoal {
 // Each lane keeps its OWN step counter and its own phase, rather than being
 // indexed off a shared one. That is what makes Rate a polyrhythm control
 // instead of a display option: a x2 lane genuinely runs twice through its
-// figure while a x1 lane crosses once, and the two only come back together
-// when Realign says so.
+// figure while a x1 lane crosses once. With Speed limited to /2, x1 and x2,
+// every lane is back at its first step together every two main loops.
 class Engine {
 public:
   void setSampleRate(double sr);
@@ -74,7 +74,6 @@ private:
 
   bool  anySolo   = false;
   int   seqLength = 32;
-  int   realign   = 0;          // bars; 0 = free
   int   drift[LANES]{};
   int   cycle[LANES]{};
   float globalRate = 0.25f;     // beats per grid step

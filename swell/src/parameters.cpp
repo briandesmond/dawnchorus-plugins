@@ -76,7 +76,10 @@ void ParameterManager::initializeParams() {
   // rotates. Named "Rotate Seed" rather than the interface's plain "Rotate"
   // because Motion already has a Rotate, and two of them in a host's automation
   // list is a coin toss over which one you are reaching for.
-  set(ParamID::REROLL_PER_LOOP,       "global.rerollPerLoop", "Rotate Seed",   "Settings", 0.0, 0.0, 1.0, true);
+  // Shown as Randoms: Repeat or Evolve. Repeat plays the same arrangement of
+  // every Random every loop; Evolve moves to the next one each loop. That is
+  // the part of the old Seed pair you can hear, so it is the part on show.
+  set(ParamID::REROLL_PER_LOOP,       "global.rerollPerLoop", "Randoms",       "Settings", 0.0, 0.0, 1.0, true);
   // Dark, not System. This is a plugin window sitting inside a dark host on a
   // dark timeline; following the machine meant a light interface arriving in
   // the middle of one because the Mac was set to light. System is still there
@@ -148,10 +151,12 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       snprintf(out, outSize, "%s",
                APPEARANCE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 2)]);
       return;
+    case ParamID::REROLL_PER_LOOP:
+      snprintf(out, outSize, "%s", value > 0.5 ? "Evolve" : "Repeat");
+      return;
     case ParamID::RETRIG:
     case ParamID::SYNC_TO_SONG:
     case ParamID::MTS_ENABLE:
-    case ParamID::REROLL_PER_LOOP:
     case ParamID::ANCHOR_ON:
     case ParamID::MOVEMENT_ON:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
@@ -253,6 +258,10 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
     default: break;
   }
 
+  if (id == ParamID::REROLL_PER_LOOP) {
+    if (strcasecmp(str, "evolve") == 0) { outValue = 1.0; return true; }
+    if (strcasecmp(str, "repeat") == 0) { outValue = 0.0; return true; }
+  }
   if (strcasecmp(str, "on") == 0)  { outValue = info.maxValue; return true; }
   if (strcasecmp(str, "off") == 0) { outValue = info.minValue; return true; }
 

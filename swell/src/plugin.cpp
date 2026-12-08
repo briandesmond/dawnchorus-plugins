@@ -407,6 +407,15 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   if (static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
   }
+  // Seed is off the interface: it only picks where one even figure starts, so
+  // it never changes how random anything sounds. It still works -- saved
+  // projects and presets keep their value, and a duplicated instance still
+  // moves to the next one so the copy is not a clone -- but a host has no
+  // reason to offer it.
+  if (static_cast<ParamID>(paramIndex) == ParamID::SEED) {
+    info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+    info->flags |= CLAP_PARAM_IS_HIDDEN;
+  }
 
   return true;
 }
@@ -711,9 +720,9 @@ const RemotePage REMOTE_PAGES[] = {
       (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
   { "Swell", "Sequence",
     { (clap_id)ParamID::RATE,    (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,   (clap_id)ParamID::SEED,
-      (clap_id)ParamID::REROLL_PER_LOOP, (clap_id)ParamID::RETRIG,
-      (clap_id)ParamID::SYNC_TO_SONG,    (clap_id)ParamID::MTS_ENABLE } },
+      (clap_id)ParamID::STEPS,   (clap_id)ParamID::REROLL_PER_LOOP,
+      (clap_id)ParamID::RETRIG,  (clap_id)ParamID::SYNC_TO_SONG,
+      (clap_id)ParamID::MTS_ENABLE, CLAP_INVALID_ID } },
 };
 constexpr uint32_t REMOTE_PAGE_COUNT =
     static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));

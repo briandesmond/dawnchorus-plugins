@@ -12,7 +12,9 @@ enum class Global : uint32_t {
   RATE = 0,        // 1/8, 1/16, 1/32
   DIVISION,        // straight, triplet, dotted
   LENGTH,          // how many of the 32 steps the sequence runs
-  REALIGN,         // bars before free-running lanes are pulled back; 0 = free
+  // Retired. Kept so no later id moves and old projects still load, but the
+  // engine ignores it and hosts are told it is hidden. See Engine::process.
+  REALIGN,
   // Which theme. Not a musical parameter, but it belongs in state so the
   // window opens the way you left it, and Swell carries it the same way.
   APPEARANCE,      // 0 system, 1 light, 2 dark

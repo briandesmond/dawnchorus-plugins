@@ -452,6 +452,23 @@ int main() {
     char d[96]; snprintf(d, sizeof d, "/2 %d, x1 %d, x2 %d hits in two bars", half, same, twice);
     check(same == 32 && half == 16 && twice == 64, "Speed /2, x1 and x2 play half, the same and double", d);
 
+    /* Realign is retired. Set to its old "1 bar", it folded time every loop,
+       so a /2 lane never reached the second half of its figure: a single hit
+       shifted to step 16 never sounded. It must sound once per two loops. */
+    {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[globalId(Global::REALIGN)] = 1;
+      v[laneParamId(0, LaneParam::HITS)]   = 1;
+      v[laneParamId(0, LaneParam::ROTATE)] = 16;
+      v[laneParamId(0, LaneParam::SOLO)]   = 1;
+      v[laneParamId(0, LaneParam::SPEED)]  = 0;
+      int keys[128] = {0};
+      run(e, v, 0.0, 32.0, out, keys);             /* 4 loops of 32 at 1/16 */
+      char r[64]; snprintf(r, sizeof r, "%d hits in four loops", keys[36]);
+      check(keys[36] == 2, "an old Realign value no longer cuts a /2 lane short", r);
+    }
+
     /* Each lane reports its own column, on its own clock, for its own step
        marker: after 2.1 beats at 1/16 a x1 lane is on column 8, a x2 lane on
        16 and a /2 lane on 4. */

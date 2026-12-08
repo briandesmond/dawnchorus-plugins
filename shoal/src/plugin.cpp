@@ -457,7 +457,6 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
     page->param_ids[0] = stableId(globalId(Global::RATE));
     page->param_ids[1] = stableId(globalId(Global::DIVISION));
     page->param_ids[2] = stableId(globalId(Global::LENGTH));
-    page->param_ids[3] = stableId(globalId(Global::REALIGN));
     return true;
   }
 

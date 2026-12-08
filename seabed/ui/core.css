@@ -224,6 +224,10 @@
      while its buttons kept their own widths, leaving an empty cell on the end
      that looked like a fifth option. */
   #gearmenu .seg{width:max-content}
+  /* Same for the Size box: a flex column stretches its children, and the box
+     ran the width of the menu with its caret stranded at the far edge. */
+  #gearmenu .field{align-items:flex-start}
+  #gearmenu .mgroup .field + .field{margin-top:4px}
   /* SEABED CLASSES ARE PREFIXED sb-. A checkmark here was once class="tick",
      and Shoal's ruler already defines .tick as an absolutely-positioned beat
      mark -- so it escaped its row and pinned itself to the menu corner. Shared

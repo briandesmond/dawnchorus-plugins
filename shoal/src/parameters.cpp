@@ -135,8 +135,8 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
     return;
   }
   if (id == globalId(Global::REALIGN)) {
-    // 0 is Free, which is the setting that lets lanes at different rates walk
-    // against each other indefinitely -- the whole point of per-lane Rate.
+    // Retired and hidden (see processor.cpp); still formatted so a host that
+    // shows an old project's value shows something sensible.
     if (iv <= 0) { snprintf(out, n, "Free"); return; }
     snprintf(out, n, "%d bar%s", iv, iv == 1 ? "" : "s"); return;
   }

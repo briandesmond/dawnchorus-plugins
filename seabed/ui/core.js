@@ -245,8 +245,32 @@ const Seabed = (() => {
     line.textContent = text;
   }
 
+  /* ---- The settings menu's two building blocks. ------------------------
+     Both plugins build their menus from these, so the two read as one family:
+     named sections in one order (Playback, Tuning, Interface), a small label
+     over each control, the version ruled off at the foot. A section a product
+     has no use for is left out, never shown empty. */
+  function settingsGroup(title){
+    const menu = document.getElementById("gearmenu");
+    const g = document.createElement("div");
+    g.className = "mgroup";
+    const h = document.createElement("div");
+    h.className = "mtitle"; h.textContent = title;
+    g.appendChild(h);
+    // Before the version line, if the plugin has already sent it.
+    menu.insertBefore(g, menu.querySelector(".sb-version"));
+    return g;
+  }
+  function settingsField(host, label){
+    const f = document.createElement("div"); f.className = "field";
+    const l = document.createElement("div"); l.className = "clabel";
+    l.textContent = label;
+    f.appendChild(l); host.appendChild(f);
+    return f;
+  }
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion };
+           snapFlexRow, showVersion, settingsGroup, settingsField };
 })();

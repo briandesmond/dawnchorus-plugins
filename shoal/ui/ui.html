@@ -235,6 +235,10 @@
      while its buttons kept their own widths, leaving an empty cell on the end
      that looked like a fifth option. */
   #gearmenu .seg{width:max-content}
+  /* Same for the Size box: a flex column stretches its children, and the box
+     ran the width of the menu with its caret stranded at the far edge. */
+  #gearmenu .field{align-items:flex-start}
+  #gearmenu .mgroup .field + .field{margin-top:4px}
   /* SEABED CLASSES ARE PREFIXED sb-. A checkmark here was once class="tick",
      and Shoal's ruler already defines .tick as an absolutely-positioned beat
      mark -- so it escaped its row and pinned itself to the menu corner. Shared
@@ -861,23 +865,7 @@
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15"
            stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2l1.5-1.1-1.4-2.4-1.8.6a5.5 5.5 0 0 0-1.9-1.1L9.5 1h-3l-.3 1.9a5.5 5.5 0 0 0-1.9 1.1l-1.8-.6L1.1 5.8l1.5 1.1a5.5 5.5 0 0 0 0 2.2l-1.5 1.1 1.4 2.4 1.8-.6a5.5 5.5 0 0 0 1.9 1.1L6.5 15h3l.3-1.9a5.5 5.5 0 0 0 1.9-1.1l1.8.6 1.4-2.4z"/><circle cx="8" cy="8" r="2.1"/></svg>
       </button>
-      <div id="gearmenu" hidden>
-        <div class="mgroup">
-          <div class="mtitle">Realign</div>
-          <div id="s-reset"></div>
-          <div class="mhint">How often lanes running at different Rates are
-            pulled back to the top together. Free lets them drift apart and
-            stay there.</div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Appearance</div>
-          <div id="s-appearance"></div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Size</div>
-          <div id="s-size"></div>
-        </div>
-      </div>
+      <div id="gearmenu" hidden></div>
     </div>
   </div>
 
@@ -1183,10 +1171,34 @@ const Seabed = (() => {
     line.textContent = text;
   }
 
+  /* ---- The settings menu's two building blocks. ------------------------
+     Both plugins build their menus from these, so the two read as one family:
+     named sections in one order (Playback, Tuning, Interface), a small label
+     over each control, the version ruled off at the foot. A section a product
+     has no use for is left out, never shown empty. */
+  function settingsGroup(title){
+    const menu = document.getElementById("gearmenu");
+    const g = document.createElement("div");
+    g.className = "mgroup";
+    const h = document.createElement("div");
+    h.className = "mtitle"; h.textContent = title;
+    g.appendChild(h);
+    // Before the version line, if the plugin has already sent it.
+    menu.insertBefore(g, menu.querySelector(".sb-version"));
+    return g;
+  }
+  function settingsField(host, label){
+    const f = document.createElement("div"); f.className = "field";
+    const l = document.createElement("div"); l.className = "clabel";
+    l.textContent = label;
+    f.appendChild(l); host.appendChild(f);
+    return f;
+  }
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion };
+           snapFlexRow, showVersion, settingsGroup, settingsField };
 })();
 
 /* ---- shared: ../seabed/ui/size.js ---- */
@@ -1641,8 +1653,12 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
-makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
+/* Settings: only Interface. Shoal always follows the song and has no tuning,
+   so it has no Playback or Tuning section. Realign used to sit here; see
+   Global::REALIGN in parameters.h for why it went. */
+const setInterface = Seabed.settingsGroup("Interface");
+makeSeg(Seabed.settingsField(setInterface, "Appearance"), G.APPEARANCE, ["System","Light","Dark"]);
+const setSize = Seabed.settingsField(setInterface, "Size");
 applyAppearance(state[G.APPEARANCE]);
 onChange(G.APPEARANCE, applyAppearance);
 
@@ -1820,7 +1836,7 @@ function reportGround(){
 /* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
 /* Kept, because fit() tells it what size the window ACTUALLY is on every
    layout -- including sizes nobody picked from the menu. */
-sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
+sizeCtl = Seabed.Size.build(setSize,
                   scale => Shoal.send({type:"resize", scale}), 100);
 
 (function(){

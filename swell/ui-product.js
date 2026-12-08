@@ -1302,63 +1302,6 @@ makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_STEP
 makeSeg (document.getElementById("s-div"),    P.DIVISION, DIV_NAMES,   [0,1,2]);
 makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Human", "var(--ink)");
 
-/* Re-roll Random Seed: click the dice for another arrangement of every chance
-   in the plugin, or drag it to walk through them in order so one you liked is
-   reachable again. Named for what it actually moves -- the seed behind Skip,
-   the two Randoms, Human and Spread -- and not for the knobs, which it leaves
-   exactly where you set them. */
-/* Seed: which of the eight variants is playing.
-
-   This was a dice, and a dice was the right gesture when the seed indexed 64
-   unrelated scatterings -- you threw it and got something else. It is a
-   rotation now, so there is an ORDER to walk, and stepping through it is the
-   useful move rather than the hidden one. The number sits between its arrows,
-   which is the whole control: where you are, and the way to either side. */
-function buildSeed(host){
-  const f = document.createElement("div"); f.className = "field";
-  const l = document.createElement("div"); l.className = "clabel";
-  l.textContent = "Seed";
-  f.appendChild(l);
-
-  const row = document.createElement("div"); row.className = "stepper";
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Seed");
-  hostMenu(row, P.SEED);
-
-  const COUNT = 8;
-  const stepBy = d => gesture(P.SEED, () =>
-    setValue(P.SEED, (Math.round(state[P.SEED]) + d + COUNT) % COUNT));
-
-  const arrow = (glyph, delta, label) => {
-    const box = document.createElement("div"); box.className = "seg";
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = glyph;
-    b.setAttribute("aria-label", label);
-    b.addEventListener("click", () => stepBy(delta));
-    hostMenu(b, P.SEED);
-    box.appendChild(b); row.appendChild(box);
-  };
-
-  const val = document.createElement("div"); val.className = "cval";
-  hostMenu(val, P.SEED);
-
-  arrow("‹", -1, "Previous seed");
-  row.appendChild(val);
-  arrow("›", +1, "Next seed");
-
-  f.appendChild(row);
-  host.appendChild(f);
-
-  const draw = v => {
-    val.textContent = String(Math.round(v) + 1);
-    row.setAttribute("aria-valuenow", Math.round(v) + 1);
-    row.setAttribute("aria-valuemin", 1);
-    row.setAttribute("aria-valuemax", COUNT);
-  };
-  draw(state[P.SEED]); onChange(P.SEED, draw);
-  return f;
-}
-
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
    the host, which already remembers how big you left it, and putting it in the
@@ -1372,21 +1315,14 @@ function buildSeed(host){
    four steps starting at the design size, which is too coarse and has nothing
    to say to a laptop screen; the shared ladder runs 50% to 400%. */
 function buildSize(host){
-  const l = document.createElement("div");
-  l.className = "clabel"; l.textContent = "Size";
-  host.appendChild(l);
-  sizeCtl = Seabed.Size.build(host, scale => Swell.send({type:"resize", scale}), 100);
+  const size = Seabed.settingsField(host, "Size");
+  sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
   sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
 
-  /* Banks: how the 48 patterns are dealt out, and therefore how tall the
+  /* Bank layout: how the 48 patterns are dealt out, and therefore how tall the
      window is. Four rows of three is twelve to a bank; two rows is eight in
      six banks and a chassis 41px shorter. */
-  const l2 = document.createElement("div");
-  l2.className = "clabel"; l2.textContent = "Banks";
-  l2.style.marginTop = "8px";
-  host.appendChild(l2);
-  const wrap = document.createElement("div");
-  host.appendChild(wrap);
+  const banks = Seabed.settingsField(host, "Bank layout");
   const seg = document.createElement("div"); seg.className = "seg";
   [["4x3","4 x 12"],["4x2","6 x 8"]].forEach(([key, label]) => {
     const b = document.createElement("button");
@@ -1399,77 +1335,79 @@ function buildSize(host){
     });
     seg.appendChild(b);
   });
-  wrap.appendChild(seg);
+  banks.appendChild(seg);
 }
 
-/* Settings menu: the switches that are set once and then left alone.
-   Grouped, because they answer three unrelated questions -- what restarts the
-   pattern, what re-rolls the chance decisions, and how notes are tuned. */
+/* Start: Retrigger and Sync to Song as the one question they answer together,
+   which is where the pattern starts. While the song plays with Sync on,
+   Retrigger did nothing, so two switches described three behaviours:
+
+     Song      Sync on,  Retrigger on   the pattern follows the host's bar
+     Chord     Sync off, Retrigger on   every new chord starts at step 1
+     Continue  Sync off, Retrigger off  it picks up where it stopped
+
+   Both stay parameters, so automation and old projects keep working. The one
+   combination this leaves out (Sync on, Retrigger off) only differs while the
+   transport is stopped; it shows as Song with a dot. */
+function buildStart(host){
+  const f = Seabed.settingsField(host, "Start");
+  const MODES = [["Song",1,1],["Chord",0,1],["Continue",0,0]];
+  const seg = document.createElement("div"); seg.className = "seg";
+  seg.setAttribute("role", "group");
+  hostMenu(seg, P.SYNC_TO_SONG);
+  const btns = MODES.map(([label, sync, retrig]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    // Both in one gesture pair, so a host records one change, not two.
+    b.addEventListener("click", () => {
+      Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
+      Swell.send({type:"gestureBegin", id:P.RETRIG});
+      setValue(P.SYNC_TO_SONG, sync);
+      setValue(P.RETRIG, retrig);
+      Swell.send({type:"gestureEnd", id:P.RETRIG});
+      Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
+    });
+    hostMenu(b, P.SYNC_TO_SONG);
+    seg.appendChild(b); return b;
+  });
+  f.appendChild(seg);
+  const hint = document.createElement("div"); hint.className = "mhint";
+  hint.textContent = "Song follows the host's bar. Chord starts each new chord at step 1. Continue picks up where it stopped.";
+  host.appendChild(hint);
+
+  const draw = () => {
+    const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
+    const at = sync ? 0 : (retrig ? 1 : 2);
+    btns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at)));
+    btns[0].classList.toggle("mixed", sync && !retrig);
+  };
+  draw(); onChange(P.SYNC_TO_SONG, draw); onChange(P.RETRIG, draw);
+}
+
+/* Settings menu: what you set once and leave. The same sections in the same
+   order as Shoal's -- Playback, Tuning, Interface, then the version -- built
+   from seabed's helpers so the two menus cannot drift apart. Anything that
+   changes the music belongs on the main panel instead; Seed left for that
+   reason, and Randoms stays here only because it is set per song, not per
+   pattern. */
 (function(){
   const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
 
-  const group = () => {
-    const g = document.createElement("div");
-    g.className = "mgroup";
-    menu.appendChild(g);
-    return g;
-  };
-  const toggle = (host, id, label, names) => {
-    const f = document.createElement("div"); f.className = "field";
-    const l = document.createElement("div"); l.className = "clabel"; l.textContent = label;
-    f.append(l); host.appendChild(f);
-    // Values follow the names, so a three-way reads 0,1,2 rather than being
-    // clipped to the two this helper started life assuming.
-    const labels = names || ["Off","On"];
-    makeSeg(f, id, labels, labels.map((_, i) => i));
-    return f;
-  };
+  const play = Seabed.settingsGroup("Playback");
+  buildStart(play);
+  makeSeg(Seabed.settingsField(play, "Randoms"), P.REROLL_PER_LOOP, ["Repeat","Evolve"], [0,1]);
 
-  // Naming the groups rather than only ruling between them. One heading on the
-  // Distribution group alone would have read as a stray label, so all four are
-  // named -- the rules were already dividing the menu into sections, and this
-  // only says what the sections are.
-  const heading = (host, text) => {
-    const h = document.createElement("div");
-    h.className = "mtitle"; h.textContent = text;
-    host.appendChild(h);
-  };
-
-  // What restarts the pattern from step 1 when a new chord arrives.
-  const g1 = group();
-  heading(g1, "Trigger");
-  toggle(g1, P.RETRIG,       "Retrigger");
-  toggle(g1, P.SYNC_TO_SONG, "Sync to Song");
-
-  // Distribution: which variant of the chance figures is playing, and whether
-  // it stays put. Both controls are the same idea from opposite ends -- one
-  // picks where to start, the other decides whether it moves on.
-  // Named for the maths, because the maths is the point: nothing in this
-  // group is random. Seed picks which of eight rotations of one Weyl walk is
-  // playing; "New seed" advances to the next one each loop. It was called
-  // "Rotate", which collided with the Motion panel's Rotate -- two controls
-  // with one name, doing different things, in the same window.
-  const g2 = group();
-  heading(g2, "Weyl Distribution");
-  const pair = document.createElement("div"); pair.className = "pair";
-  g2.appendChild(pair);
-  toggle(pair, P.REROLL_PER_LOOP, "New seed");
-  buildSeed(pair);
-
-  // How the interface is drawn. Cosmetic only -- the engine never reads it.
-  const g3 = group();
-  heading(g3, "Interface");
-  toggle(g3, P.APPEARANCE, "Appearance", ["System","Light","Dark"]);
-  buildSize(g3);
-
-  // Tuning, on its own -- it has nothing to do with any of the above.
-  const g4 = group();
-  heading(g4, "Tuning");
-  const mts = toggle(g4, P.MTS_ENABLE, "MTS-ESP Tuning");
+  const tune = Seabed.settingsGroup("Tuning");
+  const mts = Seabed.settingsField(tune, "MTS-ESP");
+  makeSeg(mts, P.MTS_ENABLE, ["Off","On"], [0,1]);
   const st = document.createElement("div");
   st.className = "clabel"; st.id = "mts-status";
   mts.appendChild(st);
   setTuning(0);
+
+  const look = Seabed.settingsGroup("Interface");
+  makeSeg(Seabed.settingsField(look, "Appearance"), P.APPEARANCE, ["System","Light","Dark"], [0,1,2]);
+  buildSize(look);
 
   const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
   gear.addEventListener("click", e => {

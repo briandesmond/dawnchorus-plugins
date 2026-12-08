@@ -85,27 +85,11 @@
   .panel.move   .power[aria-pressed="true"]{color:var(--move)}
   .panel.off .pbody{opacity:.3}
   .panel.off .ptitle{color:var(--ink-faint)}
-  /* Sized to the longest line rather than to a round number. Fixed rather than
-     natural so the menu does not change width when the status text does. */
-  #gearmenu{position:absolute;right:0;top:20px;z-index:20;min-width:118px;
-    background:var(--panel);border:1px solid var(--line);
-    border-radius:var(--radius-panel);padding:8px;
-    display:flex;flex-direction:column;gap:8px;
-    box-shadow:0 8px 24px rgba(0,0,0,.6)}
-  /* Three groups, each a set of settings that belong together: what restarts
-     the pattern, what re-rolls chance, and tuning. */
-  #gearmenu .mgroup{display:flex;flex-direction:column;gap:8px}
-  /* The Off/On switch and the dice that does the same thing by hand, on one
-     line. margin-left:auto puts the dice at the far edge so it lines up with
-     the right-hand end of every other control in the menu. */
-  #gearmenu .segrow{display:flex;align-items:center;gap:8px}
-  #gearmenu .seg button{flex:none;min-width:30px;padding:4px 6px}
-  /* Two controls that answer one question, side by side on a line. */
-  #gearmenu .pair{display:flex;align-items:flex-end;gap:12px}
-  #gearmenu .pair .field{flex:0 0 auto}
-  /* The variant number sits between its arrows, not beside them. */
-  #gearmenu .stepper{display:flex;align-items:center;gap:6px}
-  #gearmenu .stepper .cval{min-width:9px;text-align:center}
+  /* The menu's frame, groups and spacing are seabed's (core.css), shared with
+     Shoal. Only what is Swell's own is here. */
+  /* Start's fourth state: Sync on with Retrigger off, set by a host. */
+  #gearmenu .seg button.mixed::after{content:"";display:inline-block;width:3px;height:3px;
+    border-radius:50%;background:currentColor;margin-left:4px;vertical-align:middle}
   /* The MTS-ESP readout is a status, not a label: a dot and a line of text on
      one baseline, so it reads as the panel reporting something rather than as
      a stray caption under the switch. */

@@ -62,7 +62,6 @@ void Engine::readParams(const double* v) {
   // mouse. Resync silently instead: adopt the new indices without playing them.
   lengthChanged = (newLength != seqLength);
   seqLength = newLength;
-  realign   = std::clamp(iv(globalId(Global::REALIGN)), 0, 4);
 
   anySolo = false;
   for (int L = 0; L < LANES; L++)
@@ -317,16 +316,13 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
     return (wrapping && x >= loopEnd) ? x - loopLen : x;
   };
 
-  // Realign folds the timeline before any index is taken from it, so every
-  // lane comes back to the top together every N bars however fast it runs.
-  // Free (0) leaves the timeline alone, and a x2 lane keeps walking.
-  const double span = realign > 0
-      ? static_cast<double>(realign) * seqLength * gridBeats : 0.0;
-
+  // No Realign. It folded the timeline every N loops so lanes at unrelated
+  // Rates came back together. Speed is /2, x1 or x2 now, so they meet every
+  // two main loops on their own, and the fold only did harm: at one loop a /2
+  // lane never reached the second half of its figure, and at any setting it
+  // quietly restarted Motion's walk.
   for (uint32_t i = 0; i < frames; i++) {
-    double beats = host(b0 + i * bps);
-    if (span > 0.0) beats = std::fmod(beats, span);
-    if (beats < 0.0) beats += (span > 0.0 ? span : 0.0);
+    const double beats = host(b0 + i * bps);
 
     for (int L = 0; L < LANES; L++) {
       if (st[L].noteId >= 0) {
