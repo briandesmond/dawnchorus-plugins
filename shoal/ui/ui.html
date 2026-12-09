@@ -201,7 +201,7 @@
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
-    padding:0;cursor:pointer;display:block;color:var(--ink-faint)}
+    padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .power:hover{opacity:.75}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping
@@ -576,9 +576,11 @@
     var(--move) 0 3px, transparent 3px)}
   .lane.sel .note.acc{background-image:linear-gradient(225deg,
     var(--anchor) 0 3px, transparent 3px)}
-  .lane.muted .note.acc,.lane.silenced .note.acc{
-    background-image:linear-gradient(225deg,
-      var(--ink-faint) 0 3px, transparent 3px)}
+  /* The mark takes the note's own border colour, so it reaches 3:1 at the
+     same opacity the border does (WCAG 1.4.11): grey on a muted lane, the
+     lane's accent on a silenced one. */
+  .lane.muted .note.acc{background-image:linear-gradient(225deg,
+      var(--ink-faint-icon) 0 3px, transparent 3px)}
 
   /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
      treatment, because it is the exact same nested-Euclid mechanism. */
@@ -597,8 +599,10 @@
      legible next to a muted note's dashes. */
   .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2);
     height:calc(var(--nh,15px)/2);background-image:none}
+  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
+     dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:.34}
+    border-style:dashed;opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -611,9 +615,11 @@
      one step divided", but next to a half-height ghost it just read as a
      rectangle that had lost its shape. */
 
+  /* Hollow and grey. --ink-faint at .35 was 1.2:1; the icon grey at .988 is
+     the lowest that reaches 3:1 on the lightest lane ground (selected). */
   .lane.muted .note{background:none !important;
-    border-color:var(--ink-faint) !important;box-shadow:none !important;
-    opacity:.35}
+    border-color:var(--ink-faint-icon) !important;box-shadow:none !important;
+    opacity:.988}
 
   /* Mute and Solo, the vocabulary eight lanes actually want. Both use the
      pressed-segment treatment already in the palette rather than introducing a
@@ -651,8 +657,14 @@
     border-color:var(--ink-faint)}
   /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
      have not been switched off, they are just not the one being auditioned. */
-  .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
-  .lane.silenced .note{opacity:.25}
+  /* WCAG AA: opacity on the strip took every figure below 4.5:1, and the
+     faint ones were already at it, so the strip keeps full opacity and the
+     bright figures -- note number, hits -- drop to the quiet text colour. The
+     notes go to the lane's 3:1 floor and hollow out, so a quiet lane at low
+     velocity still reads differently from a silenced one. */
+  .lane.silenced .lname .lnote,.lane.silenced .lsig .kn{color:var(--ink-dim-text)}
+  .lane.silenced .note{background-color:transparent !important;
+    box-shadow:none !important;opacity:var(--floor)}
 
   /* A tiny arrow in the gap, pointing from the Random knob at the value it
      varies. Swell's mark, ported whole: no arc, just the sign between the two

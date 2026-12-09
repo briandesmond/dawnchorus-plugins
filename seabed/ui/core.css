@@ -190,7 +190,7 @@
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
-    padding:0;cursor:pointer;display:block;color:var(--ink-faint)}
+    padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .power:hover{opacity:.75}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping

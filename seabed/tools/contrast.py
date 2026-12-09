@@ -81,14 +81,23 @@ NEW = {
   'dark  --ink-dim-text':   '#837c8b',
   'dark  --ink-faint-icon': '#645d69',
 }
-# step markers: (accent, cell ground) -> opacity floor
-MARKERS = {
-  'Shoal cyan':   ('#3DCAE3', D['lane_hover'], 0.479),  # hover is the lightest lane ground
-  'Shoal orange': ('#E99143', D['lane_sel'],   0.538),
-  'Swell cyan':   ('#3DCAE3', D['sunk'],       0.480),
-  'Swell orange': ('#E99143', D['sunk'],       0.537),
-}
 OLD_FLOOR = 0.35 + 0.65 / 127      # velocity 1 under the old curve
+# step markers: name -> (old colour, old opacity, new colour, cell ground, floor)
+# The floor is the lowest opacity at which the new colour reaches 3:1 on the
+# lightest ground that state can sit on.
+MARKERS = {
+  'Shoal cyan, dimmest step':      ('#3DCAE3', OLD_FLOOR, '#3DCAE3', D['lane_hover'], 0.479),
+  'Shoal orange, dimmest step':    ('#E99143', OLD_FLOOR, '#E99143', D['lane_sel'],   0.538),
+  'Shoal cyan, muted step (dashed)':   ('#3DCAE3', .34, '#3DCAE3', D['lane_hover'], 0.479),
+  'Shoal orange, muted step (dashed)': ('#E99143', .34, '#E99143', D['lane_sel'],   0.538),
+  'Shoal cyan, soloed-out lane (now hollow)':   ('#3DCAE3', .25, '#3DCAE3', D['lane_hover'], 0.479),
+  'Shoal orange, soloed-out lane (now hollow)': ('#E99143', .25, '#E99143', D['lane_sel'],   0.538),
+  'Shoal grey, muted lane':        ('#4B4450', .35, '#645D69', D['lane_sel'],   0.988),
+  'Swell cyan, dimmest step':      ('#3DCAE3', OLD_FLOOR, '#3DCAE3', D['sunk'], 0.480),
+  'Swell orange, dimmest step':    ('#E99143', OLD_FLOOR, '#E99143', D['sunk'], 0.537),
+  'Swell cyan, muted step (dashed)':   ('#3DCAE3', .34, '#3DCAE3', D['sunk'], 0.480),
+  'Swell orange, muted step (dashed)': ('#E99143', .34, '#E99143', D['sunk'], 0.537),
+}
 
 def T(tok): return TOKENS[tok][0], NEW[tok]
 
@@ -107,6 +116,9 @@ ROWS = {
   ('Settings menu group titles',        'panel',    D['panel'],  'dark  --ink-dim-text'),
   ('Gear icon',                         'ground',   D['ground'], 'dark  --ink-faint-icon'),
   ('"<" Velocity/Random (was .75 opacity)', 'inset', D['inset'], 'dark  --ink-faint-icon'),
+  ('Soloed-out lane: pitch, M/S, values (were at .45)', 'sunk', D['sunk'], 'dark  --ink-dim-text'),
+  ('Soloed-out lane: note number (was ink at .45)', 'sunk', D['sunk'], 'dark  --ink-dim-text'),
+  ('Soloed-out selected lane: number (was orange at .45)', 'panel', D['panel'], 'dark  --ink-dim-text'),
  ],
  'Swell': [
   ('Labels, ruler numbers, BANK',       'inset',    D['inset'],  'dark  --ink-faint-text'),
@@ -117,6 +129,7 @@ ROWS = {
   ('Settings menu group titles',        'panel',    D['panel'],  'dark  --ink-dim-text'),
   ('Gear icon',                         'ground',   D['ground'], 'dark  --ink-faint-icon'),
   ('"<" Length/Random, Velocity/Random (was .75)', 'inset', D['inset'], 'dark  --ink-faint-icon'),
+  ('Power icon, voice off',             'inset',    D['inset'],  'dark  --ink-faint-icon'),
  ],
 }
 # the old colour as it actually rendered, where an opacity was applied on top
@@ -124,6 +137,9 @@ OLD_RENDERED = {
   'Shift and speed values (zero was .55 opacity)': ('#4B4450', .55),
   '"<" Velocity/Random (was .75 opacity)': ('#4B4450', .75),
   '"<" Length/Random, Velocity/Random (was .75)': ('#4B4450', .75),
+  'Soloed-out lane: pitch, M/S, values (were at .45)': ('#837C8B', .45),
+  'Soloed-out lane: note number (was ink at .45)': ('#D6CEDD', .45),
+  'Soloed-out selected lane: number (was orange at .45)': ('#E99143', .45),
 }
 
 def main():
@@ -139,12 +155,12 @@ def main():
             ok = r >= need
             bad += not ok
             print(f'| {el} | {g} ({gname}) | {old} | {new} | {r:.2f}:1 | {need}{"" if ok else " FAIL"} |')
-        print('| **Step markers, dimmest** | | | | | |')
-        for name, (acc, g, fl) in MARKERS.items():
+        print('| **Step markers** | | | | | |')
+        for name, (oc, oa, nc, g, fl) in MARKERS.items():
             if not name.startswith(prod): continue
-            old, new = mix(acc, g, OLD_FLOOR), mix(acc, g, fl, True)
+            old, new = mix(oc, g, oa), mix(nc, g, fl, True)
             r = ratio(new, g); ok = r >= 3; bad += not ok
-            print(f'| {name} marker, opacity {OLD_FLOOR:.3f} -> {fl} | {g} | {old} ({ratio(old, g):.2f}) | {new} | {r:.2f}:1 | 3{"" if ok else " FAIL"} |')
+            print(f'| {name[6:]}, opacity {oa:.3f} -> {fl} | {g} | {old} ({ratio(old, g):.2f}) | {new} | {r:.2f}:1 | 3{"" if ok else " FAIL"} |')
     if '--derive' in sys.argv:
         print('\nDerivation check (new must equal the lowest passing value):')
         for tok, (old, grounds, need) in TOKENS.items():
@@ -156,7 +172,7 @@ def main():
             same = d == NEW[tok]; bad += not same
             worst = min(grounds, key=lambda g: ratio(NEW[tok], g))
             print(f'  {"ok  " if same else "FAIL"} {tok:<24} {old} -> {d} (hardest ground {worst}, {min(ratio(NEW[tok], g) for g in grounds):.3f}:1)')
-        for name, (acc, g, fl) in MARKERS.items():
+        for name, (oc, oa, acc, g, fl) in MARKERS.items():
             d = floor_opacity(acc, g); same = d == fl; bad += not same
             print(f'  {"ok  " if same else "FAIL"} {name:<24} floor {d} on {g}')
     print('\nall pass' if not bad else f'\n{bad} FAILED')

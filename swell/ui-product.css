@@ -46,7 +46,7 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
-    cursor:pointer;display:block;color:var(--ink-faint)}
+    cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .panel.anchor .power[aria-pressed="true"]{color:var(--anchor)}
   .panel.move   .power[aria-pressed="true"]{color:var(--move)}
   .panel.off .pbody{opacity:.3}
@@ -212,10 +212,13 @@
   /* Muted by Mutes: still there, plainly not sounding. Drawn rather than
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
-  .note.muted{background:none !important;background-image:none !important;
-    opacity:.34 !important}
-  .note.a.muted{border:1px dashed var(--anchor)}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important}
+  /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
+     the same floors renderSequence gives a quiet note. The dashes, not the
+     dimness, are what say "muted". */
+  .note.muted{background:none !important;background-image:none !important}
+  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
+  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+    opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.
      Holding it made a long note read as a lit REGION; decaying makes it read as
