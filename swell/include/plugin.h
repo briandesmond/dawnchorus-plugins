@@ -249,6 +249,26 @@ private:
   // thing that turns into an occasional dropout under load.
   std::vector<Note> scratchNotes;
 
+  // The notes Swell has sent and not yet released, with the tuning it last
+  // gave each. An MTS-ESP master can change scale while notes are held, and
+  // its other clients retune those notes at once. Swell only set a note's
+  // tuning as the note started, so a held note (the Anchor most of all) kept
+  // the old scale. emitNotes() checks these every block and sends a fresh
+  // tuning expression to any that moved. Audio thread only; Swell is
+  // duophonic, so this is far more room than it needs.
+  struct Sounding {
+    int32_t noteId;
+    int16_t channel;
+    uint8_t key;
+    double semitones;  // the tuning expression last sent for it
+  };
+  std::array<Sounding, 32> sounding{};
+  size_t soundingCount = 0;
+  void retuneSounding(const clap_output_events* events, bool tuned);
+  double mtsOffset(uint8_t key);
+  void pushTuning(const clap_output_events* events, uint32_t time, int32_t noteId,
+                  int16_t channel, uint8_t key, double semitones);
+
   // Pushes every current parameter value into the engine.
   void syncAllParameters();
 };

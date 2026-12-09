@@ -377,6 +377,7 @@ void SwellPlugin::deactivate() {
   // Nothing can be emitted from here, so this only clears our own state --
   // see Arpeggiator::panic().
   arpeggiator.panic();
+  soundingCount = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -864,6 +865,48 @@ bool SwellPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
   return true;
 }
 
+// Semitones away from the host's 12-TET reading of the key, as the master
+// tunes it right now. 0 when the master leaves the key alone.
+double SwellPlugin::mtsOffset(uint8_t key) {
+  const double target = mtsClient.getNoteFrequency(key);
+  const double standard = midiNoteToFrequency(key);
+  if (target <= 0.0 || standard <= 0.0) return 0.0;
+  const double semis = 12.0 * std::log2(target / standard);
+  return std::fabs(semis) > 0.0001 ? semis : 0.0;
+}
+
+void SwellPlugin::pushTuning(const clap_output_events* events, uint32_t time,
+                             int32_t noteId, int16_t channel, uint8_t key,
+                             double semitones) {
+  clap_event_note_expression exp;
+  memset(&exp, 0, sizeof(exp));
+  exp.header.size = sizeof(exp);
+  exp.header.type = CLAP_EVENT_NOTE_EXPRESSION;
+  exp.header.time = time;
+  exp.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+  exp.header.flags = 0;
+  exp.expression_id = CLAP_NOTE_EXPRESSION_TUNING;
+  exp.note_id = noteId;
+  exp.port_index = 0;
+  exp.channel = channel;
+  exp.key = key;
+  exp.value = semitones;  // the tuning expression is in semitones
+  events->try_push(events, &exp.header);
+}
+
+// Notes already sounding follow the master too: a new scale, or MTS-ESP
+// switched off or the master gone, moves them at the start of this block.
+// Sent before any of this block's notes, so the events stay in time order.
+void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
+  for (size_t i = 0; i < soundingCount; i++) {
+    Sounding& s = sounding[i];
+    const double want = tuned ? mtsOffset(s.key) : 0.0;
+    if (std::fabs(want - s.semitones) < 0.0001) continue;  // a 1/100 cent
+    pushTuning(events, 0, s.noteId, s.channel, s.key, want);
+    s.semitones = want;
+  }
+}
+
 void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
   std::vector<Note>& outputNotes = scratchNotes;
   arpeggiator.process(outputNotes, sampleCount);
@@ -871,6 +914,8 @@ void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCou
   const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
                   && mtsClient.isConnected();
   mtsMirror.store(tuned ? 1 : 0, std::memory_order_relaxed);
+
+  retuneSounding(events, tuned);
 
   for (const auto& note : outputNotes) {
     if (note.on && tuned && mtsClient.shouldFilterNote(note.key)) {
@@ -894,31 +939,35 @@ void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCou
       continue;
     }
 
-    // MTS-ESP retuning rides along as a per-note tuning expression, expressed
-    // in cents away from the host's 12-TET interpretation of the key.
-    if (note.on && tuned) {
-      const double target = mtsClient.getNoteFrequency(note.key);
-      const double standard = midiNoteToFrequency(note.key);
-      if (target > 0.0 && standard > 0.0) {
-        const double cents = 1200.0 * std::log2(target / standard);
-        if (std::fabs(cents) > 0.01) {
-          clap_event_note_expression exp;
-          memset(&exp, 0, sizeof(exp));
-          exp.header.size = sizeof(exp);
-          exp.header.type = CLAP_EVENT_NOTE_EXPRESSION;
-          exp.header.time = static_cast<uint32_t>(note.sampleOffset);
-          exp.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-          exp.header.flags = 0;
-          exp.expression_id = CLAP_NOTE_EXPRESSION_TUNING;
-          exp.note_id = note.noteId;
-          exp.port_index = 0;
-          exp.channel = note.channel;
-          exp.key = note.key;
-          exp.value = cents / 100.0;  // tuning expression is in semitones
-          events->try_push(events, &exp.header);
+    if (!note.on) {
+      // Matched the way a host matches a note-off: by id when both have one,
+      // otherwise by key and channel.
+      for (size_t i = 0; i < soundingCount; i++) {
+        const Sounding& s = sounding[i];
+        const bool same = (note.noteId >= 0 && s.noteId >= 0)
+            ? s.noteId == note.noteId
+            : (s.key == note.key && s.channel == note.channel);
+        if (same) {
+          sounding[i] = sounding[--soundingCount];
+          break;
         }
       }
+      continue;
     }
+
+    // MTS-ESP retuning rides along as a per-note tuning expression, in
+    // semitones away from the host's 12-TET interpretation of the key.
+    const double semis = tuned ? mtsOffset(note.key) : 0.0;
+    if (semis != 0.0) {
+      pushTuning(events, static_cast<uint32_t>(note.sampleOffset), note.noteId,
+                 note.channel, note.key, semis);
+    }
+    if (soundingCount == sounding.size()) {
+      // Cannot happen with two voices; if it ever does, forget the oldest.
+      for (size_t i = 1; i < soundingCount; i++) sounding[i - 1] = sounding[i];
+      --soundingCount;
+    }
+    sounding[soundingCount++] = { note.noteId, note.channel, note.key, semis };
   }
 }
 
