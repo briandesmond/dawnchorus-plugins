@@ -30,15 +30,41 @@ using Shoal::ParameterManager;
 @property (nonatomic, assign) ShoalPlugin* owner;
 // Set when WebKit had to reload the page, so the poll sends every value again.
 @property (nonatomic, assign) BOOL reloaded;
+// The page and the folder it may read, kept so a dead page can be loaded again.
+@property (nonatomic, strong) NSURL* pageURL;
+@property (nonatomic, strong) NSURL* readURL;
+// When the recent terminations started, and how many since, to back off a loop.
+@property (nonatomic, assign) CFAbsoluteTime crashWindow;
+@property (nonatomic, assign) int crashes;
+// When the poll should load the page again; 0 when nothing is pending.
+@property (nonatomic, assign) CFAbsoluteTime reloadAt;
 @end
 
+#define LOG_NAME @"Shoal"
+
 @implementation ShoalBridge
-// A parked editor can stay closed for hours, and macOS may end a web content
-// process it thinks is idle. Reload the page then, or the window would reopen
-// blank.
+// The web content process can die under the page: macOS may end one it thinks
+// is idle while the editor is parked, and WebKit kills it when its GPU process
+// stops answering (seen when coreaudiod is slow, since the GPU process connects
+// to CoreAudio as it starts). Load the page again, or the window stays blank.
+//
+// Load it, don't reload it. When the process died before the first load
+// finished there is no history item, and -reload answers "no current item to
+// reload" and does nothing: that left both editors white for minutes.
+//
+// If it keeps dying, wait a few seconds between tries rather than spinning up
+// a new process every time WebKit kills the last one. The poll timer does the
+// load, not a dispatched block: the timer is invalidated when the editor goes,
+// and a queued block could run after the host has unloaded this library.
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)webView {
+  (void)webView;
   self.reloaded = YES;
-  [webView reload];
+  const CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (now - self.crashWindow > 60.0) { self.crashWindow = now; self.crashes = 0; }
+  self.crashes = self.crashes + 1;
+  self.reloadAt = now + (self.crashes > 3 ? 5.0 : 0.0);
+  NSLog(@"%@: editor page process ended (%d in the last minute); loading it again",
+        LOG_NAME, self.crashes);
 }
 - (void)userContentController:(WKUserContentController*)controller
       didReceiveScriptMessage:(WKScriptMessage*)message {
@@ -222,6 +248,14 @@ static void startTimer(Gui* g) {
                                       block:^(NSTimer* t) {
     (void)t;
     if (g->bridge.reloaded) { g->bridge.reloaded = NO; g->loaded = false; }
+    if (g->bridge.reloadAt > 0) {
+      // The page's process died: nothing to script until it is loaded again.
+      if (CFAbsoluteTimeGetCurrent() < g->bridge.reloadAt) return;
+      g->bridge.reloadAt = 0;
+      g->started = CFAbsoluteTimeGetCurrent();
+      [g->web loadFileURL:g->bridge.pageURL allowingReadAccessToURL:g->bridge.readURL];
+      return;
+    }
     if (!g->loaded) {
       // Wait for the first load to finish before scripting into the page.
       if (g->web.isLoading) return;
@@ -290,8 +324,9 @@ Gui* create(ShoalPlugin* owner) {
   NSString* htmlPath = [resDir stringByAppendingPathComponent:@"ui.html"];
   if (![[NSFileManager defaultManager] fileExistsAtPath:htmlPath]) { destroy(g); return nullptr; }
 
-  [g->web loadFileURL:[NSURL fileURLWithPath:htmlPath]
-      allowingReadAccessToURL:[NSURL fileURLWithPath:resDir]];
+  g->bridge.pageURL = [NSURL fileURLWithPath:htmlPath];
+  g->bridge.readURL = [NSURL fileURLWithPath:resDir];
+  [g->web loadFileURL:g->bridge.pageURL allowingReadAccessToURL:g->bridge.readURL];
 
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     g->lastSent[i] = owner->mirrorValue(i);
