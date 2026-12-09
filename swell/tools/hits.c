@@ -210,28 +210,34 @@ int main(int argc, char** argv){
       for (int h = 2; h < NH; h += 3)
         for (int row = 0; row < 3; row++)
           for (int d = -3; d <= 5; d += 4){
-            run(path, s, HITS[h], 0, 0, 0, 0, 0, 0, 0, &r);
+            run(path, s, HITS[h], 0, 0, 0.8, 0.8, 0, 0, 0, &r);
             /* the key each row plays: slot 0 E4, slot 1 G4, slot 2 E5 */
             const int KEY[3] = {64, 67, 76};
             SH3[0] = SH3[1] = SH3[2] = 0; SH3[row] = d;
-            run(path, s, HITS[h], 0, 99, 0, 0, 0, 0, 0, &r2);
+            run(path, s, HITS[h], 0, 99, 0.8, 0.8, 0, 0, 0, &r2);
             tried++;
             /* expected: every note of every row at its column (moved row
                shifted by d); on a clash the higher row */
-            int want[COLS];
-            for (int c = 0; c < COLS; c++) want[c] = -1;
+            int want[COLS], from[COLS];
+            for (int c = 0; c < COLS; c++) want[c] = from[c] = -1;
             for (int t = 2; t >= 0; t--)
               for (int c = 0; c < COLS; c++){
                 if (r.key[c] != KEY[t]) continue;
                 const int to = t == row ? ((c + d) % COLS + COLS) % COLS : c;
-                if (want[to] < 0) want[to] = KEY[t]; else covered++;
+                if (want[to] < 0){ want[to] = KEY[t]; from[to] = c; } else covered++;
               }
+            /* and each moved note brings its own Random velocity and length */
+            for (int c = 0; c < COLS; c++)
+              if (want[c] >= 0 && want[c] == r2.key[c] &&
+                  (r2.vel[c] != r.vel[from[c]] || labs(r2.len[c] - r.len[from[c]]) > 2)){
+                bad++; snprintf(worst, sizeof worst, "row %d shift %d col %d: vel %d/%d len %ld/%ld",
+                    row, d, c, r2.vel[c], r.vel[from[c]], r2.len[c], r.len[from[c]]); break; }
             for (int c = 0; c < COLS; c++)
               if (want[c] != r2.key[c]){ bad++; snprintf(worst, sizeof worst,
                   "shape %d hits %d row %d shift %d col %d: %d, want %d",
                   s + 1, HITS[h], row, d, c, r2.key[c], want[c]); break; }
           }
-    hz_checkf(bad == 0 && covered > 0, "a row's Shift moves that row alone; the higher row wins a clash",
+    hz_checkf(bad == 0 && covered > 0, "a row's Shift moves its notes with their velocity and length; the higher row wins a clash",
               "%d of %d wrong, %d clashes seen  (%s)", bad, tried, covered, worst);
   }
 

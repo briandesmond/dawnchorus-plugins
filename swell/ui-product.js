@@ -319,6 +319,9 @@ function buildSequence(){
       vel:    Math.max(1, Math.min(127, baseVel +
                 (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
       lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
+      // The engine's draw for Random Length, -1..1, and the amount; the
+      // renderer quantises them exactly as Arpeggiator::stepSequencer does.
+      lenH:   rLen > 0 ? weyl01(WEYL_B, wi) * 2 - 1 : undefined, rLen,
       nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
               + (s % 2 === 1 ? swing : 0),
       // A covered note is drawn like a muted one: it is there, and silent.
@@ -580,10 +583,20 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
+  // Only a SOUNDING note cuts. A muted or covered note plays nothing in the
+  // engine, so it cannot end the note before it; counting it here drew a moved
+  // note as a sliver wherever it landed on the note it covered, and cut notes
+  // short in front of every mute. Each note, sounding or not, is drawn up to
+  // the next sounding note after it.
   ["a", "m"].forEach(voice => {
     const own = ev.filter(x => x.voice === voice)
                   .sort((x, y) => leftOf(x) - leftOf(y));
-    own.forEach((x, k) => nextOn.set(x, k + 1 < own.length ? leftOf(own[k + 1]) : 100));
+    const sounding = own.filter(x => !x.muted);
+    own.forEach(x => {
+      const lx = leftOf(x);
+      const nx = sounding.find(y => y !== x && leftOf(y) > lx + 1e-9);
+      nextOn.set(x, nx ? leftOf(nx) : 100);
+    });
   });
 
   ev.forEach(e => {
@@ -602,8 +615,18 @@ function renderSequence(){
     // can see a note's length is here.
     // Not for ratchets: their notes are a fraction of a slot, all shorter than
     // the quantum, so rounding would stretch every one to the same length.
-    const lenSteps = e.slots > 1 ? lenCap * e.lenMul
-                   : Math.max(0.25, Math.round(lenCap * e.lenMul / 0.25) * 0.25);
+    // The engine's own arithmetic: the random range is counted in quarter-steps
+    // with a floor of one, so even a small Random moves a note by a quarter.
+    // Scaling the length and then rounding (what this did) rounded small
+    // Randoms back to nothing, so the graph and the engine drew different notes.
+    let lenSteps;
+    if (e.slots > 1) lenSteps = lenCap * e.lenMul;
+    else if (e.lenH === undefined) lenSteps = lenCap;
+    else {
+      const range = Math.max(1, lenCap * e.rLen * 0.75 / 0.25);
+      const q = Math.round(lenCap / 0.25) + Math.round(e.lenH * range);
+      lenSteps = Math.max(1, q) * 0.25;
+    }
     const left = (e.step + e.slot / e.slots) * w + e.nudge * slotW;
     if (left >= 100) return;
     const n = document.createElement("div");
