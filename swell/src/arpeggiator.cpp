@@ -282,8 +282,8 @@ void Arpeggiator::stepSequencer() {
   // The Anchor's own Shift slides its pattern along the grid. Its per-note
   // values (Random velocity and length) ride the shifted step, so a note
   // moves with them; Humanise and Swing stay on the grid, as for the Waves.
-  int anchorStep = (currentStep - anchorShift) % PATTERN_LENGTH_MAX;
-  if (anchorStep < 0) anchorStep += PATTERN_LENGTH_MAX;
+  // Round the loop, like the Waves rows: see MovementEngine::shiftInLoop.
+  const int anchorStep = MovementEngine::shiftInLoop(currentStep, anchorShift, patternLength);
   if (anchorEnabled)
     anchor.collectStep(anchorPattern, anchorStep, chordNotes, anchorOctave,
                        scratchAnchorNotes);
@@ -450,11 +450,13 @@ void Arpeggiator::stepSequencer() {
   };
   for (size_t i = 0; i < movementEvents.size(); i++) {
     waveNextStart[i] = -1.0;
-    const int shiftHere = effRotate + rowShift[std::clamp(waveSlots[i], 0, 2)];
+    const int rs = rowShift[std::clamp(waveSlots[i], 0, 2)];
     for (int d = 1; d <= patternLength; d++) {
       const int c2 = (currentStep + d) % patternLength;
-      movement.collectMovement(movementShape, c2, patternLength, movementDensity,
-                               shiftHere, movementPool, movementMutes, waveOctave,
+      movement.collectMovement(movementShape,
+                               MovementEngine::shiftInLoop(c2, rs, patternLength),
+                               patternLength, movementDensity,
+                               effRotate, movementPool, movementMutes, waveOctave,
                                0, 0, scratchProbe);
       if (scratchProbe.empty()) continue;
       waveNextStart[i] = d * samplesPerStep + delayAt(c2);

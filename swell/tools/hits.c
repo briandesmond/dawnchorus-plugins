@@ -208,6 +208,42 @@ int main(int argc, char** argv){
               "%d wrong  (%s)", bad, worst);
   }
 
+  /* ---- 5b. Shift wraps round the loop, not the 32-step grid -------------- */
+  /* At Length 16 a note shifted past step 16 comes back at step 1, and only
+     the loop's own notes are ever moved. Anchor too. */
+  {
+    int bad = 0; char worst[96] = "none";
+    for (int h = 0; h < NH; h += 2)
+      for (int d = -5; d <= 7; d += 4){
+        int col[2][16], acol[2][16];
+        for (int pass = 0; pass < 2; pass++){
+          fresh(path);
+          hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_ANCHOR_PATTERN, 6);
+          hz_param(HZ_SHAPE, 9); hz_param(HZ_WAVE_STEPS, HITS[h] / (double)COLS);
+          const int sh = pass ? d : 0;
+          hz_param(HZ_SHIFT_LOW, sh); hz_param(HZ_SHIFT_MID, sh); hz_param(HZ_SHIFT_HIGH, sh);
+          hz_param(HZ_SHIFT_ANCHOR, sh);
+          hz_note_on(60); hz_note_on(64); hz_note_on(67);
+          hz_run_steps(16, R);
+          for (int c = 0; c < 16; c++) col[pass][c] = acol[pass][c] = -1;
+          const double sps = hz_sps(R);
+          for (int i = 0; i < hz_nev; i++){
+            if (!hz_ev[i].on) continue;
+            long st = (long)(hz_ev[i].at / sps);
+            if (st < 0 || st >= 16) continue;
+            if (hz_ev[i].key == 60) acol[pass][st] = 1; else col[pass][st] = hz_ev[i].key;
+          }
+        }
+        for (int c = 0; c < 16; c++){
+          const int from = ((c - d) % 16 + 16) % 16;
+          if (col[1][c] != col[0][from] || acol[1][c] != acol[0][from]){ bad++;
+            snprintf(worst, sizeof worst, "hits %d shift %d col %d", HITS[h], d, c); break; }
+        }
+      }
+    hz_checkf(bad == 0, "at Length 16, Shift rotates the loop's own notes round the loop",
+              "%d wrong  (%s)", bad, worst);
+  }
+
   /* ---- 6. the Anchor has its own Shift ---------------------------------- */
   {
     int a[3][COLS];

@@ -209,8 +209,8 @@ void MovementEngine::collectRows(
   out.clear();
   for (int slot = 2; slot >= 0; slot--) {
     int rank = 0, hits = 0, got = -1;
-    collectMovement(shapeIdx, currentStep, patternLength, density,
-                    rotate + rowShift[slot], availableNotes, mutes, octaveShift,
+    collectMovement(shapeIdx, shiftInLoop(currentStep, rowShift[slot], patternLength),
+                    patternLength, density, rotate, availableNotes, mutes, octaveShift,
                     velocityBase, noteId, rowScratch, &rank, &hits, &got);
     // Hits is the same for every row, but a row whose shifted step is off the
     // grid reports none; take it only from a row that plays, or the last row

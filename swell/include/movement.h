@@ -54,6 +54,18 @@ public:
     std::vector<Note>& out, int ranks[3], int slots[3], int* hitCount
   ) const;
 
+  // Shift moves a row's notes round the LOOP, not the 32-step grid: the
+  // step whose note plays at `step` when the row is shifted by `shift`. A note
+  // sliding off the end of the loop comes back at its start, so Shift only
+  // ever rearranges the notes you can see (Brian, 2026-12-09). Wrapping at 32
+  // pushed notes past a 16-step loop to vanish, and pulled in notes from the
+  // hidden half -- which then changed whenever Hits did.
+  static int shiftInLoop(int step, int shift, int loopLength) {
+    if (loopLength <= 0) return step;
+    int s = (step - shift) % loopLength;
+    return s < 0 ? s + loopLength : s;
+  }
+
   const MovementShape& getShape(int idx) const;
 
   // Movement dances around the Anchor, so it gets every chord tone except the
