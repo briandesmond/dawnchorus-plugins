@@ -49,7 +49,10 @@ public:
                           bool retrig, bool syncToSongPos);
   // Drift: how far the wave slides, in steps (0 = off). Cycle: index into
   // {2,4,8,16}, the number of pattern loops one full sweep takes.
-  void updateDriftParams(int drift, int cycle, int shift = 0);
+  void updateDriftParams(int drift, int cycle);
+  // Shift, per row: the Waves' high, mid and low rows and the Anchor, each a
+  // fixed slide of that row's notes along the grid, -16..16 steps.
+  void updateShiftParams(int high, int mid, int low, int anchor);
   // The one control allowed to re-roll every chance decision at once.
   void setChanceSeed(int seed);
 
@@ -106,7 +109,8 @@ private:
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
   int   waveDrift = 0, waveCycle = 3;
-  int   waveShift = 0;               // Shift: a fixed slide of the Waves, -16..16 steps
+  int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
+  int   anchorShift = 0;             // Shift for the Anchor row
   int   chanceSeed = 0;
   static const double DRIFT_CYCLES[6];
 

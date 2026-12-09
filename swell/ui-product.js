@@ -11,7 +11,8 @@ const P = {
   RATE:13, DIVISION:14, STEPS:15, SHUFFLE:16,
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
-  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26, WAVE_SHIFT:27
+  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -41,7 +42,10 @@ const PARAMS = [
   {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
   {id:25,name:"Wave Octave",  def:0,   min:0,        max:1,   step:true},
   {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true},
-  {id:27,name:"Shift",        def:0,   min:-16,      max:16,  step:true}
+  {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
+  {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
+  {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -220,11 +224,14 @@ function buildSequence(){
   const pat = ANCHOR[state[P.ANCHOR_PATTERN]];
   const shp = SHAPES[state[P.MOVEMENT_SHAPE]];
   const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
-  // Shift is where the wave's figure sits; Rotate's walk moves it on from
+  // Rotate's walk moves the Waves; each row's Shift moves that row on from
   // there. renderSequence() re-runs whenever the loop counter changes, so the
   // picture walks along with what you are hearing.
-  const baseRot = Math.round(effective(P.WAVE_SHIFT));
-  const rot = baseRot + driftOffset();
+  const rot = driftOffset();
+  // Shift, per row: Waves high, mid, low (by slot 2, 1, 0) and the Anchor.
+  const shiftRow = [Math.round(effective(P.SHIFT_LOW)), Math.round(effective(P.SHIFT_MID)),
+                    Math.round(effective(P.SHIFT_HIGH))];
+  const shiftA = Math.round(effective(P.SHIFT_ANCHOR));
   // Wrapped into [0, steps) so rotation is a true carousel, matching
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
@@ -254,124 +261,94 @@ function buildSequence(){
   // Run the full 32 columns: the steps past the length are the loop
   // continuing, drawn behind the half-transparent tail so you can see
   // what extending the pattern would give you.
-  for (let s = 0; s < COLS; s++){
-    // Mutes never removes a step from the picture: a muted note is drawn in
-    // place as an outline, so the figure holds still as you turn the knob.
-    // Which steps EXIST is Hits' decision, and that one does add and remove.
-    const anchorPlays = true;
-
-    // The wave's own place on the carousel: its rotation, plus whatever Drift
-    // has walked it to by now, wrapped back round.
-    //
-    // Everything is keyed to the full 32-column grid, never to Steps. Steps
-    // decides where the loop ends and nothing else, so dragging the handle
-    // cannot move a note -- it only moves where the pattern comes round.
-    const g = wrapStep(s - rot, COLS);
-    const wavePlays = true;
-
-    // Rolls are a wave control: the Anchor always fires once. Keyed on the
-    // wave's rotated step so a roll travels with the phrase.
-    // 2 or 4 only: a step split in three lands off every subdivision the rest
-    // of the pattern uses, so a stray triplet reads as a mistake.
-    const rolls = () => 1;   // Divide retired: every step fires exactly once
-    const nA = 1, nM = rolls(g);
-
-    // The wave's hit: whether this step is one, and its rank among them.
+  // One Waves note, as the figure has it at rotated step g: whether a hit sits
+  // there, its rank, whether Mutes took it, its slot (row) and its octave
+  // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
+  const hits = Math.round(dens * COLS);
+  function waveAt(g){
     // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
     // grid allows. Nothing to do with the Seed; this is arithmetic.
-    const hits = Math.round(dens * COLS);
     const onGrid = hits > 0 && (hits >= COLS || (g * hits) % COLS < hits);
+    if (!onGrid) return null;
     // Everything a wave note IS keys on this rank: its pitch, its octave throw,
     // its Random velocity and length. So the Nth note stays the Nth note, with
-    // all of it, as Hits moves. At full Hits the rank is the step.
+    // all of it, as Hits and Shift move. At full Hits the rank is the step.
     const rank = Math.floor(g * hits / COLS);
-
-    // Mirrors ModifierEngine::octaveJump exactly: Euclid over the wave's HITS
-    // for which notes are thrown, and the even sequences, indexed by the
-    // thrown note's rank, for how far and which way.
+    // Mutes: m of the k hits, spread Euclidean across the hits themselves. The
+    // +1 phase puts the hole at the END of each group, so the downbeat is not
+    // the first thing to go. A muted note is drawn in place, hollow: it keeps
+    // its slot, so a mute is a rest in the phrase, not a reorder.
+    let muted = false;
+    if (mutes > 0 && hits > 1){
+      const m = Math.max(0, Math.min(hits - 1, Math.round(mutes * (hits - 1))));
+      if (m > 0 && ((rank + 1) * m) % hits < m) muted = true;
+    }
+    // The Nth hit plays the shape's Nth slot.
+    let e = rank % shp.length; if (e < 0) e += shp.length;
+    const slot = shp[e] % 3;
+    // Octave throw: Euclid over the HITS for which notes are thrown, and the
+    // even sequences, indexed by the thrown note's rank, for how far and which
+    // way. Full Spread is an even share of every band, home included, so the
+    // ceiling is range/(range+1) of the hits.
     let jump = 0;
-    if (onGrid && oRange > 0 && rOct > 0){
+    if (oRange > 0 && rOct > 0){
       const SPAN = Math.min(hits, COLS);
-      // Full Spread is an even share of every band, home included: a third
-      // each at +/-2, half and half at +/-1. So the ceiling on thrown notes is
-      // range/(range+1) of the hits, not all of them.
       const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
       const kk = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
       if (kk > 0){
         const i = wrapStep(rank + phase, SPAN);
         if ((i * kk) % SPAN < kk){
           const idx = Math.floor((i * kk) / SPAN);
-          // How far and which way come off the same even sequences Velocity
-          // and Length use. Anything modular here resonates with the wave's
-          // own ladder -- a 4-cycle by rank put every +2 on one rung, and made
-          // +/-2 span NARROWER than +/-1. An irrational slope cannot.
           const band = (oRange >= 2 && weyl01(WEYL_B, idx) < 0.5) ? 2 : 1;
           jump = (weyl01(WEYL_A, idx) < 0.5) ? band : -band;
         }
       }
     }
+    return { rank, muted, slot, jump };
+  }
 
-    const push = (tone, voice, muted) => {
-      const n = voice === "a" ? nA : nM;
-      for (let r = 0; r < n; r++){
-        // A ratchet is rhythm only: repeats restrike the same pitch.
-        // Octave Jump moves Movement only; the Anchor holds its register.
-        const j = voice === "m" ? jump : 0;
-        const k = (s * 61 + r * 7 + 1) >>> 0;
-        // The engine's weyl01 index: consecutive steps consecutive, ratchet
-        // repeats offset by a stride within the same sequence.
-        // The wave's Voices values ride its hit's rank, like its pitch and
-        // octave jump, so Rotate, Shift and Hits all keep a note's length and
-        // velocity with it. The Anchor does not rotate and keeps its cell.
-        // Humanise is Feel and stays on the grid, like swing. Mirrors
-        // Arpeggiator::stepSequencer.
-        const wi = (voice === "m" ? rank : s) + phase + r * 13;
-        const ti = s + phase + r * 13;
-        ev.push({
-          step:s, tone, jump:j, voice, slot:r, slots:n,
-          vel:    Math.max(1, Math.min(127, baseVel +
-                    (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
-          lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
-          nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
-                  + (s % 2 === 1 ? swing : 0),
-          // Mutes is a wave control, so the Anchor is never muted.
-          muted:  voice === "a" ? false : !!muted,
-          live:   s < steps,
-          plays:  voice === "a" ? anchorPlays : wavePlays
-        });
-      }
-    };
+  const push = (s, tone, voice, key, jump, muted, covered) => {
+    // key: the index the note's own Voices values ride -- the Anchor's shifted
+    // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
+    // note's length and velocity with it. Humanise is Feel and stays on the
+    // grid, like swing. Mirrors Arpeggiator::stepSequencer.
+    const wi = key + phase;
+    const ti = s + phase;
+    ev.push({
+      step:s, tone, jump, voice, slot:0, slots:1,
+      vel:    Math.max(1, Math.min(127, baseVel +
+                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
+      lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
+      nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
+              + (s % 2 === 1 ? swing : 0),
+      // A covered note is drawn like a muted one: it is there, and silent.
+      muted:  !!muted || !!covered,
+      live:   s < steps,
+      plays:  true
+    });
+  };
 
-    if (anchorOn && pat[s % 16] >= 0) push(0, "a");
+  // Run the full 32 columns: the steps past the length are the loop
+  // continuing, drawn behind the half-transparent tail so you can see
+  // what extending the pattern would give you. Everything is keyed to the full
+  // 32-column grid, never to Steps, so dragging the handle cannot move a note.
+  for (let s = 0; s < COLS; s++){
+    // The Anchor's own Shift slides its pattern along the grid.
+    const aStep = wrapStep(s - shiftA, COLS);
+    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false, false);
 
-    // Mutes, also mirroring movement.cpp: m of the k hits, spread Euclidean
-    // across the hits themselves. The rank of this step among the sounding ones
-    // is the same Bresenham tally read as a count. The +1 phase puts the hole at
-    // the END of each group, so the downbeat is not the first thing to go.
-    //
-    // Kept SEPARATE from the gate above, because the two mean different things
-    // to the picture. A step Hits never placed has no note at all. A step Mutes
-    // dropped still has one -- it is simply not sounding -- so it is drawn in
-    // place, hollow.
-    //
-    // Removing them outright was the mistake. The wave's pitch comes from its
-    // contour, which repeats every few steps, so deleting every fourth note
-    // leaves a DIFFERENT subset of the contour visible: the survivors keep
-    // their pitches and their columns, but the line you read across the top of
-    // them changes shape, and the whole pattern looks shuffled. Exactly the
-    // illusion Rotate produced when the old Skip was cutting most of the notes.
-    // Drawing the holes in place makes it plain that nothing moved.
-    let muted = false;
-    if (onGrid && mutes > 0 && hits > 1){
-      const m = Math.max(0, Math.min(hits - 1, Math.round(mutes * (hits - 1))));
-      if (m > 0 && ((rank + 1) * m) % hits < m) muted = true;
-    }
-    if (moveOn && onGrid){
-      // The Nth hit plays the shape's Nth slot, mirroring movement.cpp. A muted
-      // hit keeps its slot, so a mute is a rest in the phrase, not a reorder.
-      let e = rank % shp.length; if (e < 0) e += shp.length;
-      const slot = shp[e] % 3;
-      push(slot, "m", muted);
+    if (!moveOn) continue;
+    // Each row asks the figure what it would have played rowShift steps ago,
+    // on top of Rotate's walk, and keeps the answer only if it was that row's
+    // note. The Waves are one voice, so the HIGHEST row with a sounding note
+    // here plays; a lower one landing on the same step is covered, and is
+    // drawn hollow like a mute. Mirrors MovementEngine::collectRows.
+    let taken = false;
+    for (let t = 2; t >= 0; t--){
+      const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
+      if (!w || w.slot !== t) continue;
+      push(s, t, "m", w.rank, w.jump, w.muted, !w.muted && taken);
+      if (!w.muted) taken = true;
     }
   }
   return ev;
@@ -512,23 +489,20 @@ function gridLines(){
   return out;
 }
 
-/* The Waves' Shift readout. Mirrors Shoal's makeDrag: drag up or down (shift
-   for fine), arrow keys step it, double-click puts it back to 0. Signed, so
-   the direction reads at a glance. */
-let shiftEl = null;
-function shiftReadout(){
-  if (shiftEl) return shiftEl.parentNode;
-  const id = P.WAVE_SHIFT, p = PARAMS[id];
+/* A row's Shift readout, in the right gutter. Mirrors Shoal's makeDrag: drag
+   up or down (shift for fine), arrow keys step it, double-click puts it back
+   to 0. Signed, so the direction reads at a glance. */
+function shiftReadout(id, label){
+  const p = PARAMS[id];
   const sg = document.createElement("div"); sg.className = "lsig";
   const el = document.createElement("span");
   el.className = "q q-rot drag sb-scrub";
-  el.setAttribute("aria-label", "Waves shift");
+  el.setAttribute("aria-label", label + " shift");
   el.setAttribute("spellcheck", "false");
   el.tabIndex = 0;
   el.setAttribute("role", "slider");
   el.setAttribute("aria-valuemin", p.min);
   el.setAttribute("aria-valuemax", p.max);
-  el.title = "Shift: slide the Waves along the grid. Double-click for 0.";
   const paint = v => {
     v = Math.round(v);
     el.textContent = (v > 0 ? "+" : "") + v;
@@ -561,9 +535,9 @@ function shiftReadout(){
   hostMenu(el, id);
   paint(state[id]); onChange(id, paint);
   sg.appendChild(el);
-  shiftEl = el;
   return sg;
 }
+const ROW_SHIFT = [P.SHIFT_LOW, P.SHIFT_MID, P.SHIFT_HIGH];   // by slot
 
 function buildLanes(){
   const host = document.getElementById("lanes");
@@ -573,10 +547,8 @@ function buildLanes(){
     row.className = "lane";
     row.innerHTML = '<div class="lname">' + GLYPH_M + '<span>' + L.label
       + '</span></div><div class="ltrack">' + gridLines() + '</div>';
-    // Shift, in the right gutter on the Waves' middle row: one value for the
-    // band, centred on it. Shoal's lane Shift, the same readout and the same
-    // drag. Built once and kept: rebuilding it would drop a drag in progress.
-    if (L.tone === 1) row.appendChild(shiftReadout());
+    // Every row has its own Shift in the right gutter, as every Shoal lane does.
+    row.appendChild(shiftReadout(ROW_SHIFT[L.tone], L.label));
     host.appendChild(row);
   });
   // The Anchor owns the bottom rung and nothing else can reach it. Its mark
@@ -585,6 +557,7 @@ function buildLanes(){
   row.className = "lane band-start anchor-lane";
   row.innerHTML = '<div class="lname">' + GLYPH_A + '</div>'
     + '<div class="ltrack">' + gridLines() + '</div>';
+  row.appendChild(shiftReadout(P.SHIFT_ANCHOR, "Anchor"));
   host.appendChild(row);
 }
 

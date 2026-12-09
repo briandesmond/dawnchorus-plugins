@@ -575,8 +575,13 @@ void SwellPlugin::syncAllParameters() {
 
   arpeggiator.updateDriftParams(
     static_cast<int>(std::lround(p(ParamID::WAVE_DRIFT))),
-    static_cast<int>(std::lround(p(ParamID::WAVE_CYCLE))),
-    static_cast<int>(std::lround(p(ParamID::WAVE_SHIFT))));
+    static_cast<int>(std::lround(p(ParamID::WAVE_CYCLE))));
+
+  arpeggiator.updateShiftParams(
+    static_cast<int>(std::lround(p(ParamID::SHIFT_HIGH))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_MID))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_LOW))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_ANCHOR))));
 
   // Division scales the base rate: triplets shorten the step, dotted lengthen it.
   const auto division = static_cast<Division>(

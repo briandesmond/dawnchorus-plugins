@@ -10,8 +10,10 @@
  *   2. Mutes leaves rests: a surviving note keeps the pitch it had unmuted
  *   3. Random Velocity and Length belong to the note: the Nth note keeps them
  *   4. Spread throws its share of the NOTES, at any Hits
- *   5. Shift slides the whole figure, pitch and all, round the 32-step grid
- *   6. Shift moves the Waves only; the Anchor stays where it was
+ *   5. the three Waves Shifts together slide the whole figure, pitch and all
+ *   6. Waves Shifts leave the Anchor alone; Anchor Shift slides the Anchor
+ *   7. one row's Shift moves that row's notes only; where two land on one
+ *      step the higher row plays
  */
 #include <math.h>
 #include <stdlib.h>
@@ -27,6 +29,7 @@ static void fresh(const char* path){ hz_shutdown(); hz_boot(path); hz_clear_even
 
 /* One pass of the 32-step grid, Waves alone unless anchor is set. Records the
    wave's notes in order: key, velocity, length and the column each sat in. */
+static int SH3[3];   /* per-row shift, low/mid/high; used when shift == 99 */
 static void run(const char* path, int shape, int hits, double mutes, int shift,
                 double rvel, double rlen, int octaves, double spread, int anchor,
                 Run* out){
@@ -37,7 +40,9 @@ static void run(const char* path, int shape, int hits, double mutes, int shift,
   hz_param(HZ_SHAPE, shape);
   hz_param(HZ_WAVE_STEPS, hits / (double)COLS);
   hz_param(HZ_MUTES, mutes);
-  hz_param(HZ_WAVE_SHIFT, shift);
+  if (shift == 99){ hz_param(HZ_SHIFT_LOW, SH3[0]); hz_param(HZ_SHIFT_MID, SH3[1]);
+                    hz_param(HZ_SHIFT_HIGH, SH3[2]); }
+  else { hz_param(HZ_SHIFT_LOW, shift); hz_param(HZ_SHIFT_MID, shift); hz_param(HZ_SHIFT_HIGH, shift); }
   hz_param(HZ_RAND_VELOCITY, rvel);
   hz_param(HZ_RAND_LENGTH, rlen);
   hz_param(HZ_OCTAVES, octaves);
@@ -167,31 +172,67 @@ int main(int argc, char** argv){
         }
       }
     }
-    hz_checkf(bad == 0, "Shift slides every note, with its pitch and velocity",
+    hz_checkf(bad == 0, "equal Shifts slide every note, with its pitch and velocity",
               "%d wrong  (%s)", bad, worst);
   }
 
-  /* ---- 6. the Anchor stays put ------------------------------------------ */
+  /* ---- 6. the Anchor has its own Shift ---------------------------------- */
   {
-    int a0[COLS], a1[COLS];
-    for (int pass = 0; pass < 2; pass++){
-      int* a = pass ? a1 : a0;
+    int a[3][COLS];
+    const int ws[3] = {0, 5, 0}, as[3] = {0, 0, 3};
+    for (int pass = 0; pass < 3; pass++){
       fresh(path);
       hz_param(HZ_STEPS, COLS); hz_param(HZ_HUMANIZE, 0.0);
       hz_param(HZ_ANCHOR_PATTERN, 5);
       hz_param(HZ_WAVES_ON, 0.0);
-      hz_param(HZ_WAVE_SHIFT, pass ? 5 : 0);
+      hz_param(HZ_SHIFT_LOW, ws[pass]); hz_param(HZ_SHIFT_MID, ws[pass]);
+      hz_param(HZ_SHIFT_HIGH, ws[pass]); hz_param(HZ_SHIFT_ANCHOR, as[pass]);
       hz_note_on(60); hz_note_on(64); hz_note_on(67);
       hz_run_steps(COLS, R);
-      for (int c = 0; c < COLS; c++) a[c] = 0;
+      for (int c = 0; c < COLS; c++) a[pass][c] = 0;
       const double sps = hz_sps(R);
       for (int i = 0; i < hz_nev; i++){
         if (!hz_ev[i].on) continue;
         long st = (long)(hz_ev[i].at / sps);
-        if (st >= 0 && st < COLS) a[st] = 1;
+        if (st >= 0 && st < COLS) a[pass][st] = 1;
       }
     }
-    hz_checkf(memcmp(a0, a1, sizeof a0) == 0, "Shift leaves the Anchor where it was", "");
+    hz_checkf(memcmp(a[0], a[1], sizeof a[0]) == 0, "Waves Shift leaves the Anchor where it was", "");
+    int moved = 1;
+    for (int c = 0; c < COLS; c++) if (a[2][c] != a[0][((c - 3) % COLS + COLS) % COLS]) moved = 0;
+    hz_checkf(moved, "Anchor Shift slides the Anchor's pattern", "");
+  }
+
+  /* ---- 7. one row at a time --------------------------------------------- */
+  {
+    int bad = 0, covered = 0, tried = 0; char worst[96] = "none";
+    for (int s = 0; s < 48; s += 3)
+      for (int h = 2; h < NH; h += 3)
+        for (int row = 0; row < 3; row++)
+          for (int d = -3; d <= 5; d += 4){
+            run(path, s, HITS[h], 0, 0, 0, 0, 0, 0, 0, &r);
+            /* the key each row plays: slot 0 E4, slot 1 G4, slot 2 E5 */
+            const int KEY[3] = {64, 67, 76};
+            SH3[0] = SH3[1] = SH3[2] = 0; SH3[row] = d;
+            run(path, s, HITS[h], 0, 99, 0, 0, 0, 0, 0, &r2);
+            tried++;
+            /* expected: every note of every row at its column (moved row
+               shifted by d); on a clash the higher row */
+            int want[COLS];
+            for (int c = 0; c < COLS; c++) want[c] = -1;
+            for (int t = 2; t >= 0; t--)
+              for (int c = 0; c < COLS; c++){
+                if (r.key[c] != KEY[t]) continue;
+                const int to = t == row ? ((c + d) % COLS + COLS) % COLS : c;
+                if (want[to] < 0) want[to] = KEY[t]; else covered++;
+              }
+            for (int c = 0; c < COLS; c++)
+              if (want[c] != r2.key[c]){ bad++; snprintf(worst, sizeof worst,
+                  "shape %d hits %d row %d shift %d col %d: %d, want %d",
+                  s + 1, HITS[h], row, d, c, r2.key[c], want[c]); break; }
+          }
+    hz_checkf(bad == 0 && covered > 0, "a row's Shift moves that row alone; the higher row wins a clash",
+              "%d of %d wrong, %d clashes seen  (%s)", bad, tried, covered, worst);
   }
 
   return hz_report();

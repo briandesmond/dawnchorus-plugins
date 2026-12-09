@@ -228,10 +228,11 @@ def audit(root, peer=None):
         check(got == want, "the lane gutter carries exactly what moves the figure, and no counts",
               f"{got}")
     elif ".lsig" in css:
-        # Swell: one voice moves, so its gutter holds the Waves' Shift alone.
+        # Swell: one Shift per row of the graph, and nothing else.
         got = re.findall(r'className = "lsig"', js)
-        check(len(got) == 1 and "P.WAVE_SHIFT" in js,
-              "the gutter carries the Waves' Shift and nothing else", f"{len(got)} gutter(s)")
+        ids = re.findall(r"shiftReadout\((P\.\w+|ROW_SHIFT\[)", js)
+        check(len(got) == 1 and "P.SHIFT_ANCHOR" in js and len(ids) == 2,
+              "the gutter carries each row's Shift and nothing else", f"{len(got)} builder(s), {ids}")
     if ".lsig" in css:
         check("WHAT BELONGS IN THE RIGHT GUTTER" in css,
               "and the rule for it is written down beside the styles")

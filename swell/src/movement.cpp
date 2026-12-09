@@ -50,7 +50,8 @@ void MovementEngine::collectMovement(
   int32_t noteId,
   std::vector<Note>& out,
   int* hitRank,
-  int* hitCount
+  int* hitCount,
+  int* slotOut
 ) const {
   out.clear();
 
@@ -175,6 +176,7 @@ void MovementEngine::collectMovement(
   // which is a second time control wearing a pitch control's name -- turning it
   // rearranged the melody instead of transposing it.
   const uint8_t noteIdx = shape.noteSequence[static_cast<size_t>(effectiveStep)] % 3;
+  if (slotOut) *slotOut = noteIdx;
   const size_t n = availableNotes.size();
   const size_t availIdx = static_cast<size_t>(noteIdx) % n;
   const int poolOctave = static_cast<int>(static_cast<size_t>(noteIdx) / n);
@@ -187,6 +189,34 @@ void MovementEngine::collectMovement(
     out.emplace_back(static_cast<uint8_t>(midiNote), velocityBase, noteId, 0, 0);
   }
 
+}
+
+void MovementEngine::collectRows(
+  int shapeIdx, int currentStep, int patternLength, float density,
+  int rotate, const int rowShift[3], const std::vector<uint8_t>& availableNotes,
+  float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
+  std::vector<Note>& out, int* hitRank, int* hitCount
+) const {
+  // Each row asks the figure what it would have played rowShift steps ago, and
+  // keeps the answer only if it was that row's note. So a row's notes move in
+  // time and nothing else: each keeps its rank, and with it its pitch, throw,
+  // velocity and length.
+  //
+  // Highest row first, and the first row that has a note here wins. The top of
+  // a line is what the ear follows, so when a moved note lands on another, the
+  // higher one is the one you hear. A muted note is a rest and never covers.
+  for (int slot = 2; slot >= 0; slot--) {
+    int rank = 0, hits = 0, got = -1;
+    collectMovement(shapeIdx, currentStep, patternLength, density,
+                    rotate + rowShift[slot], availableNotes, mutes, octaveShift,
+                    velocityBase, noteId, out, &rank, &hits, &got);
+    if (!out.empty() && got == slot) {
+      if (hitRank)  *hitRank  = rank;
+      if (hitCount) *hitCount = hits;
+      return;
+    }
+  }
+  out.clear();
 }
 
 std::vector<Note> MovementEngine::generateMovement(

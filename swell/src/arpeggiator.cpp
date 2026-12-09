@@ -278,8 +278,13 @@ void Arpeggiator::stepSequencer() {
 
   // --- Anchor ---
   scratchAnchorNotes.clear();
+  // The Anchor's own Shift slides its pattern along the grid. Its per-note
+  // values (Random velocity and length) ride the shifted step, so a note
+  // moves with them; Humanise and Swing stay on the grid, as for the Waves.
+  int anchorStep = (currentStep - anchorShift) % PATTERN_LENGTH_MAX;
+  if (anchorStep < 0) anchorStep += PATTERN_LENGTH_MAX;
   if (anchorEnabled)
-    anchor.collectStep(anchorPattern, currentStep, chordNotes, anchorOctave,
+    anchor.collectStep(anchorPattern, anchorStep, chordNotes, anchorOctave,
                        scratchAnchorNotes);
   const std::vector<uint8_t>& anchorNotes = scratchAnchorNotes;
 
@@ -311,9 +316,9 @@ void Arpeggiator::stepSequencer() {
   // number, so the phrase moves as one piece.
   wrapAtHostLoop();
   const int thisDrift = driftOffset();
-  // Shift is where the figure sits; Rotate's walk moves it on from there. The
-  // same sum Shoal's lanes make (Shift + Motion), so the two read alike.
-  const int effRotate = waveShift + thisDrift;
+  // Rotate's walk moves the whole Waves figure; each row's Shift then moves
+  // that row's notes on from there -- the same sum Shoal's lanes make.
+  const int effRotate = thisDrift;
 
   // The wave's own timeline, wrapped like its gate so every chance decision
   // rides the same carousel. Without the wrap the rolls and octave jumps kept
@@ -338,9 +343,9 @@ void Arpeggiator::stepSequencer() {
   // keyed on, so a note keeps its throw, velocity and length as Hits moves.
   int waveRank = waveStep, waveHits = waveSpan;
   if (movementEnabled)
-    movement.collectMovement(
+    movement.collectRows(
       movementShape, currentStep, patternLength, movementDensity,
-      effRotate, movementPool, movementMutes, waveOctave,
+      effRotate, rowShift, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
       nextNoteId++, movementEvents, &waveRank, &waveHits);
 
@@ -505,7 +510,7 @@ void Arpeggiator::stepSequencer() {
     }
   };
 
-  emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   currentStep);
+  emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   anchorStep);
   emit(movementEvents, movementNoteLength, Voice::MOVEMENT, waveRank);
 
   settling = false;          // the pattern is under way; stop gathering
@@ -807,10 +812,17 @@ void Arpeggiator::updateGlobalParams(float r, int steps, float sh,
 
 void Arpeggiator::setChanceSeed(int s) { chanceSeed = std::clamp(s, 0, 7); }
 
-void Arpeggiator::updateDriftParams(int drift, int cycle, int shift) {
+void Arpeggiator::updateDriftParams(int drift, int cycle) {
   waveDrift = std::clamp(drift, -1, 1);     // -1 back, 0 off, +1 forward
   waveCycle = std::clamp(cycle,  0, 5);     // index into DRIFT_CYCLES
-  waveShift = std::clamp(shift, -16, 16);   // steps, later when positive
+}
+
+void Arpeggiator::updateShiftParams(int high, int mid, int low, int anchor) {
+  // Steps, later when positive.
+  rowShift[2]  = std::clamp(high,   -16, 16);
+  rowShift[1]  = std::clamp(mid,    -16, 16);
+  rowShift[0]  = std::clamp(low,    -16, 16);
+  anchorShift  = std::clamp(anchor, -16, 16);
 }
 
 // How much of a pattern passes between one step of the walk and the next.

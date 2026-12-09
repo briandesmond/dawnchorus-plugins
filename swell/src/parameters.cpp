@@ -54,7 +54,10 @@ void ParameterManager::initializeParams() {
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
-  set(ParamID::WAVE_SHIFT,            "movement.shift",       "Shift",         "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "Shift High",    "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Shift Mid",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Shift Low",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
@@ -162,7 +165,8 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       // with no unit, and this is a register, not an amount.
       snprintf(out, outSize, "%s", value > 0.5 ? "+1 oct" : "0 oct");
       return;
-    case ParamID::WAVE_SHIFT: {
+    case ParamID::SHIFT_HIGH: case ParamID::SHIFT_MID:
+    case ParamID::SHIFT_LOW:  case ParamID::SHIFT_ANCHOR: {
       // Signed, with a unit: "+3 steps" says which way and how far, where a
       // bare 3 in a host's list could be anything.
       const int v = static_cast<int>(std::lround(value));
