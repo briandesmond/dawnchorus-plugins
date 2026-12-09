@@ -119,8 +119,10 @@ def audit(root, peer=None):
     # ---- 2. themes ------------------------------------------------------
     base = tokens_in(root_block(css))
     themes = theme_blocks(css)
-    check(bool(themes), "the interface has more than one theme",
-          ", ".join(sorted(themes)) or "DARK ONLY")
+    # One theme, dark, since the light theme was removed on 2026-12-09. Any
+    # theme block that comes back must still define every colour.
+    check(not themes, "one theme: dark (the light theme was removed)",
+          ", ".join(sorted(themes)) or "dark only")
     colour_like = {k for k, v in base.items()
                    if re.match(r"^\s*(#|rgb)", v)}
     for tname, block in sorted(themes.items()):
@@ -187,8 +189,8 @@ def audit(root, peer=None):
 
     # ---- 6c. velocity ---------------------------------------------------
     # A quiet step has to look quiet standing still, not only when it fires.
-    vel = re.search(r"opacity:\s*calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
-    velv = re.search(r"opacity\s*=\s*\(0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
+    vel = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
+    velv = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
     check(bool(vel) or bool(velv), "velocity changes how a step is drawn at rest",
           "css" if vel else ("js" if velv else "NOT DRAWN"))
 
@@ -270,12 +272,14 @@ def audit(root, peer=None):
         check(len(set(both)) <= 1, f"the size dropdown matches {pname}",
               f"{set(both)}")
 
+        # (Each may floor it for 3:1 contrast -- max(floor, curve) -- and the
+        # floors differ by ground; the curve itself must still match.)
         # Velocity must map to brightness the SAME way in both, or a step at
         # 64 means two different things depending which plugin you are in.
         def velcurve(c, j):
-            m = re.search(r"opacity:\s*calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
+            m = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
             if m: return (m.group(1), m.group(2))
-            m = re.search(r"opacity\s*=\s*\(0\.(\d+)\s*\+\s*0\.(\d+)", j)
+            m = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0\.(\d+)\s*\+\s*0\.(\d+)", j)
             return (m.group(1), m.group(2)) if m else None
         a, b = velcurve(css, js), velcurve(pcss, pjs)
         check(a is not None and a == b, f"the velocity curve matches {pname}",

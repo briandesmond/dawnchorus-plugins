@@ -372,10 +372,8 @@ makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Do
    so it has no Playback or Tuning section. Realign used to sit here; see
    Global::REALIGN in parameters.h for why it went. */
 const setInterface = Seabed.settingsGroup("Interface");
-makeSeg(Seabed.settingsField(setInterface, "Appearance"), G.APPEARANCE, ["System","Light","Dark"]);
 const setSize = Seabed.settingsField(setInterface, "Size");
-applyAppearance(state[G.APPEARANCE]);
-onChange(G.APPEARANCE, applyAppearance);
+applyAppearance();
 
 /* ===== Panels ===== */
 const INK = "var(--ink)", ACC = "var(--anchor)";
@@ -515,16 +513,12 @@ function makeField(host, label, id, fmt){
   });
 }
 
-/* Appearance is a stamp on <html>, so every rule is a plain override and
-   nothing is re-rendered when it changes -- only re-measured, because the
-   theme does not move anything. System removes the stamp rather than resolving
-   it here, so the theme follows the machine live, including a change made
-   while the window is open. */
-function applyAppearance(v){
-  const mode = Math.round(v), root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists,
+   hidden, so saved preferences and projects load; whatever it holds, the
+   window is dark. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }

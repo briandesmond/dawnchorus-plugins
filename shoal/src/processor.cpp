@@ -63,6 +63,9 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   const bool appearance = (index == globalId(Global::APPEARANCE));
   info->flags = (appearance ? CLAP_PARAM_IS_READONLY : CLAP_PARAM_IS_AUTOMATABLE)
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
+  // And hidden: the light theme was removed (2026-12-09), so the window is
+  // always dark. The parameter stays so ids and saved preferences hold.
+  if (appearance) info->flags |= CLAP_PARAM_IS_HIDDEN;
   // Realign is retired: still listed, so its id and every id after it stay
   // put and old projects load, but hidden, because it no longer does anything.
   if (index == globalId(Global::REALIGN))

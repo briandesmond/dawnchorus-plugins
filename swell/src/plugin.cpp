@@ -427,9 +427,12 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // Wave Octave and Wave Root are off the interface for the same reason: the
   // product plays the Waves in the octave held, without the root. The engine
   // still honours them, and a saved value still loads.
+  // Appearance too, since the light theme was removed (2026-12-09): the window
+  // is always dark, so the value does nothing, but a saved one still loads.
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
-      static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT) {
+      static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
+      static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
     info->flags |= CLAP_PARAM_IS_HIDDEN;
   }

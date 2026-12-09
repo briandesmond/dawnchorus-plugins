@@ -101,7 +101,7 @@ function setTuning(connected){
   if (!el) return;
   // Short enough not to set the width of the whole menu on its own.
   el.textContent = connected ? "Master connected" : "No master · 12-TET";
-  el.style.color = connected ? "var(--move)" : "var(--ink-faint)";
+  el.style.color = connected ? "var(--move)" : "var(--ink-dim-text)";
 }
 window.Swell = Swell;
 
@@ -650,7 +650,11 @@ function renderSequence(){
     // total contrast than before, but spent across the range people actually
     // use rather than on separating 1 from 5.
     const vel01 = Math.max(0, Math.min(1, e.vel / 127));
-    n.style.opacity = (0.35 + 0.65 * vel01).toFixed(3);
+    // Floored at 3:1 against the lane (WCAG 1.4.11): velocity 1 was about 2:1.
+    // The lowest opacity that clears it on --sunk, per colour; louder notes
+    // are untouched. seabed/tools/contrast.py derives both numbers.
+    const floor = e.voice === "a" ? 0.537 : 0.480;
+    n.style.opacity = Math.max(floor, 0.35 + 0.65 * vel01).toFixed(3);
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
@@ -1386,7 +1390,6 @@ function buildStart(host){
   setTuning(0);
 
   const look = Seabed.settingsGroup("Interface");
-  makeSeg(Seabed.settingsField(look, "Appearance"), P.APPEARANCE, ["System","Light","Dark"], [0,1,2]);
   buildSize(look);
 
   const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
@@ -1449,20 +1452,12 @@ document.getElementById("hg-pos").innerHTML = GLYPH_M;
 document.getElementById("hg-mot").innerHTML = GLYPH_M;
 document.getElementById("hg-rng").innerHTML = GLYPH_M;
 
-/* Appearance is a class on <html>, so every rule above is a plain override and
-   nothing has to be re-rendered when it changes -- only re-measured, because the
-   window radius and the loss of the panel gaps change how much room the
-   32-column grid has. */
-// 0 System, 1 Light, 2 Dark. System removes the stamp entirely rather than
-// resolving it here: the CSS already answers prefers-color-scheme, so the theme
-// then follows the machine live, including a change made while the window is
-// open. Stamping a resolved value would freeze it at whatever it was on load.
-function applyAppearance(v){
-  const mode = Math.round(v);
-  const root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists, hidden,
+   so old projects load; whatever it holds, the window is dark. The stamp stays
+   so a theme can come back without touching every caller. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }
@@ -1488,17 +1483,6 @@ function reportGround(){
   Swell.send({type:"ground", r, g, b});
 }
 
-applyAppearance(state[P.APPEARANCE]);
-onChange(P.APPEARANCE, applyAppearance);
-
-// System mode follows the machine live, and the ground colour has to follow it
-// too -- otherwise switching the Mac to light leaves the view painted black
-// behind a light interface, which shows on the next resize.
-if (window.matchMedia){
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  const onScheme = () => { if (Math.round(state[P.APPEARANCE]) === 0) reportGround(); };
-  if (mq.addEventListener) mq.addEventListener("change", onScheme);
-  else if (mq.addListener)  mq.addListener(onScheme);
-}
+applyAppearance();
 
 renderSequence(); fit(); drawLinks();

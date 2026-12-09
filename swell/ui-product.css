@@ -9,43 +9,9 @@
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
 
 
-  /* ---------- Light ----------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel. Only
-     the direction reverses.
-
-     The order is INVERTED, not carried over: what sits highest in the dark
-     theme sits lowest here. Panels are a shade below the desk and the sequence
-     well is the brightest surface in the window, so the grid reads as a lit
-     sheet with the panels resting around it rather than as a hole cut in them.
-
-     The accents are not the dark ones lightened. On a light ground the dark
-     orange and cyan are too pale to carry a note's identity, so each is taken
-     to the lightness that clears 3:1 against the deepest surface it is drawn
-     on -- the track well -- while holding its hue: 28, 189 and 150 degrees,
-     the same three as in the dark. */
-  /* Following the system is the default, so it is what an unstamped document
-     gets. An explicit choice below wins in either direction. */
-
-
-  /* ---------- the displays stay dark ----------
-     A light chassis with dark display windows, the way hardware does it: the
-     sequence and the two pattern pickers are screens set into the panel, not
-     more panel.
-
-     Done by redefining the tokens ON those containers rather than by writing a
-     second set of rules for everything inside them. Custom properties inherit,
-     so every note, thumbnail, grid line and label within simply resolves the
-     dark values it was designed against -- and the accents keep their bright
-     forms, which is what they were drawn for. Nothing inside needed changing.
-
-     --panel is redefined too, because the selected picker cell uses it to lift
-     itself off the well. */
-
-
   #pickers .phead{height:32px}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);text-transform:uppercase;
-    color:var(--ink-dim);font-weight:600;white-space:nowrap;
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap;
     display:flex;align-items:center;gap:6px}
   /* The voice mark sits with its name, not repeated down the graph gutter. */
   .hglyph{display:inline-flex;width:11px;height:11px;flex:none}
@@ -56,11 +22,11 @@
   /* a tiny arrow in the gap, pointing from each Random knob at the value it
      varies -- no arcs, just the mark between the two knobs */
   .link{position:absolute;width:8px;height:8px;pointer-events:none;
-    color:var(--ink-faint);opacity:.75}
+    color:var(--ink-faint-icon)}
 
   /* ---------- shared control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);text-transform:uppercase;
-    color:var(--ink-faint);font-weight:600;white-space:nowrap}
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:flex-start}
   .knob{width:var(--knob);height:var(--knob);cursor:ns-resize;touch-action:none;display:block}
   /* Where modulation has taken the control. Drawn ON the value ring, at the
@@ -70,11 +36,11 @@
   .knob .marc{stroke:var(--mod);stroke-width:3;fill:none;stroke-linecap:round}
   .field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
   .divider{height:1px;background:var(--line-soft);margin:var(--gap) 0}
-  .hint{font-size:var(--label);color:var(--ink-faint);line-height:1.4;
+  .hint{font-size:var(--label);color:var(--ink-dim-text);line-height:1.4;
     margin-top:auto;padding-top:6px}
   .seg button:last-child{border-radius:0 1px 1px 0}
   .seg button:first-child:last-child{border-radius:var(--radius-part)}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
@@ -100,7 +66,7 @@
      a single line. */
   #mts-status{display:flex;align-items:center;gap:6px;
     font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    text-transform:none;color:var(--ink-faint);margin-top:1px}
+    text-transform:none;color:var(--ink-dim-text);margin-top:1px}
   #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
     background:currentColor}
 
@@ -130,8 +96,8 @@
      midpoint lands on the panel's centre whatever the gutter's width. */
   #ruler{height:24px;position:relative;flex:none;margin:0 90px}
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    color:var(--ink-faint);padding-left:3px;border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35}
+    color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;color:var(--ink-faint)}
   /* The Steps handle. The grip cap is the affordance -- something to take hold
      of, since a bare line reads as a divider. The line itself is a hairline and
      runs the full height of the graph, marking the edge of the pattern all the
@@ -273,11 +239,7 @@
   /* The overlay carries the BORDER as well as the fill. A note is a faint tint
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
-     lost the whole effect. inset:-1px so it covers the note's own border.
-
-     The flare colours are tokens, so light mode gets its own: there a note
-     flares by going deeper and more saturated rather than brighter, because
-     brighter against a light ground is invisible. */
+     lost the whole effect. inset:-1px so it covers the note's own border. */
   .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
     /* No will-change: a standing compositor layer per note lagged Shoal's
        window; the animation promotes a layer only while it runs. */
@@ -418,7 +380,7 @@
   /* An inset chip rather than bare text: the number sits over the thumbnail, and
      on the denser patterns bare text is unreadable against the bars. */
   .cnum{position:absolute;top:0;left:0;padding:2px 3px;font-family:var(--mono);
-    font-size:var(--label);line-height:1;color:var(--ink-faint);background:var(--sunk);
+    font-size:var(--label);line-height:1;color:var(--ink-dim-text);background:var(--sunk);
     border-bottom-right-radius:2px;pointer-events:none;opacity:0;
     transition:opacity .08s linear}
   .cell{position:relative}
@@ -427,7 +389,7 @@
   .move   .cell.sel .cnum{color:var(--move)}
   .banks{height:22px;flex:none;display:flex;align-items:center;gap:5px;
     margin-top:var(--gap)}
-  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim);
+  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     background:var(--inset);border:1px solid var(--line);border-radius:var(--radius-part);
     padding:3px 7px;
     cursor:pointer;line-height:1}

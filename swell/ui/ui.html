@@ -26,6 +26,14 @@
     --ground:#0C0A0E; --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
     --line:#28212E; --line-soft:#1E1823;
     --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
+    /* WCAG 2.2 AA. --ink-dim and --ink-faint stay as they were for what is
+       exempt (disabled controls, the loop handle, hover rings); text and icons
+       take these. Each is its parent moved along the line from the hardest
+       ground it sits on until it just reaches 4.5:1 (text) or 3:1 (icons) --
+       no brighter. Faint text and dim text both landed on 4.5:1 against
+       --panel, a step apart, so they are one token: the dimmer of the two.
+       seabed/tools/contrast.py derives and checks them. */
+    --ink-dim-text:#837C8B; --ink-faint-icon:#645D69;
 
     --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
     --anchor-lit:rgb(255,254,117); --anchor-lit-soft:rgba(255,236,150,.10);
@@ -115,7 +123,7 @@
     height:var(--row);flex:none;border-bottom:1px solid var(--line-soft)}
   #seq .phead{height:32px}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap;display:flex;align-items:center;gap:6px}
   .pbody{flex:1;min-height:0;padding:var(--gap) var(--pad);
     display:flex;flex-direction:column;position:relative}
@@ -148,14 +156,15 @@
 
   /* ---------- control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);
-    text-transform:uppercase;color:var(--ink-faint);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   .cval{font-family:var(--mono);font-size:var(--value);color:var(--ink);
     font-variant-numeric:tabular-nums}
 
   .ctl{display:flex;flex-direction:column;align-items:center;gap:4px;
     width:56px;flex:none}
-  .ctl.inert .cval{color:var(--ink-faint)}
+  /* Disabled: WCAG exempts it, so it keeps the old faint value. */
+  .ctl.inert .clabel,.ctl.inert .cval{color:var(--ink-faint)}
   .ctl.inert .knob .arc,.ctl.inert .knob .ind{opacity:.35}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:center}
   /* No dish, no bevel, no cast. A knob here is a ring and an indicator, and
@@ -180,7 +189,7 @@
     border-radius:var(--radius-part)}
   .seg button:first-child{border-radius:var(--radius-part) 0 0 var(--radius-part)}
   .seg button:last-child{border-radius:0 1px 1px 0}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     appearance:none;-webkit-appearance:none;
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;
     cursor:pointer;white-space:nowrap;border-right:1px solid var(--line-soft);
@@ -199,7 +208,7 @@
      this walks every chance and drift decision forward deterministically —
      which is the whole claim, and it should be operable. */
   .stepper{display:flex;align-items:center;gap:5px}
-  .stepper button{background:none;border:none;color:var(--ink-dim);
+  .stepper button{background:none;border:none;color:var(--ink-dim-text);
     cursor:pointer;font-family:var(--mono);font-size:var(--label);
     padding:2px 3px;line-height:1}
   .stepper button:hover{color:var(--ink)}
@@ -214,7 +223,7 @@
 
   /* ---------- settings menu ---------- */
   #gearwrap{position:relative;flex:none}
-  #gear{color:var(--ink-faint)}
+  #gear{color:var(--ink-faint-icon)}
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
   #gearmenu{position:absolute;right:0;top:20px;z-index:20;width:206px;
@@ -228,7 +237,7 @@
   /* Group headings are categories, exactly like the panel titles below, so
      they take that style rather than one of their own. */
   #gearmenu .mtitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   /* width:max-content, not align-self. The seg sits inside a plain block, and
      align-self does nothing to a non-flex-item -- so it stretched to the menu
@@ -265,13 +274,13 @@
   /* A line of explanation under a control whose name cannot carry it on its
      own. Sized to the menu rather than to the text, so the menu keeps one
      width whatever it says. */
-  #gearmenu .mhint{font-size:var(--label);color:var(--ink-faint);line-height:1.45;
+  #gearmenu .mhint{font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
   /* What is running, for a bug report. Last, ruled off like a group, and
      faint: it is read once in a while, never set. */
   #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
-    font-family:var(--mono);font-size:var(--label);color:var(--ink-faint);
+    font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     white-space:nowrap}
 
   
@@ -295,136 +304,12 @@
     @keyframes sb-flare-b{ from{opacity:var(--lit,1)} to{opacity:0} }
   }
 
-  /* ---------- Light ----------------------------------------------------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel --
-     only the direction reverses. The order is INVERTED rather than carried
-     over, and the accents are not the dark ones lightened: on a light ground
-     each is taken to the lightness that clears 3:1 against the deepest
-     surface it is drawn on, while holding its hue.
-
-     A light chassis keeps DARK DISPLAYS, the way hardware does it: a sequence
-     or a pattern bank is a screen set into the panel, not more panel. That is
-     done by redefining the tokens on the container, because custom properties
-     inherit -- everything inside simply resolves the dark values it was drawn
-     against, and no rule inside needs to know a theme exists.
-
-     All of this lived in Swell. It is here because Shoal had no light theme at
-     all, and inventing a second one would have given the pair two palettes.
-     The display rule is keyed on .sb-display rather than Swell's two ids,
-     which is the only change it needed to serve both. */
-  :root[data-theme="light"]{
-    --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-    --line:#C7C3CB; --line-soft:#D1CDD4;
-    --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-    --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-    --move:#117688;  --move-soft:rgba(17,118,136,.14);
-    /* Deeper and hotter, not brighter: against a light ground a flare reads by
-       saturating, the same inversion the rest of this palette uses. */
-    --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-    --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-    --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-    --mod:#1D7C4C;
-    /* Unchanged from dark on purpose. The playhead only ever sits inside a
-       .sb-display, which stays a dark screen under a light chassis -- a value
-       lightened for the light theme would be a light wash on a dark ground. */
-    --playhead:rgba(228,237,246,.016);
-    --on:#251F2A; --on-bg:#D4CFD9;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]){
-      --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-      --line:#C7C3CB; --line-soft:#D1CDD4;
-      --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-      --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-      --move:#117688;  --move-soft:rgba(17,118,136,.14);
-      --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-      --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-      --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-      --mod:#1D7C4C;
-      /* Unchanged from dark: the playhead only ever sits inside a .sb-display,
-         which stays a dark screen under a light chassis. */
-      --playhead:rgba(228,237,246,.016);
-      --on:#251F2A; --on-bg:#D4CFD9;
-    }
-  }
-
-  :root[data-theme="light"] .sb-display{
-    /* --ground too. A screen is a dark object all the way down, and anything
-       inside it that reaches for the WINDOW's ground -- Shoal's greyed tail
-       past the length handle does exactly that -- would otherwise paint the
-       light chassis colour in the middle of a dark grid. */
-    --ground:#0C0A0E;
-    --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-    --line:#28212E; --line-soft:#1E1823;
-    --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-    --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-    --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-    --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]) .sb-display{
-      --ground:#0C0A0E;
-      --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-      --line:#28212E; --line-soft:#1E1823;
-      --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-      --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-      --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-      --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-    }
-  }
+  /* ---------- Light: removed for now ------------------------------------
+     There is one theme, dark. The light theme (a light chassis with dark
+     .sb-display screens set into it) was taken out on 2026-12-09 rather than
+     brought to WCAG AA alongside the dark one; it is in git history, before
+     the commit that removed it, if it comes back. The Appearance parameter
+     is kept, hidden, so saved projects and preferences still load. */
 
 /* ---- Swell: ui-product.css ---- */
 
@@ -438,43 +323,9 @@
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
 
 
-  /* ---------- Light ----------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel. Only
-     the direction reverses.
-
-     The order is INVERTED, not carried over: what sits highest in the dark
-     theme sits lowest here. Panels are a shade below the desk and the sequence
-     well is the brightest surface in the window, so the grid reads as a lit
-     sheet with the panels resting around it rather than as a hole cut in them.
-
-     The accents are not the dark ones lightened. On a light ground the dark
-     orange and cyan are too pale to carry a note's identity, so each is taken
-     to the lightness that clears 3:1 against the deepest surface it is drawn
-     on -- the track well -- while holding its hue: 28, 189 and 150 degrees,
-     the same three as in the dark. */
-  /* Following the system is the default, so it is what an unstamped document
-     gets. An explicit choice below wins in either direction. */
-
-
-  /* ---------- the displays stay dark ----------
-     A light chassis with dark display windows, the way hardware does it: the
-     sequence and the two pattern pickers are screens set into the panel, not
-     more panel.
-
-     Done by redefining the tokens ON those containers rather than by writing a
-     second set of rules for everything inside them. Custom properties inherit,
-     so every note, thumbnail, grid line and label within simply resolves the
-     dark values it was designed against -- and the accents keep their bright
-     forms, which is what they were drawn for. Nothing inside needed changing.
-
-     --panel is redefined too, because the selected picker cell uses it to lift
-     itself off the well. */
-
-
   #pickers .phead{height:32px}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);text-transform:uppercase;
-    color:var(--ink-dim);font-weight:600;white-space:nowrap;
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap;
     display:flex;align-items:center;gap:6px}
   /* The voice mark sits with its name, not repeated down the graph gutter. */
   .hglyph{display:inline-flex;width:11px;height:11px;flex:none}
@@ -485,11 +336,11 @@
   /* a tiny arrow in the gap, pointing from each Random knob at the value it
      varies -- no arcs, just the mark between the two knobs */
   .link{position:absolute;width:8px;height:8px;pointer-events:none;
-    color:var(--ink-faint);opacity:.75}
+    color:var(--ink-faint-icon)}
 
   /* ---------- shared control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);text-transform:uppercase;
-    color:var(--ink-faint);font-weight:600;white-space:nowrap}
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:flex-start}
   .knob{width:var(--knob);height:var(--knob);cursor:ns-resize;touch-action:none;display:block}
   /* Where modulation has taken the control. Drawn ON the value ring, at the
@@ -499,11 +350,11 @@
   .knob .marc{stroke:var(--mod);stroke-width:3;fill:none;stroke-linecap:round}
   .field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
   .divider{height:1px;background:var(--line-soft);margin:var(--gap) 0}
-  .hint{font-size:var(--label);color:var(--ink-faint);line-height:1.4;
+  .hint{font-size:var(--label);color:var(--ink-dim-text);line-height:1.4;
     margin-top:auto;padding-top:6px}
   .seg button:last-child{border-radius:0 1px 1px 0}
   .seg button:first-child:last-child{border-radius:var(--radius-part)}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
@@ -529,7 +380,7 @@
      a single line. */
   #mts-status{display:flex;align-items:center;gap:6px;
     font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    text-transform:none;color:var(--ink-faint);margin-top:1px}
+    text-transform:none;color:var(--ink-dim-text);margin-top:1px}
   #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
     background:currentColor}
 
@@ -559,8 +410,8 @@
      midpoint lands on the panel's centre whatever the gutter's width. */
   #ruler{height:24px;position:relative;flex:none;margin:0 90px}
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    color:var(--ink-faint);padding-left:3px;border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35}
+    color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;color:var(--ink-faint)}
   /* The Steps handle. The grip cap is the affordance -- something to take hold
      of, since a bare line reads as a divider. The line itself is a hairline and
      runs the full height of the graph, marking the edge of the pattern all the
@@ -702,11 +553,7 @@
   /* The overlay carries the BORDER as well as the fill. A note is a faint tint
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
-     lost the whole effect. inset:-1px so it covers the note's own border.
-
-     The flare colours are tokens, so light mode gets its own: there a note
-     flares by going deeper and more saturated rather than brighter, because
-     brighter against a light ground is invisible. */
+     lost the whole effect. inset:-1px so it covers the note's own border. */
   .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
     /* No will-change: a standing compositor layer per note lagged Shoal's
        window; the animation promotes a layer only while it runs. */
@@ -847,7 +694,7 @@
   /* An inset chip rather than bare text: the number sits over the thumbnail, and
      on the denser patterns bare text is unreadable against the bars. */
   .cnum{position:absolute;top:0;left:0;padding:2px 3px;font-family:var(--mono);
-    font-size:var(--label);line-height:1;color:var(--ink-faint);background:var(--sunk);
+    font-size:var(--label);line-height:1;color:var(--ink-dim-text);background:var(--sunk);
     border-bottom-right-radius:2px;pointer-events:none;opacity:0;
     transition:opacity .08s linear}
   .cell{position:relative}
@@ -856,7 +703,7 @@
   .move   .cell.sel .cnum{color:var(--move)}
   .banks{height:22px;flex:none;display:flex;align-items:center;gap:5px;
     margin-top:var(--gap)}
-  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim);
+  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     background:var(--inset);border:1px solid var(--line);border-radius:var(--radius-part);
     padding:3px 7px;
     cursor:pointer;line-height:1}
@@ -1494,7 +1341,7 @@ function setTuning(connected){
   if (!el) return;
   // Short enough not to set the width of the whole menu on its own.
   el.textContent = connected ? "Master connected" : "No master · 12-TET";
-  el.style.color = connected ? "var(--move)" : "var(--ink-faint)";
+  el.style.color = connected ? "var(--move)" : "var(--ink-dim-text)";
 }
 window.Swell = Swell;
 
@@ -2043,7 +1890,11 @@ function renderSequence(){
     // total contrast than before, but spent across the range people actually
     // use rather than on separating 1 from 5.
     const vel01 = Math.max(0, Math.min(1, e.vel / 127));
-    n.style.opacity = (0.35 + 0.65 * vel01).toFixed(3);
+    // Floored at 3:1 against the lane (WCAG 1.4.11): velocity 1 was about 2:1.
+    // The lowest opacity that clears it on --sunk, per colour; louder notes
+    // are untouched. seabed/tools/contrast.py derives both numbers.
+    const floor = e.voice === "a" ? 0.537 : 0.480;
+    n.style.opacity = Math.max(floor, 0.35 + 0.65 * vel01).toFixed(3);
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
@@ -2779,7 +2630,6 @@ function buildStart(host){
   setTuning(0);
 
   const look = Seabed.settingsGroup("Interface");
-  makeSeg(Seabed.settingsField(look, "Appearance"), P.APPEARANCE, ["System","Light","Dark"], [0,1,2]);
   buildSize(look);
 
   const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
@@ -2842,20 +2692,12 @@ document.getElementById("hg-pos").innerHTML = GLYPH_M;
 document.getElementById("hg-mot").innerHTML = GLYPH_M;
 document.getElementById("hg-rng").innerHTML = GLYPH_M;
 
-/* Appearance is a class on <html>, so every rule above is a plain override and
-   nothing has to be re-rendered when it changes -- only re-measured, because the
-   window radius and the loss of the panel gaps change how much room the
-   32-column grid has. */
-// 0 System, 1 Light, 2 Dark. System removes the stamp entirely rather than
-// resolving it here: the CSS already answers prefers-color-scheme, so the theme
-// then follows the machine live, including a change made while the window is
-// open. Stamping a resolved value would freeze it at whatever it was on load.
-function applyAppearance(v){
-  const mode = Math.round(v);
-  const root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists, hidden,
+   so old projects load; whatever it holds, the window is dark. The stamp stays
+   so a theme can come back without touching every caller. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }
@@ -2881,18 +2723,7 @@ function reportGround(){
   Swell.send({type:"ground", r, g, b});
 }
 
-applyAppearance(state[P.APPEARANCE]);
-onChange(P.APPEARANCE, applyAppearance);
-
-// System mode follows the machine live, and the ground colour has to follow it
-// too -- otherwise switching the Mac to light leaves the view painted black
-// behind a light interface, which shows on the next resize.
-if (window.matchMedia){
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  const onScheme = () => { if (Math.round(state[P.APPEARANCE]) === 0) reportGround(); };
-  if (mq.addEventListener) mq.addEventListener("change", onScheme);
-  else if (mq.addListener)  mq.addListener(onScheme);
-}
+applyAppearance();
 
 renderSequence(); fit(); drawLinks();
 </script>
