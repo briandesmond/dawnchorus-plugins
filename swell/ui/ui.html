@@ -1579,7 +1579,7 @@ function buildSequence(){
     return { rank, muted, slot, jump };
   }
 
-  const push = (s, tone, voice, key, jump, muted, covered) => {
+  const push = (s, tone, voice, key, jump, muted) => {
     // key: the index the note's own Voices values ride -- the Anchor's shifted
     // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
     // note's length and velocity with it. Humanise is Feel and stays on the
@@ -1596,8 +1596,7 @@ function buildSequence(){
       lenH:   rLen > 0 ? weyl01(WEYL_B, wi) * 2 - 1 : undefined, rLen,
       nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
               + (s % 2 === 1 ? swing : 0),
-      // A covered note is drawn like a muted one: it is there, and silent.
-      muted:  !!muted || !!covered,
+      muted:  !!muted,
       live:   s < steps,
       plays:  true
     });
@@ -1610,20 +1609,21 @@ function buildSequence(){
   for (let s = 0; s < COLS; s++){
     // The Anchor's own Shift slides its pattern along the grid.
     const aStep = wrapStep(s - shiftA, COLS);
-    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false, false);
+    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false);
 
     if (!moveOn) continue;
     // Each row asks the figure what it would have played rowShift steps ago,
     // on top of Rotate's walk, and keeps the answer only if it was that row's
-    // note. The Waves are one voice, so the HIGHEST row with a sounding note
-    // here plays; a lower one landing on the same step is covered, and is
-    // drawn hollow like a mute. Mirrors MovementEngine::collectRows.
-    let taken = false;
+    // note. Rows are lanes: every row plays its own notes, so shifting one
+    // never touches another. Mirrors MovementEngine::collectRows.
+    // (The engine also drops a lower row's note that lands on the very key a
+    // higher row strikes on the same step -- possible only when a Spread throw
+    // meets a shifted row. Which keys the rows are depends on the chord held,
+    // which the graph does not know, so it draws both.)
     for (let t = 2; t >= 0; t--){
       const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
       if (!w || w.slot !== t) continue;
-      push(s, t, "m", w.rank, w.jump, w.muted, !w.muted && taken);
-      if (!w.muted) taken = true;
+      push(s, t, "m", w.rank, w.jump, w.muted);
     }
   }
   return ev;
@@ -1855,20 +1855,23 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
-  // Only a SOUNDING note cuts. A muted or covered note plays nothing in the
-  // engine, so it cannot end the note before it; counting it here drew a moved
-  // note as a sliver wherever it landed on the note it covered, and cut notes
-  // short in front of every mute. Each note, sounding or not, is drawn up to
+  // Only a SOUNDING note cuts. A muted note plays nothing in the engine, so it
+  // cannot end the note before it; counting it here cut notes short in front
+  // of every mute. Each note, sounding or not, is drawn up to
   // the next sounding note after it.
-  ["a", "m"].forEach(voice => {
-    const own = ev.filter(x => x.voice === voice)
-                  .sort((x, y) => leftOf(x) - leftOf(y));
-    const sounding = own.filter(x => !x.muted);
-    own.forEach(x => {
-      const lx = leftOf(x);
-      const nx = sounding.find(y => y !== x && leftOf(y) > lx + 1e-9);
-      nextOn.set(x, nx ? leftOf(nx) : 100);
-    });
+  //
+  // A "line" is the Anchor, or the Waves rows that share a Shift: rows at the
+  // same Shift end each other's notes, a row shifted away is a line of its
+  // own. Mirrors Arpeggiator::stealVoice.
+  const rowShiftOf = [effective(P.SHIFT_LOW), effective(P.SHIFT_MID), effective(P.SHIFT_HIGH)]
+                       .map(Math.round);
+  const line = x => x.voice === "a" ? "a" : "m" + rowShiftOf[x.tone];
+  const sorted = ev.slice().sort((x, y) => leftOf(x) - leftOf(y));
+  const sounding = sorted.filter(x => !x.muted);
+  sorted.forEach(x => {
+    const lx = leftOf(x), lnx = line(x);
+    const nx = sounding.find(y => y !== x && line(y) === lnx && leftOf(y) > lx + 1e-9);
+    nextOn.set(x, nx ? leftOf(nx) : 100);
   });
 
   ev.forEach(e => {

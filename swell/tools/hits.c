@@ -12,8 +12,9 @@
  *   4. Spread throws its share of the NOTES, at any Hits
  *   5. the three Waves Shifts together slide the whole figure, pitch and all
  *   6. Waves Shifts leave the Anchor alone; Anchor Shift slides the Anchor
- *   7. one row's Shift moves that row's notes only; where two land on one
- *      step the higher row plays
+ *   7. one row's Shift moves that row's notes only, each with its velocity
+ *      and length; nothing in another row is covered or cut
+ *   8. with every Shift equal the Waves stay one line (never two at once)
  */
 #include <math.h>
 #include <stdlib.h>
@@ -72,6 +73,36 @@ static void run(const char* path, int shape, int hits, double mutes, int shift,
   }
   out->n = n;
   for (int i = 0; i < n; i++) out->col[i] = order[i];
+}
+
+typedef struct { int col, key, vel; long len; } NoteRec;
+static int cmpRec(const void* a, const void* b){
+  const NoteRec *x = a, *y = b;
+  return x->col != y->col ? x->col - y->col : x->key - y->key;
+}
+/* Every Waves note of one pass (not only the first per column), with the row
+   shifts in SH3, Length 0.5 so nothing is cut, Random velocity and length on. */
+static int notes(const char* path, int shape, int hits, NoteRec* out){
+  fresh(path);
+  hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, COLS); hz_param(HZ_HUMANIZE, 0.0);
+  hz_param(HZ_SHAPE, shape); hz_param(HZ_WAVE_STEPS, hits / (double)COLS);
+  hz_param(HZ_RAND_VELOCITY, 0.8); hz_param(HZ_RAND_LENGTH, 0.8); hz_param(HZ_NOTE_LENGTH, 0.5);
+  hz_param(HZ_SHIFT_LOW, SH3[0]); hz_param(HZ_SHIFT_MID, SH3[1]); hz_param(HZ_SHIFT_HIGH, SH3[2]);
+  hz_note_on(60); hz_note_on(64); hz_note_on(67);
+  hz_run_steps(COLS, R);
+  const double sps = hz_sps(R);
+  int n = 0;
+  for (int i = 0; i < hz_nev && n < 256; i++){
+    if (!hz_ev[i].on) continue;
+    long st = (long)(hz_ev[i].at / sps);
+    if (st < 0 || st >= COLS) continue;
+    long off = -1;
+    for (int j = i + 1; j < hz_nev; j++)
+      if (!hz_ev[j].on && hz_ev[j].id == hz_ev[i].id){ off = hz_ev[j].at; break; }
+    out[n].col = (int)st; out[n].key = hz_ev[i].key; out[n].vel = hz_ev[i].vel;
+    out[n].len = off < 0 ? -1 : off - hz_ev[i].at; n++;
+  }
+  return n;
 }
 
 int main(int argc, char** argv){
@@ -204,41 +235,55 @@ int main(int argc, char** argv){
   }
 
   /* ---- 7. one row at a time --------------------------------------------- */
+  /* Shifting a row moves that row's notes, each with its own velocity and
+     length, and leaves every other row's notes exactly as they were -- none
+     covered, none cut. Where two rows land on one step both sound. */
   {
-    int bad = 0, covered = 0, tried = 0; char worst[96] = "none";
+    int bad = 0, stacked = 0, tried = 0; char worst[128] = "none";
+    static NoteRec base[256], moved[256];
     for (int s = 0; s < 48; s += 3)
       for (int h = 2; h < NH; h += 3)
         for (int row = 0; row < 3; row++)
           for (int d = -3; d <= 5; d += 4){
-            run(path, s, HITS[h], 0, 0, 0.8, 0.8, 0, 0, 0, &r);
-            /* the key each row plays: slot 0 E4, slot 1 G4, slot 2 E5 */
             const int KEY[3] = {64, 67, 76};
-            SH3[0] = SH3[1] = SH3[2] = 0; SH3[row] = d;
-            run(path, s, HITS[h], 0, 99, 0.8, 0.8, 0, 0, 0, &r2);
+            SH3[0] = SH3[1] = SH3[2] = 0;
+            int nb = notes(path, s, HITS[h], base);
+            SH3[row] = d;
+            int nm = notes(path, s, HITS[h], moved);
             tried++;
-            /* expected: every note of every row at its column (moved row
-               shifted by d); on a clash the higher row */
-            int want[COLS], from[COLS];
-            for (int c = 0; c < COLS; c++) want[c] = from[c] = -1;
-            for (int t = 2; t >= 0; t--)
-              for (int c = 0; c < COLS; c++){
-                if (r.key[c] != KEY[t]) continue;
-                const int to = t == row ? ((c + d) % COLS + COLS) % COLS : c;
-                if (want[to] < 0){ want[to] = KEY[t]; from[to] = c; } else covered++;
-              }
-            /* and each moved note brings its own Random velocity and length */
-            for (int c = 0; c < COLS; c++)
-              if (want[c] >= 0 && want[c] == r2.key[c] &&
-                  (r2.vel[c] != r.vel[from[c]] || labs(r2.len[c] - r.len[from[c]]) > 2)){
-                bad++; snprintf(worst, sizeof worst, "row %d shift %d col %d: vel %d/%d len %ld/%ld",
-                    row, d, c, r2.vel[c], r.vel[from[c]], r2.len[c], r.len[from[c]]); break; }
-            for (int c = 0; c < COLS; c++)
-              if (want[c] != r2.key[c]){ bad++; snprintf(worst, sizeof worst,
-                  "shape %d hits %d row %d shift %d col %d: %d, want %d",
-                  s + 1, HITS[h], row, d, c, r2.key[c], want[c]); break; }
+            /* expected: the base list with the moved row's columns shifted */
+            for (int i = 0; i < nb; i++)
+              if (base[i].key == KEY[row]) base[i].col = ((base[i].col + d) % COLS + COLS) % COLS;
+            qsort(base, nb, sizeof base[0], cmpRec);
+            qsort(moved, nm, sizeof moved[0], cmpRec);
+            for (int i = 1; i < nm; i++) if (moved[i].col == moved[i-1].col) stacked++;
+            int ok = nb == nm;
+            for (int i = 0; ok && i < nb; i++)
+              if (base[i].col != moved[i].col || base[i].key != moved[i].key ||
+                  base[i].vel != moved[i].vel || labs(base[i].len - moved[i].len) > 2) ok = 0;
+            if (!ok){ bad++; snprintf(worst, sizeof worst,
+                "shape %d hits %d row %d shift %d: %d notes, want %d", s + 1, HITS[h], row, d, nm, nb); }
           }
-    hz_checkf(bad == 0 && covered > 0, "a row's Shift moves its notes with their velocity and length; the higher row wins a clash",
-              "%d of %d wrong, %d clashes seen  (%s)", bad, tried, covered, worst);
+    hz_checkf(bad == 0 && stacked > 0,
+              "a row's Shift moves only its notes, each with its velocity and length; nothing is covered",
+              "%d of %d wrong, %d stacked  (%s)", bad, tried, stacked, worst);
+  }
+
+  /* ---- 8. equal Shifts stay one line ------------------------------------ */
+  /* Rows at the same Shift are one line: long notes are cut by the next note,
+     so the Waves never sound two notes at once. */
+  {
+    int peak = 0;
+    for (int d = -4; d <= 4; d += 4){
+      fresh(path);
+      hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, COLS); hz_param(HZ_NOTE_LENGTH, 4.0);
+      hz_param(HZ_RAND_LENGTH, 0.8); hz_param(HZ_SHAPE, 4); hz_param(HZ_WAVE_STEPS, 0.5);
+      hz_param(HZ_SHIFT_LOW, d); hz_param(HZ_SHIFT_MID, d); hz_param(HZ_SHIFT_HIGH, d);
+      hz_note_on(60); hz_note_on(64); hz_note_on(67);
+      hz_run_steps(COLS, R);
+      const int p = hz_max_simultaneous(); if (p > peak) peak = p;
+    }
+    hz_checkf(peak <= 1, "with every Shift equal the Waves are one line", "peak %d", peak);
   }
 
   return hz_report();

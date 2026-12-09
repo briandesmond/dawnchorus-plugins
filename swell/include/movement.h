@@ -42,15 +42,16 @@ public:
   ) const;
 
   // Per-row Shift. Each of the three rows (slot 0 low, 1 mid, 2 high) slides
-  // its own notes along the grid by rowShift[slot] on top of rotate. A step
-  // plays at most one Waves note -- the voice is one voice -- so when two rows
-  // land on the same step the HIGHER row plays and the lower one is covered.
+  // its own notes along the grid by rowShift[slot] on top of rotate. The rows
+  // are independent lanes, as in Shoal: each plays whatever of its own notes
+  // lands on this step, so moving one row never touches another. Up to three
+  // notes, highest row first; ranks[i] and slots[i] describe out[i].
   // With all three shifts equal this is exactly collectMovement.
   void collectRows(
     int shapeIdx, int currentStep, int patternLength, float density,
     int rotate, const int rowShift[3], const std::vector<uint8_t>& availableNotes,
     float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
-    std::vector<Note>& out, int* hitRank, int* hitCount
+    std::vector<Note>& out, int ranks[3], int slots[3], int* hitCount
   ) const;
 
   const MovementShape& getShape(int idx) const;
@@ -67,6 +68,7 @@ public:
 
 private:
   std::array<MovementShape, MOVEMENT_SHAPES> shapes;
+  mutable std::vector<Note> rowScratch;   // collectRows' per-row answer; reserved
 
 
   void createShape(int idx, const std::vector<uint8_t>& sequence);

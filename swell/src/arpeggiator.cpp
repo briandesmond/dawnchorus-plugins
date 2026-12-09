@@ -339,15 +339,16 @@ void Arpeggiator::stepSequencer() {
   // above the root to play, so the wave starts an octave up, as it does at +1.
   const int8_t waveOctave = (chordNotes.size() == 1 && movementOctave < 1)
       ? static_cast<int8_t>(1) : movementOctave;
-  // The hit's rank and the hit count: what the wave's per-note values are
-  // keyed on, so a note keeps its throw, velocity and length as Hits moves.
-  int waveRank = waveStep, waveHits = waveSpan;
+  // Each Waves note's hit rank, and the hit count: what its per-note values
+  // are keyed on, so a note keeps its throw, velocity and length as Hits and
+  // Shift move. Up to one note per row; rows are independent lanes.
+  int waveHits = waveSpan;
   if (movementEnabled)
     movement.collectRows(
       movementShape, currentStep, patternLength, movementDensity,
       effRotate, rowShift, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
-      nextNoteId++, movementEvents, &waveRank, &waveHits);
+      nextNoteId++, movementEvents, waveRanks, waveSlots, &waveHits);
 
   // --- Chance ---------------------------------------------------------------
   // Every one of these applies to both voices; there is no per-voice targeting.
@@ -374,20 +375,46 @@ void Arpeggiator::stepSequencer() {
   // ratchets around with a control that is meant to move Movement only.
   // Keyed on the HIT, like the pitch: spread over the notes the wave plays,
   // not over the grid, so Spread is a share of what you hear at any Hits.
-  const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveRank,
-                                              phase, waveHits);
-  if (jump != 0) {
-    // A throw that lands on the root's own key is thrown the other way. With
-    // one note held the pool is the root, so a downward throw from the octave
-    // above landed exactly on the Anchor: both voices on one key, which reads
-    // as the Anchor doubling, and either voice's note-off cuts the other's
-    // note short. Same distance, opposite direction, so Spread keeps its reach.
-    const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
-    for (auto& n : movementEvents) {
-      int k = static_cast<int>(n.key) + jump * 12;
-      if (k == rootKey) k = static_cast<int>(n.key) - jump * 12;
-      n.key = static_cast<uint8_t>(std::clamp(k, 0, 127));
+  // A throw that lands on the root's own key is thrown the other way. With
+  // one note held the pool is the root, so a downward throw from the octave
+  // above landed exactly on the Anchor: both voices on one key, which reads
+  // as the Anchor doubling, and either voice's note-off cuts the other's
+  // note short. Same distance, opposite direction, so Spread keeps its reach.
+  const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
+  for (size_t i = 0; i < movementEvents.size(); i++) {
+    const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveRanks[i],
+                                                phase, waveHits);
+    if (jump == 0) continue;
+    Note& n = movementEvents[i];
+    int k = static_cast<int>(n.key) + jump * 12;
+    if (k == rootKey) k = static_cast<int>(n.key) - jump * 12;
+    n.key = static_cast<uint8_t>(std::clamp(k, 0, 127));
+  }
+  // Two rows landing on one step with the same key (a throw can put the low
+  // row's E on the high row's E) would be one key struck twice, and either
+  // note-off would cut the other. Only one can play: the one from the row
+  // shifted LEAST, so the rows you did not move keep their notes and it is
+  // the moved row that gives way. Equal shifts: the higher row.
+  {
+    auto shiftOf = [&](size_t i) { return std::abs(rowShift[std::clamp(waveSlots[i], 0, 2)]); };
+    size_t w = 0;
+    for (size_t i = 0; i < movementEvents.size(); i++) {
+      bool dup = false;
+      for (size_t j = 0; j < w; j++)
+        if (movementEvents[j].key == movementEvents[i].key) {
+          dup = true;
+          if (shiftOf(i) < shiftOf(j)) {
+            movementEvents[j] = movementEvents[i];
+            waveRanks[j] = waveRanks[i]; waveSlots[j] = waveSlots[i];
+          }
+          break;
+        }
+      if (dup) continue;
+      movementEvents[w] = movementEvents[i];
+      waveRanks[w] = waveRanks[i]; waveSlots[w] = waveSlots[i];
+      w++;
     }
+    movementEvents.resize(w);
   }
 
   // --- Emit -----------------------------------------------------------------
@@ -405,8 +432,11 @@ void Arpeggiator::stepSequencer() {
   // with Rotate and Shift, and stays put as Hits moves). Keyed on the cell, a note that
   // Rotate moved took on the length and velocity of whatever cell it landed
   // in, so the phrase kept its notes but changed their shapes every turn.
+  // perNote: the wave's notes are one per row, each with its own rank and lane,
+  // rather than a ratchet's repeats of one note.
   auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice,
-                  int noteStep) {
+                  int noteStep, const int* perNote = nullptr,
+                  const int* lanes = nullptr) {
     if (events.empty()) return;
 
     int slots = 1;
@@ -422,8 +452,9 @@ void Arpeggiator::stepSequencer() {
       // stops three loud notes landing in a row, not the distribution alone.
       // A ratchet's repeats are offset by a stride rather than given their own
       // sequence, so they differ from each other without breaking that order.
-      const long long wi = static_cast<long long>(noteStep) + phase
-                         + static_cast<long long>(i) * 13;
+      const long long wi = perNote
+          ? static_cast<long long>(perNote[i]) + phase
+          : static_cast<long long>(noteStep) + phase + static_cast<long long>(i) * 13;
       // Humanise is Feel, like swing: it belongs to the grid, not the note.
       const long long ti = static_cast<long long>(currentStep) + phase
                          + static_cast<long long>(i) * 13;
@@ -506,12 +537,13 @@ void Arpeggiator::stepSequencer() {
       // is routinely larger than the whole host buffer, so the note has to wait
       // for the buffer it actually belongs in.
       scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
-                   std::max(1.0, len), delay, voice);
+                   std::max(1.0, len), delay, voice,
+                   static_cast<uint8_t>(lanes ? lanes[i] : 0));
     }
   };
 
   emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   anchorStep);
-  emit(movementEvents, movementNoteLength, Voice::MOVEMENT, waveRank);
+  emit(movementEvents, movementNoteLength, Voice::MOVEMENT, 0, waveRanks, waveSlots);
 
   settling = false;          // the pattern is under way; stop gathering
   lastFired = currentStep;
@@ -527,8 +559,11 @@ void Arpeggiator::stepSequencer() {
 
 void Arpeggiator::startNote(std::vector<Note>& out, uint8_t key, uint8_t velocity,
                             double lengthSamples, int32_t sampleOffset, double delay,
-                            Voice voice) {
-  stealVoice(out, voice, sampleOffset);
+                            Voice voice, uint8_t lane) {
+  // A line ends what it is holding when it starts something new (see
+  // stealVoice); so does any note on the same key, wherever it came from, or
+  // two copies of one key would overlap and one note-off would end both.
+  stealVoice(out, voice, sampleOffset, lane, key);
 
   const int32_t id = nextNoteId++;
   out.emplace_back(key, velocity, id, 0, sampleOffset, true);
@@ -538,13 +573,14 @@ void Arpeggiator::startNote(std::vector<Note>& out, uint8_t key, uint8_t velocit
   // exactly that much sounding time -- which silenced the last note of every
   // ratchet outright, and quietly shortened every swung or humanised note.
   activeNotes.push_back(ActiveNote{key, id, 0,
-                                   std::max(1.0, delay + lengthSamples), voice});
+                                   std::max(1.0, delay + lengthSamples), voice, lane});
 }
 
 void Arpeggiator::scheduleNote(uint8_t key, uint8_t velocity,
-                               double lengthSamples, double delay, Voice voice) {
+                               double lengthSamples, double delay, Voice voice,
+                               uint8_t lane) {
   pendingNotes.push_back(PendingNote{key, velocity, std::max(0.0, delay),
-                                     lengthSamples, voice});
+                                     lengthSamples, voice, lane});
 }
 
 // Swell is duophonic: one note from the Anchor, one from Movement, and never
@@ -552,9 +588,25 @@ void Arpeggiator::scheduleNote(uint8_t key, uint8_t velocity,
 // same voice, which stacked two, three, four copies of the Anchor -- audible as
 // a chord where the design promises a line. Each voice therefore ends what it
 // is holding at the instant it starts something new.
-void Arpeggiator::stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset) {
+//
+// The Waves' rows are lanes, grouped by Shift (Brian, 2026-12-09). Rows at the
+// same Shift are one line, exactly as before: each new note ends whatever that
+// line was holding. A row shifted away from the others is a line of its own:
+// its notes are ended only by its own next note, and it never ends theirs. So
+// shifting one row cannot cover, mute or shorten anything in the rows you did
+// not touch, and its own notes keep the lengths they were given. Only rows at
+// different Shifts can sound together; with every Shift equal, Swell is
+// strictly duophonic as it always was.
+void Arpeggiator::stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset,
+                             int lane, int key) {
+  auto sameLine = [&](const ActiveNote& a) {
+    if (a.voice != voice) return false;
+    if (lane < 0 || a.lane == lane) return true;
+    if (voice != Voice::MOVEMENT) return false;
+    return rowShift[std::min<int>(a.lane, 2)] == rowShift[std::min(lane, 2)];
+  };
   for (auto it = activeNotes.begin(); it != activeNotes.end();) {
-    if (it->voice == voice) {
+    if (sameLine(*it) || (key >= 0 && it->key == key)) {
       // Same sample as the new note-on, emitted first. Events at equal times
       // keep the order they were pushed in, so the instrument sees the release
       // before the retrigger.
@@ -581,7 +633,7 @@ void Arpeggiator::advancePendingNotes(std::vector<Note>& out, double samples, in
       // note SHORTER than the rest of the chunk could not end inside it and was
       // left ringing until the next note stole it -- give the note its full
       // length and settle the rest of this chunk right here.
-      startNote(out, it->key, it->velocity, it->lengthSamples, off, 0.0, it->voice);
+      startNote(out, it->key, it->velocity, it->lengthSamples, off, 0.0, it->voice, it->lane);
       const double left = samples - into;          // chunk still to account for
       if (!activeNotes.empty() && left > 0.0) {
         ActiveNote& an = activeNotes.back();

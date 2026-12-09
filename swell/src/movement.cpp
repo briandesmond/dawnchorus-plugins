@@ -28,6 +28,7 @@ const SeedShape SHAPE_TABLE[MOVEMENT_SHAPES] = {
 }  // namespace
 
 MovementEngine::MovementEngine() {
+  rowScratch.reserve(4);
   for (int i = 0; i < MOVEMENT_SHAPES; i++) {
     shapes[static_cast<size_t>(i)].length = SHAPE_TABLE[i].length;
     shapes[static_cast<size_t>(i)].noteSequence.fill(0);
@@ -195,28 +196,29 @@ void MovementEngine::collectRows(
   int shapeIdx, int currentStep, int patternLength, float density,
   int rotate, const int rowShift[3], const std::vector<uint8_t>& availableNotes,
   float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
-  std::vector<Note>& out, int* hitRank, int* hitCount
+  std::vector<Note>& out, int ranks[3], int slots[3], int* hitCount
 ) const {
   // Each row asks the figure what it would have played rowShift steps ago, and
   // keeps the answer only if it was that row's note. So a row's notes move in
   // time and nothing else: each keeps its rank, and with it its pitch, throw,
-  // velocity and length.
+  // velocity and length -- and no other row's notes are touched.
   //
-  // Highest row first, and the first row that has a note here wins. The top of
-  // a line is what the ear follows, so when a moved note lands on another, the
-  // higher one is the one you hear. A muted note is a rest and never covers.
+  // This used to let only one note sound per step, the highest row's, so a
+  // moved row covered the notes it landed on. Covered notes read as new mutes
+  // in rows nobody had touched. Rows are lanes now, as Shoal's are.
+  out.clear();
   for (int slot = 2; slot >= 0; slot--) {
     int rank = 0, hits = 0, got = -1;
     collectMovement(shapeIdx, currentStep, patternLength, density,
                     rotate + rowShift[slot], availableNotes, mutes, octaveShift,
-                    velocityBase, noteId, out, &rank, &hits, &got);
-    if (!out.empty() && got == slot) {
-      if (hitRank)  *hitRank  = rank;
-      if (hitCount) *hitCount = hits;
-      return;
-    }
+                    velocityBase, noteId, rowScratch, &rank, &hits, &got);
+    if (hitCount) *hitCount = hits;
+    if (rowScratch.empty() || got != slot) continue;
+    const size_t i = out.size();
+    ranks[i] = rank;
+    slots[i] = slot;
+    out.push_back(rowScratch.front());
   }
-  out.clear();
 }
 
 std::vector<Note> MovementEngine::generateMovement(

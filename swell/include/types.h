@@ -44,6 +44,10 @@ struct ActiveNote {
   int16_t channel;
   double samplesRemaining;
   Voice voice;
+  // Which row of the Waves the note came from (0 low, 1 mid, 2 high); 0 for
+  // the Anchor. Each row is its own lane, as in Shoal: a row's note is ended
+  // by that row's next note, never by another row's.
+  uint8_t lane = 0;
 };
 
 enum class HoldMode : uint8_t { HOLD_ALL = 0, LATCH = 1, CHORD = 2, TOGGLE = 3 };
