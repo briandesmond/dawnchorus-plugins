@@ -269,8 +269,16 @@ const Seabed = (() => {
     return f;
   }
 
+  /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
+     one number every RULER_EVERY steps, whatever the rate. Swell used to
+     write bar.beat (1.1, 1.3, 2.1) from Rate and Division while Shoal counted;
+     one scheme here keeps the two from drifting apart again. */
+  const RULER_EVERY = 4;
+  const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion, settingsGroup, settingsField };
+           snapFlexRow, showVersion, settingsGroup, settingsField,
+           RULER_EVERY, rulerLabel };
 })();

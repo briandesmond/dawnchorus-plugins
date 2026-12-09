@@ -571,9 +571,9 @@ sizeCtl = Seabed.Size.build(setSize,
   const host = document.getElementById("ruler");
   for (let i = 0; i < COLS; i++){
     const t = document.createElement("div");
-    t.className = "tick" + (i % 4 ? " dim" : "");
+    t.className = "tick" + (i % Seabed.RULER_EVERY ? " dim" : "");
     t.style.left = (i / COLS * 100) + "%";
-    t.textContent = i % 4 ? "" : String(i / 4 + 1);
+    t.textContent = Seabed.rulerLabel(i);
     host.appendChild(t);
   }
   const h = document.createElement("div"); h.id = "handle";

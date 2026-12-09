@@ -685,42 +685,26 @@ function renderSequence(){
 /* The ruler is built once and only updated in place. Rebuilding it on every
    value change tore the handle out of the DOM mid-drag, which dropped pointer
    capture -- that is what made dragging Steps feel like it was catching. */
-let ticks = [], tickStride = 0;
+let ticks = [];
 function buildRuler(){
-  document.getElementById("ruler").appendChild(handle);
+  const ruler = document.getElementById("ruler"), w = 100 / COLS;
+  ruler.appendChild(handle);
+  // Counted 1 2 3 4 ..., the same as Shoal (Seabed.rulerLabel). It used to
+  // read bar.beat from Rate and Division, which moved the ticks and renamed
+  // them whenever the rate changed; a plain count stays put.
+  for (let s = 0; s < COLS; s += Seabed.RULER_EVERY){
+    const t = document.createElement("div");
+    t.className = "tick"; t.style.left = (s * w) + "%";
+    t.dataset.step = s;
+    t.textContent = Seabed.rulerLabel(s);
+    ruler.insertBefore(t, handle);
+    ticks.push(t);
+  }
   updateRuler();
 }
 function updateRuler(){
-  const ruler = document.getElementById("ruler");
   const steps = state[P.STEPS], w = 100 / COLS;
-
-  // Rate and Division cannot move notes on a pattern grid, but they do decide
-  // how long a step lasts -- so they retitle the axis in bars and beats. Ticks
-  // are placed on beat boundaries, otherwise a fixed 4-step spacing lands
-  // between beats at triplet rates and the labels repeat.
-  const perBeat = Math.max(1, Math.round(0.25 / (state[P.RATE] *
-                    [1, 2/3, 3/2][Math.round(state[P.DIVISION])])));
-  const stride = perBeat * Math.max(1, Math.round(COLS / (perBeat * 8)));
-
-  if (stride !== tickStride){
-    tickStride = stride;
-    ticks.forEach(t => t.remove());
-    ticks = [];
-    for (let s = 0; s < COLS; s += stride){
-      const t = document.createElement("div");
-      t.className = "tick"; t.style.left = (s * w) + "%";
-      t.dataset.step = s;
-      ruler.insertBefore(t, handle);
-      ticks.push(t);
-    }
-  }
-
-  ticks.forEach(t => {
-    const s = +t.dataset.step;
-    t.classList.toggle("dim", s >= steps);
-    const beat = Math.floor(s / perBeat);
-    t.textContent = (Math.floor(beat / 4) + 1) + "." + (beat % 4 + 1);
-  });
+  ticks.forEach(t => t.classList.toggle("dim", +t.dataset.step >= steps));
   handle.style.left = (steps * w) + "%";
   // Kept in step with the position, so the value a screen reader reports is the
   // one on screen rather than whatever it was when the handle was built.
@@ -1405,7 +1389,7 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--ink)");
 
 buildPickers();
 
-[P.RATE, P.DIVISION, P.STEPS].forEach(id => onChange(id, updateRuler));
+onChange(P.STEPS, updateRuler);
 buildRuler();
 /* A tiny left-pointing arrow sitting in the gap between each Random knob and
    the value it varies. Positioned from the measured cells so it stays put
