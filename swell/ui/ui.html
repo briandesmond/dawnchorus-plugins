@@ -2476,16 +2476,14 @@ function makePicker(gridEl, banksEl, id, total, perBank, thumb, data, tag){
 let DESIGN_H = 479;
 let sizeCtl = null;
 
-/* The picker's shape is a setting, so it is built through a function that can
-   run again. 4x3 is twelve to a bank in four banks; 4x2 is eight in six, and
-   costs the chassis one 33px cell plus the 8px gap above it. */
+/* The picker's shape: six banks of eight, in two rows of four. There used to
+   be a second layout (four banks of twelve, a taller window) chosen in the
+   settings menu; it went, because nobody chose it over this one. Kept as a
+   table so the shape is stated in one place. */
 const PICKER_LAYOUTS = {
-  "4x3": { rows: 3, perBank: 12, height: 520 },
   "4x2": { rows: 2, perBank:  8, height: 479 },
 };
-// 4x2 by default -- six banks of eight -- as chosen after seeing both. The
-// window is 41px shorter for it, which is one picker row and the gap above it.
-let pickerLayout = "4x2";
+const pickerLayout = "4x2";
 
 function buildPickers(){
   const L = PICKER_LAYOUTS[pickerLayout];
@@ -2501,15 +2499,6 @@ function buildPickers(){
   document.getElementById("plugin").style.height = L.height + "px";
   DESIGN_H = L.height;
   fit();
-}
-
-function setPickerLayout(name){
-  if (!PICKER_LAYOUTS[name] || name === pickerLayout) return;
-  pickerLayout = name;
-  buildPickers();
-  // Ask the host for a window of the new shape. It owns the window and may
-  // refuse, in which case the page simply scales into whatever it has.
-  Swell.send({ type:"designheight", h: PICKER_LAYOUTS[name].height });
 }
 
 /* Declared HERE, not beside the call that builds the pickers. buildSize() runs
@@ -2714,24 +2703,6 @@ function buildSize(host){
   const size = Seabed.settingsField(host, "Size");
   sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
   sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
-
-  /* Bank layout: how the 48 patterns are dealt out, and therefore how tall the
-     window is. Four rows of three is twelve to a bank; two rows is eight in
-     six banks and a chassis 41px shorter. */
-  const banks = Seabed.settingsField(host, "Bank layout");
-  const seg = document.createElement("div"); seg.className = "seg";
-  [["4x3","4 x 12"],["4x2","6 x 8"]].forEach(([key, label]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label;
-    b.setAttribute("aria-pressed", String(key === pickerLayout));
-    b.addEventListener("click", () => {
-      [...seg.children].forEach(c => c.setAttribute("aria-pressed", "false"));
-      b.setAttribute("aria-pressed", "true");
-      setPickerLayout(key);
-    });
-    seg.appendChild(b);
-  });
-  banks.appendChild(seg);
 }
 
 /* Start: Retrigger and Sync to Song as the one question they answer together,
@@ -2792,6 +2763,12 @@ function buildStart(host){
   const play = Seabed.settingsGroup("Playback");
   buildStart(play);
   makeSeg(Seabed.settingsField(play, "Randoms"), P.REROLL_PER_LOOP, ["Repeat","Evolve"], [0,1]);
+  // What Randoms acts on, named by the knobs' own labels so it can be found.
+  const rhint = document.createElement("div"); rhint.className = "mhint";
+  rhint.textContent = "The Random, Spread and Human knobs vary each note. " +
+    "Repeat gives the same variation every loop. " +
+    "Evolve gives a new one each loop.";
+  play.appendChild(rhint);
 
   const tune = Seabed.settingsGroup("Tuning");
   const mts = Seabed.settingsField(tune, "MTS-ESP");
