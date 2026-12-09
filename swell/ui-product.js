@@ -11,7 +11,7 @@ const P = {
   RATE:13, DIVISION:14, STEPS:15, SHUFFLE:16,
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
-  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26
+  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26, WAVE_SHIFT:27
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -40,7 +40,8 @@ const PARAMS = [
   {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
   {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
   {id:25,name:"Wave Octave",  def:0,   min:0,        max:1,   step:true},
-  {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true}
+  {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true},
+  {id:27,name:"Shift",        def:0,   min:-16,      max:16,  step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -219,11 +220,10 @@ function buildSequence(){
   const pat = ANCHOR[state[P.ANCHOR_PATTERN]];
   const shp = SHAPES[state[P.MOVEMENT_SHAPE]];
   const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
-  // Rotate and Shift are retired; the wave sits where the pattern puts it.
-  const shift = 0;
-  // renderSequence() re-runs whenever the loop counter changes, so the picture
-  // walks along with what you are hearing.
-  const baseRot = 0;
+  // Shift is where the wave's figure sits; Rotate's walk moves it on from
+  // there. renderSequence() re-runs whenever the loop counter changes, so the
+  // picture walks along with what you are hearing.
+  const baseRot = Math.round(effective(P.WAVE_SHIFT));
   const rot = baseRot + driftOffset();
   // Wrapped into [0, steps) so rotation is a true carousel, matching
   // MovementEngine::generateMovement. A trigger leaving the last step
@@ -276,21 +276,29 @@ function buildSequence(){
     const rolls = () => 1;   // Divide retired: every step fires exactly once
     const nA = 1, nM = rolls(g);
 
-    // Mirrors ModifierEngine::octaveJump exactly: Euclid over the 32-step span
-    // for WHICH steps are thrown, a nested Euclid for which go two octaves, and
-    // alternating direction. Keyed on the wave's step so the jumps travel with
-    // the phrase, and rotated by the Seed.
-    const gj = g;
+    // The wave's hit: whether this step is one, and its rank among them.
+    // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
+    // grid allows. Nothing to do with the Seed; this is arithmetic.
+    const hits = Math.round(dens * COLS);
+    const onGrid = hits > 0 && (hits >= COLS || (g * hits) % COLS < hits);
+    // Everything a wave note IS keys on this rank: its pitch, its octave throw,
+    // its Random velocity and length. So the Nth note stays the Nth note, with
+    // all of it, as Hits moves. At full Hits the rank is the step.
+    const rank = Math.floor(g * hits / COLS);
+
+    // Mirrors ModifierEngine::octaveJump exactly: Euclid over the wave's HITS
+    // for which notes are thrown, and the even sequences, indexed by the
+    // thrown note's rank, for how far and which way.
     let jump = 0;
-    if (oRange > 0 && rOct > 0){
-      const SPAN = 32;
+    if (onGrid && oRange > 0 && rOct > 0){
+      const SPAN = Math.min(hits, COLS);
       // Full Spread is an even share of every band, home included: a third
-      // each at +/-2, half and half at +/-1. So the ceiling on thrown steps is
-      // range/(range+1) of the span, not all of it.
+      // each at +/-2, half and half at +/-1. So the ceiling on thrown notes is
+      // range/(range+1) of the hits, not all of them.
       const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
       const kk = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
       if (kk > 0){
-        const i = wrapStep(gj + phase, SPAN);
+        const i = wrapStep(rank + phase, SPAN);
         if ((i * kk) % SPAN < kk){
           const idx = Math.floor((i * kk) / SPAN);
           // How far and which way come off the same even sequences Velocity
@@ -312,11 +320,12 @@ function buildSequence(){
         const k = (s * 61 + r * 7 + 1) >>> 0;
         // The engine's weyl01 index: consecutive steps consecutive, ratchet
         // repeats offset by a stride within the same sequence.
-        // The wave's Voices values ride its rotated step g, like its pitch and
-        // octave jump, so Rotate moves a note with its length and velocity.
-        // The Anchor does not rotate and keeps its cell. Humanise is Feel and
-        // stays on the grid, like swing. Mirrors Arpeggiator::stepSequencer.
-        const wi = (voice === "m" ? g : s) + phase + r * 13;
+        // The wave's Voices values ride its hit's rank, like its pitch and
+        // octave jump, so Rotate, Shift and Hits all keep a note's length and
+        // velocity with it. The Anchor does not rotate and keeps its cell.
+        // Humanise is Feel and stays on the grid, like swing. Mirrors
+        // Arpeggiator::stepSequencer.
+        const wi = (voice === "m" ? rank : s) + phase + r * 13;
         const ti = s + phase + r * 13;
         ev.push({
           step:s, tone, jump:j, voice, slot:r, slots:n,
@@ -334,11 +343,6 @@ function buildSequence(){
     };
 
     if (anchorOn && pat[s % 16] >= 0) push(0, "a");
-
-    // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
-    // grid allows. Nothing to do with the Seed; this is arithmetic.
-    const hits = Math.round(dens * COLS);
-    const onGrid = hits > 0 && (hits >= COLS || (g * hits) % COLS < hits);
 
     // Mutes, also mirroring movement.cpp: m of the k hits, spread Euclidean
     // across the hits themselves. The rank of this step among the sounding ones
@@ -360,13 +364,13 @@ function buildSequence(){
     let muted = false;
     if (onGrid && mutes > 0 && hits > 1){
       const m = Math.max(0, Math.min(hits - 1, Math.round(mutes * (hits - 1))));
-      if (m > 0 && (((g * hits / COLS | 0) + 1) * m) % hits < m) muted = true;
+      if (m > 0 && ((rank + 1) * m) % hits < m) muted = true;
     }
     if (moveOn && onGrid){
-      let e = g % shp.length; if (e < 0) e += shp.length;
-      // Shift is Rotate's other axis: Rotate slides the shape along time, Shift
-      // slides it up and down the three slots, so the contour moves as a body.
-      let slot = (shp[e] + shift) % 3; if (slot < 0) slot += 3;
+      // The Nth hit plays the shape's Nth slot, mirroring movement.cpp. A muted
+      // hit keeps its slot, so a mute is a rest in the phrase, not a reorder.
+      let e = rank % shp.length; if (e < 0) e += shp.length;
+      const slot = shp[e] % 3;
       push(slot, "m", muted);
     }
   }
@@ -508,6 +512,59 @@ function gridLines(){
   return out;
 }
 
+/* The Waves' Shift readout. Mirrors Shoal's makeDrag: drag up or down (shift
+   for fine), arrow keys step it, double-click puts it back to 0. Signed, so
+   the direction reads at a glance. */
+let shiftEl = null;
+function shiftReadout(){
+  if (shiftEl) return shiftEl.parentNode;
+  const id = P.WAVE_SHIFT, p = PARAMS[id];
+  const sg = document.createElement("div"); sg.className = "lsig";
+  const el = document.createElement("span");
+  el.className = "q q-rot drag sb-scrub";
+  el.setAttribute("aria-label", "Waves shift");
+  el.setAttribute("spellcheck", "false");
+  el.tabIndex = 0;
+  el.setAttribute("role", "slider");
+  el.setAttribute("aria-valuemin", p.min);
+  el.setAttribute("aria-valuemax", p.max);
+  el.title = "Shift: slide the Waves along the grid. Double-click for 0.";
+  const paint = v => {
+    v = Math.round(v);
+    el.textContent = (v > 0 ? "+" : "") + v;
+    el.classList.toggle("zero", v === 0);
+    el.setAttribute("aria-valuenow", v);
+  };
+  el.addEventListener("pointerdown", e => {
+    e.stopPropagation(); e.preventDefault();
+    const y0 = e.clientY, v0 = state[id];
+    Swell.send({type:"gestureBegin", id});
+    const move = ev => setValue(id, Math.round(v0 + (y0 - ev.clientY) / (ev.shiftKey ? 40 : 10)));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      Swell.send({type:"gestureEnd", id});
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+  el.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(id, () => setValue(id, p.def));
+  });
+  el.addEventListener("keydown", e => {
+    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+  });
+  hostMenu(el, id);
+  paint(state[id]); onChange(id, paint);
+  sg.appendChild(el);
+  shiftEl = el;
+  return sg;
+}
+
 function buildLanes(){
   const host = document.getElementById("lanes");
   host.innerHTML = "";
@@ -516,6 +573,10 @@ function buildLanes(){
     row.className = "lane";
     row.innerHTML = '<div class="lname">' + GLYPH_M + '<span>' + L.label
       + '</span></div><div class="ltrack">' + gridLines() + '</div>';
+    // Shift, in the right gutter on the Waves' middle row: one value for the
+    // band, centred on it. Shoal's lane Shift, the same readout and the same
+    // drag. Built once and kept: rebuilding it would drop a drag in progress.
+    if (L.tone === 1) row.appendChild(shiftReadout());
     host.appendChild(row);
   });
   // The Anchor owns the bottom rung and nothing else can reach it. Its mark

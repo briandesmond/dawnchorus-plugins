@@ -7,13 +7,23 @@ namespace Arpeggio {
 // the pattern's, not the sequence's: Steps decides how much of the pattern you
 // hear, and a spread that re-spaced itself as you shortened the loop would be a
 // different figure at every length rather than the same one, cropped.
-int ModifierEngine::octaveJump(float amount, int range, int step, int phase) {
+//
+// The span is the wave's HITS, and step is the hit's rank among them. It used to
+// be the 32-step grid and the raw step, which went wrong as soon as Hits came
+// down: the thrown steps and the sounding steps were two separate Euclidean
+// figures, so at 8 hits (every fourth step) a quarter of the grid thrown landed
+// on every note or on none, depending on the Seed. Over the hits, Spread is a
+// share of the notes you hear, and a thrown note stays thrown as Hits moves.
+// At full Hits the span is 32 and the rank is the step: the same as before.
+int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
+                               int span) {
   if (range <= 0 || amount <= 0.0f) return 0;
   if (range > 2) range = 2;
+  if (span <= 0) return 0;
 
-  constexpr int SPAN = PATTERN_LENGTH_MAX;
+  const int SPAN = std::min(span, PATTERN_LENGTH_MAX);
 
-  // How many of the 32 steps are thrown.
+  // How many of the hits are thrown.
   //
   // Full Spread is an EVEN SHARE of every band, home included -- a third each
   // at +/-2, half and half at +/-1 -- which is where the old weighting landed
@@ -22,7 +32,7 @@ int ModifierEngine::octaveJump(float amount, int range, int step, int phase) {
   // every note displaced there is nothing left for them to be displaced FROM.
   //
   // So the ceiling is the share that leaves home: range/(range+1) of the span.
-  const int maxThrown = (SPAN * range) / (range + 1);       // 16, or 21 at +/-2
+  const int maxThrown = (SPAN * range) / (range + 1);       // half the hits, or two thirds at +/-2
   const int k = std::clamp(
       static_cast<int>(std::lround(static_cast<double>(amount) * maxThrown)),
       0, maxThrown);

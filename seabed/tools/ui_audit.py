@@ -222,11 +222,17 @@ def audit(root, peer=None):
     # A product with a per-lane comparison gutter has a rule about what may go
     # in it: what the figure IS, not what happens to it. The rule is written
     # beside .lsig in the stylesheet; this is what stops it drifting.
-    if ".lsig" in css:
+    if ".lsig" in css and "mkDrag(" in js:
         want = ["ROTATE", "SPEED"]   # Shift and Speed; LP keeps the ROTATE name
         got = re.findall(r"mkDrag\(\s*\"[^\"]*\",\s*LP\.(\w+)", js)
         check(got == want, "the lane gutter carries exactly what moves the figure, and no counts",
               f"{got}")
+    elif ".lsig" in css:
+        # Swell: one voice moves, so its gutter holds the Waves' Shift alone.
+        got = re.findall(r'className = "lsig"', js)
+        check(len(got) == 1 and "P.WAVE_SHIFT" in js,
+              "the gutter carries the Waves' Shift and nothing else", f"{len(got)} gutter(s)")
+    if ".lsig" in css:
         check("WHAT BELONGS IN THE RIGHT GUTTER" in css,
               "and the rule for it is written down beside the styles")
 

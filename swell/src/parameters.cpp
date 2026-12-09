@@ -54,6 +54,7 @@ void ParameterManager::initializeParams() {
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
+  set(ParamID::WAVE_SHIFT,            "movement.shift",       "Shift",         "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
@@ -161,6 +162,14 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       // with no unit, and this is a register, not an amount.
       snprintf(out, outSize, "%s", value > 0.5 ? "+1 oct" : "0 oct");
       return;
+    case ParamID::WAVE_SHIFT: {
+      // Signed, with a unit: "+3 steps" says which way and how far, where a
+      // bare 3 in a host's list could be anything.
+      const int v = static_cast<int>(std::lround(value));
+      snprintf(out, outSize, "%+d %s", v, (v == 1 || v == -1) ? "step" : "steps");
+      if (v == 0) snprintf(out, outSize, "0 steps");
+      return;
+    }
     case ParamID::RETRIG:
     case ParamID::SYNC_TO_SONG:
     case ParamID::MTS_ENABLE:

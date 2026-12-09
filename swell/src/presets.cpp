@@ -11,7 +11,7 @@
  * the same reasoning that made the pattern banks static tables: fixed data,
  * identical for every user and every session.
  *
- * A preset carries the twenty MUSICAL parameters and no others. Retrigger, Sync
+ * A preset carries the MUSICAL parameters and no others. Retrigger, Sync
  * to Song, MTS-ESP and Appearance are how you like the plugin set up, not what
  * it plays; a preset that turned the interface from Gold back to Classic would
  * be making a decision that is not its to make.
@@ -38,6 +38,10 @@ constexpr ParamID MUSICAL[] = {
   ParamID::RATE,           ParamID::DIVISION, ParamID::STEPS, ParamID::SHUFFLE,
   ParamID::WAVE_DRIFT,     ParamID::WAVE_CYCLE,
   ParamID::SEED,           ParamID::REROLL_PER_LOOP,
+  // Last, so the table's columns read in the order they were added. A preset
+  // sets it like Rotate: loading one onto a shifted wave should not keep the
+  // old wave's offset.
+  ParamID::WAVE_SHIFT,
 };
 constexpr int MUSICAL_COUNT = sizeof(MUSICAL) / sizeof(MUSICAL[0]);
 
@@ -52,39 +56,39 @@ struct PresetRow {
 // Named for what the sea does, because that is what these patterns do: the
 // scale runs from the smallest ripple to the wave that arrives out of nowhere.
 //
-//                        anch on shape on  hits   len  rlen  vel rvel oct sprd  hum  mute    rate div steps swing  rot cyc seed loop
+//                        anch on shape on  hits   len  rlen  vel rvel oct sprd  hum  mute    rate div steps swing  rot cyc seed loop shift
 const PresetRow ROWS[] = {
   { "capillary", "Capillary",
     "The smallest ripples. Fast, dense, and barely there.",
-    {  0, 1,  0, 1, 1.000, 0.50, 0.00,  84, 0.15, 0, 0.00, 0.08, 0.00, 0.0625, 0, 16, 0.50, 0, 3, 0, 0 } },
+    {  0, 1,  0, 1, 1.000, 0.50, 0.00,  84, 0.15, 0, 0.00, 0.08, 0.00, 0.0625, 0, 16, 0.50, 0, 3, 0, 0, 0 } },
 
   { "seiche", "Seiche",
     "A long rise and fall over a held root.",
-    {  8, 1,  4, 1, 0.500, 2.00, 0.00,  96, 0.10, 1, 0.35, 0.12, 0.00, 0.2500, 0, 16, 0.50, 0, 3, 1, 0 } },
+    {  8, 1,  4, 1, 0.500, 2.00, 0.00,  96, 0.10, 1, 0.35, 0.12, 0.00, 0.2500, 0, 16, 0.50, 0, 3, 1, 0, 0 } },
 
   { "rogue", "Rogue",
     "Out of nowhere: wide throws and a pattern that will not sit still.",
-    { 14, 1, 15, 1, 0.750, 0.75, 0.45, 104, 0.55, 2, 0.80, 0.30, 0.15, 0.1250, 0, 16, 0.50, 1, 1, 2, 1 } },
+    { 14, 1, 15, 1, 0.750, 0.75, 0.45, 104, 0.55, 2, 0.80, 0.30, 0.15, 0.1250, 0, 16, 0.50, 1, 1, 2, 1, 0 } },
 
   { "undertow", "Undertow",
     "Descending, unhurried, and heavier than it looks.",
-    {  4, 1,  1, 1, 0.375, 3.00, 0.10,  88, 0.12, 1, 0.20, 0.10, 0.20, 0.1250, 0, 32, 0.50, 0, 3, 3, 0 } },
+    {  4, 1,  1, 1, 0.375, 3.00, 0.10,  88, 0.12, 1, 0.20, 0.10, 0.20, 0.1250, 0, 32, 0.50, 0, 3, 3, 0, 0 } },
 
   { "doldrums", "Doldrums",
     "Almost nothing happens, slowly.",
-    { 17, 1, 19, 1, 0.250, 4.00, 0.00,  72, 0.08, 0, 0.00, 0.10, 0.50, 0.2500, 0, 16, 0.50, 0, 3, 4, 0 } },
+    { 17, 1, 19, 1, 0.250, 4.00, 0.00,  72, 0.08, 0, 0.00, 0.10, 0.50, 0.2500, 0, 16, 0.50, 0, 3, 4, 0, 0 } },
 
   { "riptide", "Riptide",
     "Fast and pulling in one direction.",
-    { 10, 1,  2, 1, 0.875, 0.50, 0.15, 100, 0.25, 1, 0.25, 0.06, 0.05, 0.0625, 0, 16, 0.58, 1, 2, 5, 0 } },
+    { 10, 1,  2, 1, 0.875, 0.50, 0.15, 100, 0.25, 1, 0.25, 0.06, 0.05, 0.0625, 0, 16, 0.58, 1, 2, 5, 0, 0 } },
 
   { "gyre", "Gyre",
     "A slow turn that comes back round to where it started.",
-    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.50, 1, 5, 6, 0 } },
+    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.50, 1, 5, 6, 0, 0 } },
 
   { "spindrift", "Spindrift",
     "Spray off the top of the wave: light, high and scattered.",
-    { 21, 1, 20, 1, 0.500, 0.25, 0.35,  70, 0.50, 2, 0.60, 0.50, 0.35, 0.0312, 0, 16, 0.50, 0, 3, 7, 1 } },
+    { 21, 1, 20, 1, 0.500, 0.25, 0.35,  70, 0.50, 2, 0.60, 0.50, 0.35, 0.0312, 0, 16, 0.50, 0, 3, 7, 1, 0 } },
 };
 
 constexpr uint32_t ROW_COUNT = static_cast<uint32_t>(sizeof(ROWS) / sizeof(ROWS[0]));

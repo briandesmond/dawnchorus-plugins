@@ -95,6 +95,30 @@
      Matching that gutter on the right re-centres it -- with equal margins the
      midpoint lands on the panel's centre whatever the gutter's width. */
   #ruler{height:24px;position:relative;flex:none;margin:0 90px}
+  /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
+     Shoal's rule, for one moving voice: the gutter shows where the figure
+     SITS. In Swell that is the Waves' Shift and nothing else -- the Anchor
+     does not move, and everything else is a panel's business.
+     Shift's caption and readout: Shoal's right gutter, for the one voice that
+     moves. The same type, colour, column width and caption as a Shoal lane's
+     Shift, so the two products read the same. The caption overlays the gutter
+     on the ruler's line, as Shoal's does; it sits over the Waves' middle row,
+     the centre of the band it moves. The Anchor has none: it does not move.
+     Its column sits exactly where Shoal's Shift column does (Shoal's 30px
+     Speed column and its 4px gap are kept as space on the right), so moving
+     between the two plugins the value does not jump. */
+  .gh-r{position:absolute;right:var(--pad);top:18px;width:90px;
+    display:flex;gap:4px;padding:0 38px 0 4px;justify-content:flex-end;
+    font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
+    color:var(--ink-dim-text);pointer-events:none}
+  .gh-r i{font-style:normal;text-align:right;flex:none;width:34px}
+  .lane{position:relative}
+  .lsig{position:absolute;right:0;top:0;bottom:0;width:90px;
+    display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 38px 0 4px;
+    font-family:var(--mono);font-size:var(--value);
+    color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
+  .lsig > *{flex:none;text-align:right}
+  .lsig .q-rot{width:34px}
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
   .tick.dim{opacity:.35;color:var(--ink-faint)}

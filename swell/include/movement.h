@@ -37,7 +37,7 @@ public:
     int shapeIdx, int currentStep, int patternLength, float density,
     int rotate, const std::vector<uint8_t>& availableNotes,
     float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
-    std::vector<Note>& out
+    std::vector<Note>& out, int* hitRank = nullptr, int* hitCount = nullptr
   ) const;
 
   const MovementShape& getShape(int idx) const;

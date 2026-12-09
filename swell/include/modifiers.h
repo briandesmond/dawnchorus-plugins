@@ -29,7 +29,11 @@ public:
   //   which steps jump   -- Euclid(k, 32), k = amount * 32
   //   which jump FAR     -- a nested Euclid over those k, at range 2
   //   which way          -- alternating up and down in order, the even 2-colouring
-  static int octaveJump(float amount, int range, int step, int phase);
+  //   span   -- how many notes the figure is spread over: the wave's hits, so
+  //             "half" means half the notes you hear, at any Hits setting.
+  //             32 (the grid) when every step sounds.
+  static int octaveJump(float amount, int range, int step, int phase,
+                        int span = PATTERN_LENGTH_MAX);
 };
 
 } // namespace Arpeggio

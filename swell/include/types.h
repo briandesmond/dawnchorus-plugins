@@ -80,7 +80,11 @@ enum class ParamID : uint32_t {
   // and the root among the Waves takes away the colour they are there for.
   WAVE_OCTAVE = 25, WAVE_ROOT = 26,
 
-  PARAM_COUNT = 27
+  // Shift: where the Waves' figure sits on the grid, in steps (-16..16).
+  // Shoal's lane Shift, for the one voice that moves. The Anchor stays put.
+  WAVE_SHIFT = 27,
+
+  PARAM_COUNT = 28
 };
 
 

@@ -48,7 +48,9 @@ void MovementEngine::collectMovement(
   int octaveShift,
   uint8_t velocityBase,
   int32_t noteId,
-  std::vector<Note>& out
+  std::vector<Note>& out,
+  int* hitRank,
+  int* hitCount
 ) const {
   out.clear();
 
@@ -125,19 +127,40 @@ void MovementEngine::collectMovement(
   // so that pulling Steps down thins the mutes with it instead of clamping and
   // near-silencing the voice. At full it leaves exactly one note standing --
   // silencing the wave entirely is what its power button is for.
+  // The rank of this hit among the k: 0 for the first hit of the figure, k-1
+  // for the last. Everything a note IS -- its pitch, its octave throw, its
+  // Random velocity and length -- is keyed on this, so it belongs to the note.
+  const int hitIndex = static_cast<int>((static_cast<long long>(gateStep) * hits) / span);
+  if (hitRank)  *hitRank  = hitIndex;
+  if (hitCount) *hitCount = hits;
+
   if (mutes > 0.0f && hits > 1) {
     const int m = std::clamp(
         static_cast<int>(std::lround(static_cast<double>(mutes) * (hits - 1))), 0, hits - 1);
     if (m > 0) {
-      const long long hitIndex = (static_cast<long long>(gateStep) * hits) / span;
-      if (((hitIndex + 1) * m) % hits < m) return;
+      if ((static_cast<long long>(hitIndex + 1) * m) % hits < m) return;
     }
   }
 
-  // Pick the note from the rotated step, not the raw one. Otherwise Rotate
-  // moves the triggers but leaves the pitches bound to absolute time, so the
-  // melody rearranges as you turn it instead of sliding with the rhythm.
-  int effectiveStep = gateStep % shape.length;
+  // Pick the note by the HIT, not by the step. Hits decides when the wave
+  // plays; the shape decides what, in order: the first hit plays the shape's
+  // first slot, the second its second, and so on round.
+  //
+  // It was the step. Hits then sampled a melody that ran underneath at the
+  // full grid, so thinning the hits changed which slots you heard: shape
+  // 2-1-0 ("descending") at 12 hits played 2 2 2 0 0 0 1 1 1, shape 0-1-2-1-0
+  // at 16 played 0 2 0 1 1 0 2, and at 8 hits ten of the 48 shapes collapsed
+  // to one repeated note. Keyed on the hit, the contour the thumbnail draws is
+  // the contour you hear at every Hits setting. At full Hits rank and step are
+  // the same number, so nothing changes there.
+  //
+  // A muted hit still takes its slot, as a muted Shoal hit keeps its rank: the
+  // mute leaves a rest in the phrase instead of pulling the next note forward,
+  // so turning Mutes thins the line without rewriting it.
+  //
+  // Rotate and Shift still move the melody with the rhythm: the rank comes
+  // from the rotated step, so the whole figure slides as one piece.
+  int effectiveStep = hitIndex % shape.length;
   if (effectiveStep < 0) effectiveStep += shape.length;
 
   // Walk off the top of the pool into the next octave rather than wrapping

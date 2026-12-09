@@ -16,7 +16,7 @@ SEABED=$R/../seabed/include
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
 add rtsafe  "the audio thread never allocates"
-add load    "loads, and declares 27 usable parameters"
+add load    "loads, and declares 28 usable parameters"
 add voicing "Wave Octave and Wave Root place the Waves over the Anchor"
 add params  "what a host shows, and what typing into it does"
 add clapext "modulation, remote pages, indications, presets"
@@ -37,6 +37,7 @@ add sync    "the pattern belongs to the bar, not to your fingers"
 add voices  "all 48 anchors: on-chord, on-root, once per step"
 add wave    "Steps, Note Length, the Randoms, octave Range"
 add rlen    "Random Length is live across its whole travel"
+add hits    "Hits places the notes; the shape decides what they are"
 add mutes   "Steps and Mutes: even, downbeat-safe, wave-only"
 add even    "Spread is Euclidean; Velocity and Length spread evenly"
 add motion  "Rotate slides by exactly one step per Cycle"
