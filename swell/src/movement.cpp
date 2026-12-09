@@ -212,8 +212,11 @@ void MovementEngine::collectRows(
     collectMovement(shapeIdx, currentStep, patternLength, density,
                     rotate + rowShift[slot], availableNotes, mutes, octaveShift,
                     velocityBase, noteId, rowScratch, &rank, &hits, &got);
-    if (hitCount) *hitCount = hits;
+    // Hits is the same for every row, but a row whose shifted step is off the
+    // grid reports none; take it only from a row that plays, or the last row
+    // asked (the low one) zeroed Spread's span for the rows that did.
     if (rowScratch.empty() || got != slot) continue;
+    if (hitCount) *hitCount = hits;
     const size_t i = out.size();
     ranks[i] = rank;
     slots[i] = slot;
