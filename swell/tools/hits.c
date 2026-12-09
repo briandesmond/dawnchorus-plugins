@@ -82,14 +82,15 @@ static int cmpRec(const void* a, const void* b){
 }
 /* Every Waves note of one pass (not only the first per column), with the row
    shifts in SH3, Length 0.5 so nothing is cut, Random velocity and length on. */
+static double NL = 0.5;
 static int notes(const char* path, int shape, int hits, NoteRec* out){
   fresh(path);
   hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, COLS); hz_param(HZ_HUMANIZE, 0.0);
   hz_param(HZ_SHAPE, shape); hz_param(HZ_WAVE_STEPS, hits / (double)COLS);
-  hz_param(HZ_RAND_VELOCITY, 0.8); hz_param(HZ_RAND_LENGTH, 0.8); hz_param(HZ_NOTE_LENGTH, 0.5);
+  hz_param(HZ_RAND_VELOCITY, 0.8); hz_param(HZ_RAND_LENGTH, 0.8); hz_param(HZ_NOTE_LENGTH, NL);
   hz_param(HZ_SHIFT_LOW, SH3[0]); hz_param(HZ_SHIFT_MID, SH3[1]); hz_param(HZ_SHIFT_HIGH, SH3[2]);
   hz_note_on(60); hz_note_on(64); hz_note_on(67);
-  hz_run_steps(COLS, R);
+  hz_run_steps(COLS + 8, R);   /* past the grid, so the last notes' offs arrive */
   const double sps = hz_sps(R);
   int n = 0;
   for (int i = 0; i < hz_nev && n < 256; i++){
@@ -239,13 +240,17 @@ int main(int argc, char** argv){
      length, and leaves every other row's notes exactly as they were -- none
      covered, none cut. Where two rows land on one step both sound. */
   {
-    int bad = 0, stacked = 0, tried = 0; char worst[128] = "none";
+    int bad = 0, stacked = 0, tried = 0; char worst[160] = "none";
     static NoteRec base[256], moved[256];
+    for (int L = 0; L < 2; L++)
     for (int s = 0; s < 48; s += 3)
       for (int h = 2; h < NH; h += 3)
         for (int row = 0; row < 3; row++)
           for (int d = -3; d <= 5; d += 4){
             const int KEY[3] = {64, 67, 76};
+            /* Length 0.5, and Length 2 with Random, where notes run into the
+               next one and a cut by the moved row would show. */
+            NL = L ? 2.0 : 0.5;
             SH3[0] = SH3[1] = SH3[2] = 0;
             int nb = notes(path, s, HITS[h], base);
             SH3[row] = d;
@@ -261,8 +266,16 @@ int main(int argc, char** argv){
             for (int i = 0; ok && i < nb; i++)
               if (base[i].col != moved[i].col || base[i].key != moved[i].key ||
                   base[i].vel != moved[i].vel || labs(base[i].len - moved[i].len) > 2) ok = 0;
+            if (!ok && getenv("HITS_DEBUG") && bad < 3){
+              for (int i = 0; i < nb && i < nm; i++)
+                if (base[i].col != moved[i].col || base[i].key != moved[i].key ||
+                    base[i].vel != moved[i].vel || labs(base[i].len - moved[i].len) > 2){
+                  fprintf(stderr, "L%.1f s%d h%d row%d d%d  want c%d k%d v%d len%ld  got c%d k%d v%d len%ld\n",
+                    NL, s, HITS[h], row, d, base[i].col, base[i].key, base[i].vel, base[i].len,
+                    moved[i].col, moved[i].key, moved[i].vel, moved[i].len); break; }
+            }
             if (!ok){ bad++; snprintf(worst, sizeof worst,
-                "shape %d hits %d row %d shift %d: %d notes, want %d", s + 1, HITS[h], row, d, nm, nb); }
+                "len %.1f shape %d hits %d row %d shift %d: %d notes, want %d", NL, s + 1, HITS[h], row, d, nm, nb); }
           }
     hz_checkf(bad == 0 && stacked > 0,
               "a row's Shift moves only its notes, each with its velocity and length; nothing is covered",

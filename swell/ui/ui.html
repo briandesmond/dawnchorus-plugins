@@ -1579,6 +1579,10 @@ function buildSequence(){
     return { rank, muted, slot, jump };
   }
 
+  // Swing and Humanise for a note starting at column c: how far it lands
+  // after the column line, in columns. The same as each note's own nudge.
+  const nudgeAt = c => (rTim > 0 ? weyl01(WEYL_A, c + phase + (1 << 20)) * rTim * 0.33 : 0)
+                      + (c % 2 === 1 ? swing : 0);
   const push = (s, tone, voice, key, jump, muted) => {
     // key: the index the note's own Voices values ride -- the Anchor's shifted
     // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
@@ -1624,6 +1628,18 @@ function buildSequence(){
       const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
       if (!w || w.slot !== t) continue;
       push(s, t, "m", w.rank, w.jump, w.muted);
+      // Where this note's own figure -- the whole Waves figure at this row's
+      // Shift -- plays its next note, in any row. The note ends there, as it
+      // always has, and then moves with its row, so no other row's Shift can
+      // change its length. Mirrors waveNextStart in Arpeggiator::stepSequencer.
+      let cut = 100;
+      for (let c = s + 1; c < COLS; c++){
+        const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
+        if (!nx || nx.muted) continue;
+        cut = (c + nudgeAt(c)) * (100 / COLS);
+        break;
+      }
+      ev[ev.length - 1].cutAt = cut;
     }
   }
   return ev;
@@ -1860,17 +1876,16 @@ function renderSequence(){
   // of every mute. Each note, sounding or not, is drawn up to
   // the next sounding note after it.
   //
-  // A "line" is the Anchor, or the Waves rows that share a Shift: rows at the
-  // same Shift end each other's notes, a row shifted away is a line of its
-  // own. Mirrors Arpeggiator::stealVoice.
-  const rowShiftOf = [effective(P.SHIFT_LOW), effective(P.SHIFT_MID), effective(P.SHIFT_HIGH)]
-                       .map(Math.round);
-  const line = x => x.voice === "a" ? "a" : "m" + rowShiftOf[x.tone];
-  const sorted = ev.slice().sort((x, y) => leftOf(x) - leftOf(y));
-  const sounding = sorted.filter(x => !x.muted);
-  sorted.forEach(x => {
-    const lx = leftOf(x), lnx = line(x);
-    const nx = sounding.find(y => y !== x && line(y) === lnx && leftOf(y) > lx + 1e-9);
+  //
+  // The Anchor is one line: a note ends where its next sounding note starts.
+  // A Waves note ends where its own row's figure plays next (cutAt, worked out
+  // in buildSequence), so another row's Shift never changes its length.
+  const anchors = ev.filter(x => x.voice === "a" && !x.muted)
+                    .sort((x, y) => leftOf(x) - leftOf(y));
+  ev.forEach(x => {
+    if (x.voice === "m"){ nextOn.set(x, x.cutAt === undefined ? 100 : x.cutAt); return; }
+    const lx = leftOf(x);
+    const nx = anchors.find(y => y !== x && leftOf(y) > lx + 1e-9);
     nextOn.set(x, nx ? leftOf(nx) : 100);
   });
 

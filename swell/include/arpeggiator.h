@@ -147,6 +147,8 @@ private:
   std::vector<uint8_t> scratchChord, scratchAnchorNotes, scratchPool;
   std::vector<Note>    scratchAnchorEvents, scratchMovementEvents;
   int waveRanks[3] = {0, 0, 0}, waveSlots[3] = {0, 0, 0};   // per Waves note this step
+  double waveNextStart[3] = {0, 0, 0};   // where the note's own line plays next; see stepSequencer
+  std::vector<Note> scratchProbe;        // reserved; the look-ahead's answer
 
   // Notes the sequencer has decided on but that are not due yet. A step is one
   // event, but the notes it produces are spread across the whole step -- ratchet

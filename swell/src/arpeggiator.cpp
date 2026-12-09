@@ -22,6 +22,7 @@ Arpeggiator::Arpeggiator(double sr)
   scratchPool.reserve(129);   // every key, plus Wave Root's octave-up root
   scratchAnchorEvents.reserve(8);
   scratchMovementEvents.reserve(16);
+  scratchProbe.reserve(4);
   computeSamplesPerStep();
 }
 
@@ -426,6 +427,41 @@ void Arpeggiator::stepSequencer() {
   const double swing = (currentStep % 2 == 1)
       ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
 
+  // How long a Waves note may ring is decided in its own FIGURE, not by
+  // whatever happens to play next. Each row's notes are the figure at that
+  // row's Shift; the note ends, as it always has, where that figure plays its
+  // next note -- in any row -- and then it moves with its row. So:
+  //   - every Shift equal: each note ends where the next one starts, exactly
+  //     the one line Swell always played, strictly duophonic;
+  //   - one row shifted: the other rows' notes end where they always ended,
+  //     whether or not the moved row's note is still there, and the moved
+  //     row's notes keep the lengths they had before it moved.
+  // Cutting at whatever plays next instead made a shifted row change the
+  // lengths of rows nobody touched (Brian, 2026-12-09, twice).
+  //
+  // nextStart is from this step boundary, in samples, including the next
+  // note's swing and Humanise, as the real next note's start would be.
+  auto delayAt = [&](int col) {
+    double d = (col % 2 == 1) ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
+    if (weylTiming > 0.0f)
+      d += weyl01(WEYL_A, static_cast<long long>(col) + phase + (1 << 20))
+           * weylTiming * samplesPerStep * 0.33;
+    return d;
+  };
+  for (size_t i = 0; i < movementEvents.size(); i++) {
+    waveNextStart[i] = -1.0;
+    const int shiftHere = effRotate + rowShift[std::clamp(waveSlots[i], 0, 2)];
+    for (int d = 1; d <= patternLength; d++) {
+      const int c2 = (currentStep + d) % patternLength;
+      movement.collectMovement(movementShape, c2, patternLength, movementDensity,
+                               shiftHere, movementPool, movementMutes, waveOctave,
+                               0, 0, scratchProbe);
+      if (scratchProbe.empty()) continue;
+      waveNextStart[i] = d * samplesPerStep + delayAt(c2);
+      break;
+    }
+  }
+
   // noteStep: the step whose Voices values this note carries. The Anchor's
   // own cell; for the wave, the hit's RANK, which its pitch and octave jump
   // already come from (the rank is read off the rotated step, so it travels
@@ -436,7 +472,7 @@ void Arpeggiator::stepSequencer() {
   // rather than a ratchet's repeats of one note.
   auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice,
                   int noteStep, const int* perNote = nullptr,
-                  const int* lanes = nullptr) {
+                  const int* lanes = nullptr, const double* nextStart = nullptr) {
     if (events.empty()) return;
 
     int slots = 1;
@@ -536,6 +572,8 @@ void Arpeggiator::stepSequencer() {
       // Scheduled, not emitted. `delay` is measured from this step boundary and
       // is routinely larger than the whole host buffer, so the note has to wait
       // for the buffer it actually belongs in.
+      if (nextStart && nextStart[i] > 0.0)
+        len = std::min(len, nextStart[i] - delay);
       scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
                    std::max(1.0, len), delay, voice,
                    static_cast<uint8_t>(lanes ? lanes[i] : 0));
@@ -543,7 +581,8 @@ void Arpeggiator::stepSequencer() {
   };
 
   emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   anchorStep);
-  emit(movementEvents, movementNoteLength, Voice::MOVEMENT, 0, waveRanks, waveSlots);
+  emit(movementEvents, movementNoteLength, Voice::MOVEMENT, 0, waveRanks, waveSlots,
+       waveNextStart);
 
   settling = false;          // the pattern is under way; stop gathering
   lastFired = currentStep;
@@ -589,21 +628,16 @@ void Arpeggiator::scheduleNote(uint8_t key, uint8_t velocity,
 // a chord where the design promises a line. Each voice therefore ends what it
 // is holding at the instant it starts something new.
 //
-// The Waves' rows are lanes, grouped by Shift (Brian, 2026-12-09). Rows at the
-// same Shift are one line, exactly as before: each new note ends whatever that
-// line was holding. A row shifted away from the others is a line of its own:
-// its notes are ended only by its own next note, and it never ends theirs. So
-// shifting one row cannot cover, mute or shorten anything in the rows you did
-// not touch, and its own notes keep the lengths they were given. Only rows at
-// different Shifts can sound together; with every Shift equal, Swell is
-// strictly duophonic as it always was.
+// The Waves' three rows are lanes, as Shoal's are: a row's note is ended by
+// that row's next note, never by another row's. How long it rings is settled
+// before it is scheduled (see waveNextStart in stepSequencer), from the row's
+// own figure, so nothing another row does can shorten or lengthen it. With
+// every Shift equal those lengths end exactly where the next note starts, so
+// the line is strictly duophonic, as it always was.
 void Arpeggiator::stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset,
                              int lane, int key) {
   auto sameLine = [&](const ActiveNote& a) {
-    if (a.voice != voice) return false;
-    if (lane < 0 || a.lane == lane) return true;
-    if (voice != Voice::MOVEMENT) return false;
-    return rowShift[std::min<int>(a.lane, 2)] == rowShift[std::min(lane, 2)];
+    return a.voice == voice && (lane < 0 || a.lane == lane);
   };
   for (auto it = activeNotes.begin(); it != activeNotes.end();) {
     if (sameLine(*it) || (key >= 0 && it->key == key)) {
