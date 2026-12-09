@@ -364,9 +364,16 @@ void Arpeggiator::stepSequencer() {
   // ratchets around with a control that is meant to move Movement only.
   const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveStep, phase);
   if (jump != 0) {
+    // A throw that lands on the root's own key is thrown the other way. With
+    // one note held the pool is the root, so a downward throw from the octave
+    // above landed exactly on the Anchor: both voices on one key, which reads
+    // as the Anchor doubling, and either voice's note-off cuts the other's
+    // note short. Same distance, opposite direction, so Spread keeps its reach.
+    const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
     for (auto& n : movementEvents) {
-      n.key = static_cast<uint8_t>(
-          std::clamp(static_cast<int>(n.key) + jump * 12, 0, 127));
+      int k = static_cast<int>(n.key) + jump * 12;
+      if (k == rootKey) k = static_cast<int>(n.key) - jump * 12;
+      n.key = static_cast<uint8_t>(std::clamp(k, 0, 127));
     }
   }
 

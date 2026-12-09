@@ -86,6 +86,25 @@ int main(int argc, char** argv){
               "a single held note at Octave 0 never plays the Anchor's note",
               "lowest wave note %d", na ? a[0] : -1); }
 
+  /* Spread throws a wave note an octave or two either way. A throw that lands
+     on the root's own key -- one held note, or Wave Root's octave-up root --
+     goes the other way instead, so the Anchor's key is never played twice. */
+  {
+    int onRoot = 0, total = 0;
+    for (int r = 0; r < 2; r++)
+      for (int nh = 1; nh <= 3; nh += 2){
+        fresh(path);
+        hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, 32); hz_param(HZ_HUMANIZE, 0.0);
+        hz_param(HZ_WAVE_OCTAVE, 0); hz_param(HZ_WAVE_ROOT, r);
+        hz_param(HZ_OCTAVES, 2); hz_param(HZ_SPREAD, 1.0);
+        for (int i = 0; i < nh; i++) hz_note_on(ceg[i]);
+        for (int sh = 0; sh < 48; sh++){ hz_param(HZ_SHAPE, sh); hz_run_steps(32, 0.125); }
+        for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on){ total++; if (hz_ev[i].key == 60) onRoot++; }
+      }
+    hz_checkf(total > 0 && onRoot == 0, "Spread never throws a wave note onto the Anchor's key",
+              "%d of %d wave notes on the root", onRoot, total);
+  }
+
   hz_shutdown();
   return hz_report();
 }
