@@ -45,10 +45,12 @@ public:
   // Movement dances around the Anchor, so it gets every chord tone except the
   // root. A single held note has nothing to dance with, so it borrows the
   // octave above.
-  static std::vector<uint8_t> danceNotes(const std::vector<uint8_t>& chordNotes);
+  // withRoot (Wave Root) adds the root an octave up, so C E G gives E G C.
+  static std::vector<uint8_t> danceNotes(const std::vector<uint8_t>& chordNotes,
+                                         bool withRoot = false);
   // Allocation-free form for the audio thread.
   static void collectDanceNotes(const std::vector<uint8_t>& chordNotes,
-                                std::vector<uint8_t>& out);
+                                std::vector<uint8_t>& out, bool withRoot = false);
 
 private:
   std::array<MovementShape, MOVEMENT_SHAPES> shapes;

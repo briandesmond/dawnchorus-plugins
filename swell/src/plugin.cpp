@@ -534,9 +534,11 @@ void SwellPlugin::syncAllParameters() {
   const auto velocity   = static_cast<uint8_t>(std::clamp<long>(
       std::lround(p(ParamID::VELOCITY)), 1, 127));
   // Movement's base register. This used to be the Spread knob; that knob now
-  // sets the octave RANGE, so the base is pinned at +1 -- which is where the
-  // default patch already sat, so nothing anyone has built changes pitch.
-  constexpr int8_t movementBaseOctave = 1;
+  // sets the octave RANGE, so the base became its own control, Wave Octave.
+  // It defaults to +1, where the base was pinned until then, so a project
+  // saved before it existed loads at the same pitch.
+  const auto movementBaseOctave = static_cast<int8_t>(
+      std::lround(p(ParamID::WAVE_OCTAVE)));
 
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
@@ -548,7 +550,8 @@ void SwellPlugin::syncAllParameters() {
     p(ParamID::MOVEMENT_ON) > 0.5,
     static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
     static_cast<float>(p(ParamID::MUTES)),
-    noteLength, velocity, movementBaseOctave);
+    noteLength, velocity, movementBaseOctave,
+    p(ParamID::WAVE_ROOT) > 0.5);
 
   arpeggiator.updateRandomParams(
     static_cast<float>(p(ParamID::RAND_LENGTH)),

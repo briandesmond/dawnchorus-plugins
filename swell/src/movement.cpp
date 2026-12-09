@@ -185,29 +185,48 @@ const MovementShape& MovementEngine::getShape(int idx) const {
   return shapes[idx];
 }
 
-std::vector<uint8_t> MovementEngine::danceNotes(const std::vector<uint8_t>& chordNotes) {
-  if (chordNotes.size() > 1) {
-    return std::vector<uint8_t>(chordNotes.begin() + 1, chordNotes.end());
-  }
-
-  // One note held: there is nothing above the root, so the wave plays the root
-  // itself and climbs in octaves from there.
-  //
-  // This used to hand back the note ALREADY an octave up, and the wave's base
-  // octave then added another -- so a single held C came out two, three and
-  // four octaves above, the top of it near the ceiling of MIDI. The lift
-  // belongs to the base octave alone.
-  return chordNotes;
+std::vector<uint8_t> MovementEngine::danceNotes(const std::vector<uint8_t>& chordNotes,
+                                                bool withRoot) {
+  std::vector<uint8_t> out;
+  out.reserve(chordNotes.size() + 1);
+  collectDanceNotes(chordNotes, out, withRoot);
+  return out;
 }
 
 void MovementEngine::collectDanceNotes(const std::vector<uint8_t>& chordNotes,
-                                       std::vector<uint8_t>& out) {
+                                       std::vector<uint8_t>& out, bool withRoot) {
   out.clear();
-  if (chordNotes.size() > 1) {
-    out.assign(chordNotes.begin() + 1, chordNotes.end());
+  if (chordNotes.size() <= 1) {
+    // One note held: there is nothing above the root, so the wave plays the
+    // root itself and climbs in octaves from there.
+    //
+    // This used to hand back the note ALREADY an octave up, and the wave's
+    // base octave then added another -- so a single held C came out two, three
+    // and four octaves above, the top of it near the ceiling of MIDI. The lift
+    // belongs to the base octave alone.
+    //
+    // Wave Root changes nothing here: the pool is already the root, and its
+    // slots already climb in octaves, so adding the octave-up root would only
+    // say the same thing twice.
+    out.assign(chordNotes.begin(), chordNotes.end());
     return;
   }
-  out.assign(chordNotes.begin(), chordNotes.end());
+  out.assign(chordNotes.begin() + 1, chordNotes.end());
+
+  // Wave Root: the chord tones above the root, then the root an octave up, so
+  // a held C E G gives the Waves E G C -- a closed triad sitting on the Anchor
+  // -- where without it slot 2 wraps to the first tone again (E G E). Skipped
+  // when that C is already held, and inserted in pitch order when the chord
+  // spans more than an octave, so slot order stays low to high and the contour
+  // the thumbnail draws is still the contour you hear.
+  if (withRoot) {
+    const int up = static_cast<int>(chordNotes.front()) + 12;
+    if (up <= 127) {
+      const auto key = static_cast<uint8_t>(up);
+      auto at = std::lower_bound(out.begin(), out.end(), key);
+      if (at == out.end() || *at != key) out.insert(at, key);
+    }
+  }
 }
 
 } // namespace Arpeggio

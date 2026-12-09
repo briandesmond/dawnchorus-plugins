@@ -16,7 +16,8 @@ SEABED=$R/../seabed/include
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
 add rtsafe  "the audio thread never allocates"
-add load    "loads, and declares 25 usable parameters"
+add load    "loads, and declares 27 usable parameters"
+add voicing "Wave Octave and Wave Root place the Waves over the Anchor"
 add params  "what a host shows, and what typing into it does"
 add clapext "modulation, remote pages, indications, presets"
 add discover "preset discovery, walked the way a host walks it"

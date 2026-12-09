@@ -19,7 +19,7 @@ Arpeggiator::Arpeggiator(double sr)
   pendingNotes.reserve(64);
   scratchChord.reserve(32);
   scratchAnchorNotes.reserve(8);
-  scratchPool.reserve(32);
+  scratchPool.reserve(129);   // every key, plus Wave Root's octave-up root
   scratchAnchorEvents.reserve(8);
   scratchMovementEvents.reserve(16);
   computeSamplesPerStep();
@@ -321,14 +321,21 @@ void Arpeggiator::stepSequencer() {
   int waveStep = (currentStep - effRotate) % waveSpan;
   if (waveStep < 0) waveStep += waveSpan;
 
-  MovementEngine::collectDanceNotes(chordNotes, scratchPool);
+  MovementEngine::collectDanceNotes(chordNotes, scratchPool, movementWithRoot);
   const std::vector<uint8_t>& movementPool = scratchPool;
   std::vector<Note>& movementEvents = scratchMovementEvents;
   movementEvents.clear();
+  // One held note: the pool IS the root, so at Wave Octave 0 the wave's
+  // lowest slot would be the Anchor's own note -- the same key from both
+  // voices, which sounds like the Anchor doubling and lets one voice's
+  // note-off cut the other's note short. There is nothing in the held octave
+  // above the root to play, so the wave starts an octave up, as it does at +1.
+  const int8_t waveOctave = (chordNotes.size() == 1 && movementOctave < 1)
+      ? static_cast<int8_t>(1) : movementOctave;
   if (movementEnabled)
     movement.collectMovement(
       movementShape, currentStep, patternLength, movementDensity,
-      effRotate, movementPool, movementMutes, movementOctave,
+      effRotate, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
       nextNoteId++, movementEvents);
 
@@ -357,9 +364,16 @@ void Arpeggiator::stepSequencer() {
   // ratchets around with a control that is meant to move Movement only.
   const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveStep, phase);
   if (jump != 0) {
+    // A throw that lands on the root's own key is thrown the other way. With
+    // one note held the pool is the root, so a downward throw from the octave
+    // above landed exactly on the Anchor: both voices on one key, which reads
+    // as the Anchor doubling, and either voice's note-off cuts the other's
+    // note short. Same distance, opposite direction, so Spread keeps its reach.
+    const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
     for (auto& n : movementEvents) {
-      n.key = static_cast<uint8_t>(
-          std::clamp(static_cast<int>(n.key) + jump * 12, 0, 127));
+      int k = static_cast<int>(n.key) + jump * 12;
+      if (k == rootKey) k = static_cast<int>(n.key) - jump * 12;
+      n.key = static_cast<uint8_t>(std::clamp(k, 0, 127));
     }
   }
 
@@ -631,7 +645,9 @@ void Arpeggiator::updateAnchorParams(int pattern, bool enabled, float noteLength
 
 void Arpeggiator::updateMovementParams(int shape, bool enabled, float density,
                                        float mutes, float noteLength,
-                                       uint8_t velocity, int8_t octave) {
+                                       uint8_t velocity, int8_t octave,
+                                       bool withRoot) {
+  movementWithRoot = withRoot;
   movementShape = std::clamp(shape, 0, MOVEMENT_SHAPES - 1);
   if (movementEnabled && !enabled) movementReleasePending = true;
   movementEnabled = enabled;

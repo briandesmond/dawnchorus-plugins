@@ -23,7 +23,7 @@ public:
                           uint8_t velocity, int8_t octave);
   void updateMovementParams(int shape, bool enabled, float density, float mutes,
                             float noteLength, uint8_t velocity,
-                            int8_t octave);
+                            int8_t octave, bool withRoot = false);
 
   // length / velocity / timing / octave, each 0..1.
   // octaveRange is 0, 1 or 2 -- how far Octave Spread is allowed to throw.
@@ -92,6 +92,7 @@ private:
   float movementNoteLength;
   uint8_t movementVelocity;
   int8_t movementOctave;
+  bool movementWithRoot = false;   // Wave Root: the root an octave up joins the pool
 
   float rate;
   int patternLength;

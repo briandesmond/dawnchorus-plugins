@@ -52,6 +52,8 @@ void ParameterManager::initializeParams() {
   // far enough from each other to tell apart and few enough to remember which
   // one you liked.
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
+  set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     1.0,  0.0,   1.0, true);
+  set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
@@ -154,11 +156,17 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     case ParamID::REROLL_PER_LOOP:
       snprintf(out, outSize, "%s", value > 0.5 ? "Evolve" : "Repeat");
       return;
+    case ParamID::WAVE_OCTAVE:
+      // Spelled out, because a bare "0" in a host's list reads as a number
+      // with no unit, and this is a register, not an amount.
+      snprintf(out, outSize, "%s", value > 0.5 ? "+1 oct" : "0 oct");
+      return;
     case ParamID::RETRIG:
     case ParamID::SYNC_TO_SONG:
     case ParamID::MTS_ENABLE:
     case ParamID::ANCHOR_ON:
     case ParamID::MOVEMENT_ON:
+    case ParamID::WAVE_ROOT:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
     case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
