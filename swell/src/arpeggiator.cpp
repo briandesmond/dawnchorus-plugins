@@ -19,7 +19,7 @@ Arpeggiator::Arpeggiator(double sr)
   pendingNotes.reserve(64);
   scratchChord.reserve(32);
   scratchAnchorNotes.reserve(8);
-  scratchPool.reserve(32);
+  scratchPool.reserve(129);   // every key, plus Wave Root's octave-up root
   scratchAnchorEvents.reserve(8);
   scratchMovementEvents.reserve(16);
   computeSamplesPerStep();
@@ -321,7 +321,7 @@ void Arpeggiator::stepSequencer() {
   int waveStep = (currentStep - effRotate) % waveSpan;
   if (waveStep < 0) waveStep += waveSpan;
 
-  MovementEngine::collectDanceNotes(chordNotes, scratchPool);
+  MovementEngine::collectDanceNotes(chordNotes, scratchPool, movementWithRoot);
   const std::vector<uint8_t>& movementPool = scratchPool;
   std::vector<Note>& movementEvents = scratchMovementEvents;
   movementEvents.clear();
@@ -631,7 +631,9 @@ void Arpeggiator::updateAnchorParams(int pattern, bool enabled, float noteLength
 
 void Arpeggiator::updateMovementParams(int shape, bool enabled, float density,
                                        float mutes, float noteLength,
-                                       uint8_t velocity, int8_t octave) {
+                                       uint8_t velocity, int8_t octave,
+                                       bool withRoot) {
+  movementWithRoot = withRoot;
   movementShape = std::clamp(shape, 0, MOVEMENT_SHAPES - 1);
   if (movementEnabled && !enabled) movementReleasePending = true;
   movementEnabled = enabled;

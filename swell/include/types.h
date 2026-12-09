@@ -71,7 +71,14 @@ enum class ParamID : uint32_t {
   REROLL_PER_LOOP = 23,
   APPEARANCE = 24,
 
-  PARAM_COUNT = 25
+  // How the Waves sit over the Anchor. Octave is the register they start in,
+  // counted from the held chord: +1 (the default, and the only choice before
+  // these existed) lifts them an octave clear of the root; 0 plays them in the
+  // octave you hold. Root adds the Anchor's note an octave up to the Waves'
+  // pool, so a held C E G gives the Waves E G C instead of E G E.
+  WAVE_OCTAVE = 25, WAVE_ROOT = 26,
+
+  PARAM_COUNT = 27
 };
 
 

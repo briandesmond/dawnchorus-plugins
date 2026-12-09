@@ -11,7 +11,7 @@ const P = {
   RATE:13, DIVISION:14, STEPS:15, SHUFFLE:16,
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
-  APPEARANCE:24
+  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -38,7 +38,9 @@ const PARAMS = [
   {id:21,name:"Cycle",        def:3,   min:0,        max:5,   step:true},
   {id:22,name:"Random Seed",  def:0,   min:0,        max:7,   step:true},
   {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
-  {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true}
+  {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
+  {id:25,name:"Wave Octave",  def:1,   min:0,        max:1,   step:true},
+  {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -157,9 +159,10 @@ function fmt(id, v){
       "2 grids", "3 grids", "4 grids"][Math.round(v)];
     case P.RATE:       return "1/" + Math.round(1 / v);
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
+    case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";
     case P.RETRIG: case P.SYNC_TO_SONG: case P.MTS_ENABLE:
     case P.REROLL_PER_LOOP:
-    case P.ANCHOR_ON: case P.MOVEMENT_ON:
+    case P.ANCHOR_ON: case P.MOVEMENT_ON: case P.WAVE_ROOT:
       return v > .5 ? "On" : "Off";
     default: return PARAMS[id].step ? String(Math.round(v)) : v.toFixed(2);
   }
@@ -1269,6 +1272,10 @@ window.addEventListener("resize", fit);
 /* ===== Build ===== */
 makePower(document.getElementById("pw-anchor"), P.ANCHOR_ON,   "pAnchor");
 makePower(document.getElementById("pw-move"),   P.MOVEMENT_ON, "pMove");
+// Where the Waves sit over the Anchor: the octave they start in, and whether
+// the root an octave up joins them (C E G held: E G E without it, E G C with).
+makeSeg (document.getElementById("s-woct"),  P.WAVE_OCTAVE, ["0","+1"],   [0,1]);
+makeSeg (document.getElementById("s-wroot"), P.WAVE_ROOT,   ["Off","On"], [0,1]);
 
 makeKnob(document.getElementById("k-dens"), P.MOVEMENT_STEPS, "Hits",   "var(--move)");
 makeKnob(document.getElementById("k-drift"), P.WAVE_DRIFT,      "Rotate",  "var(--move)");

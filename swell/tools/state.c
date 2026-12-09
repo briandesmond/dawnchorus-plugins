@@ -52,12 +52,14 @@ int main(int argc, char** argv){
                             HZ_VELOCITY, HZ_OCTAVES, HZ_SPREAD, HZ_HUMANIZE,
                             HZ_MUTES, HZ_RATE, HZ_DIVISION, HZ_STEPS, HZ_SWING,
                             HZ_MOTION_ROTATE, HZ_CYCLE, HZ_SEED, HZ_REROLL_PER_LOOP,
-                            HZ_ANCHOR_ON, HZ_WAVES_ON, HZ_APPEARANCE };
+                            HZ_ANCHOR_ON, HZ_WAVES_ON, HZ_APPEARANCE,
+                            HZ_WAVE_OCTAVE, HZ_WAVE_ROOT };
   const double   vals[] = { 37, 21, 0.6875, 2.5,
                             12, 2, 0.75, 0.4,
                             0.3, 0.0625, 1, 24, 0.66,
                             -1, 1, 19, 1,
-                            0, 1, 1 };
+                            0, 1, 1,
+                            0, 1 };
   const int N = (int)(sizeof ids / sizeof ids[0]);
 
   for (int i = 0; i < N; i++) hz_param(ids[i], vals[i]);
@@ -169,7 +171,8 @@ int main(int argc, char** argv){
     const uint32_t SQL4 = 0x53514C34, c = 25;
     double legacy[25];
     for (uint32_t i = 0; i < c; i++) legacy[i] = -1e9;  /* below every minimum */
-    for (int i = 0; i < N; i++) legacy[ids[i]] = before[i];   /* as held, clamped */
+    /* SQL4 predates Wave Octave and Wave Root, so only the older ids go in. */
+    for (int i = 0; i < N; i++) if (ids[i] < c) legacy[ids[i]] = before[i];
     for (uint32_t i = 0; i < c; i++)
       if (legacy[i] == -1e9) legacy[i] = getp(i);        /* untouched: default */
     memcpy(blob, &SQL4, 4); memcpy(blob + 4, &c, 4); blobLen = 8;
@@ -180,7 +183,7 @@ int main(int argc, char** argv){
     hz_block();
     int wrong = 0, firstWrong = -1;
     for (int i = 0; i < N; i++)
-      if (fabs(getp(ids[i]) - before[i]) > 1e-6){ wrong++; if (firstWrong < 0) firstWrong = i; }
+      if (ids[i] < c && fabs(getp(ids[i]) - before[i]) > 1e-6){ wrong++; if (firstWrong < 0) firstWrong = i; }
     hz_checkf(wrong == 0, "  and every value comes back as it was saved",
               wrong ? "%d wrong, first is id %u" : "all %d identical",
               wrong ? wrong : N, wrong ? ids[firstWrong] : 0);
@@ -191,7 +194,8 @@ int main(int argc, char** argv){
      is a default: the whole reason the format changed. */
   {
     hz_shutdown(); hz_boot(path);
-    hz_param(HZ_STEPS, 29); hz_block();               /* must not survive */
+    hz_param(HZ_STEPS, 29);                           /* must not survive */
+    hz_param(HZ_WAVE_OCTAVE, 0); hz_param(HZ_WAVE_ROOT, 1); hz_block();
     const char* text = "Swell State 2\n"
                        "global.seed 5\n"
                        "no.such.parameter 3\n"
@@ -207,6 +211,11 @@ int main(int argc, char** argv){
     hz_checkf(fabs(getp(HZ_STEPS) - 16) < 1e-6,
               "  and what it does not mention is a default",
               "Steps = %.0f", getp(HZ_STEPS));
+    /* A project saved before Wave Octave and Wave Root existed has neither
+       line, and has to sound as it did: Waves an octave up, root left out. */
+    hz_checkf(fabs(getp(HZ_WAVE_OCTAVE) - 1) < 1e-6 && getp(HZ_WAVE_ROOT) < 0.5,
+              "  an older project keeps its Waves an octave up, root left out",
+              "Wave Octave %.0f, Wave Root %.0f", getp(HZ_WAVE_OCTAVE), getp(HZ_WAVE_ROOT));
   }
 
   /* ---- a current save is not migrated twice ------------------------------ */
