@@ -30,8 +30,10 @@ int main(int argc, char** argv){
     if (inf.default_value >= inf.min_value && inf.default_value <= inf.max_value) defaulted++;
     if (inf.flags & CLAP_PARAM_IS_HIDDEN){
       hidden++;
-      /* Seed is the one hidden parameter: off the interface, still saved. */
-      if (strcmp(inf.name, "Seed") == 0) seedHidden = 1;
+      /* Seed, Wave Octave and Wave Root are hidden: off the interface,
+         still saved. */
+      if (strcmp(inf.name, "Seed") == 0 || strcmp(inf.name, "Wave Octave") == 0
+          || strcmp(inf.name, "Wave Root") == 0) seedHidden++;
     }
     double v = 0;
     if (pp->get_value(hz_plugin, inf.id, &v)) readable++;
@@ -46,7 +48,8 @@ int main(int argc, char** argv){
   hz_checkf(ranged == (int)n,     "no parameter has an inverted range", "%d of %u", ranged, n);
   hz_checkf(defaulted == (int)n,  "every default sits inside its own range", "%d of %u", defaulted, n);
   hz_checkf(readable == (int)n,   "every parameter reads back by id", "%d of %u", readable, n);
-  hz_checkf(hidden == 1 && seedHidden, "Seed, and only Seed, is hidden",
+  hz_checkf(hidden == 3 && seedHidden == 3,
+            "Seed, Wave Octave and Wave Root, and only those, are hidden",
             "%d hidden", hidden);
   hz_check(seenReroll,       "Randoms is advertised", "");
 

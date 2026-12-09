@@ -194,7 +194,7 @@ int main(int argc, char** argv){
         if (!first[0]) snprintf(first, sizeof first, "%s", inf.name);
       }
     }
-    hz_checkf(wrongOff == 0, "Appearance and Seed are not offered for automation",
+    hz_checkf(wrongOff == 0, "Appearance and the hidden parameters are not offered for automation",
               "%d flag(s) still set", wrongOff);
     hz_checkf(wrongOn == 0, "every other parameter still is",
               "%d missing%s%s", wrongOn, first[0] ? ": " : "", first);

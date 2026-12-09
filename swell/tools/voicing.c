@@ -3,9 +3,11 @@
  * Held C E G (60 64 67), Wave 1 (slots 0 1 2, ascending), Anchor off so every
  * note captured is a wave note:
  *
- *   Octave +1, Root Off  ->  76 79 88   (E G E, an octave up: the default,
- *                                         and how Swell always played)
- *   Octave  0, Root Off  ->  64 67 76   (E G E, in the octave held)
+ *   Octave +1, Root Off  ->  76 79 88   (E G E, an octave up: how Swell
+ *                                         played until 2026-12-09)
+ *   Octave  0, Root Off  ->  64 67 76   (E G E, in the octave held: the
+ *                                         default, and the only voicing the
+ *                                         interface offers)
  *   Octave  0, Root On   ->  64 67 72   (E G C, a closed triad on the bass)
  *   Octave +1, Root On   ->  76 79 84
  *
@@ -53,7 +55,18 @@ int main(int argc, char** argv){
 
   const int ceg[] = {60, 64, 67};
   { const int w[] = {76, 79, 88};
-    expect(path, 1, 0, ceg, 3, w, 3, "the defaults play the Waves an octave up, as before"); }
+    expect(path, 1, 0, ceg, 3, w, 3, "Wave Octave +1 plays the Waves an octave up"); }
+  /* A fresh instance, nothing set: the product's voicing. */
+  { fresh(path);
+    hz_param(HZ_ANCHOR_ON, 0.0); hz_param(HZ_STEPS, 32);
+    for (int i = 0; i < 3; i++) hz_note_on(ceg[i]);
+    hz_run_steps(32, 0.125);
+    int seen[128] = {0}, got[16], n = 0;
+    for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on) seen[hz_ev[i].key] = 1;
+    for (int k = 0; k < 128; k++) if (seen[k] && n < 16) got[n++] = k;
+    const int w[] = {64, 67, 76};
+    hz_checkf(same(got, n, w, 3), "by default the Waves play E G E in the octave held",
+              "%d pitches, lowest %d", n, n ? got[0] : -1); }
   { const int w[] = {64, 67, 76};
     expect(path, 0, 0, ceg, 3, w, 3, "Wave Octave 0 plays them in the octave held: E G E"); }
   { const int w[] = {64, 67, 72};

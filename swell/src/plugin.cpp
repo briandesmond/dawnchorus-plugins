@@ -423,7 +423,12 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // projects and presets keep their value, and a duplicated instance still
   // moves to the next one so the copy is not a clone -- but a host has no
   // reason to offer it.
-  if (static_cast<ParamID>(paramIndex) == ParamID::SEED) {
+  // Wave Octave and Wave Root are off the interface for the same reason: the
+  // product plays the Waves in the octave held, without the root. The engine
+  // still honours them, and a saved value still loads.
+  if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
+      static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
     info->flags |= CLAP_PARAM_IS_HIDDEN;
   }
@@ -535,8 +540,9 @@ void SwellPlugin::syncAllParameters() {
       std::lround(p(ParamID::VELOCITY)), 1, 127));
   // Movement's base register. This used to be the Spread knob; that knob now
   // sets the octave RANGE, so the base became its own control, Wave Octave.
-  // It defaults to +1, where the base was pinned until then, so a project
-  // saved before it existed loads at the same pitch.
+  // It defaults to 0: the Waves play in the octave you hold. Until 2026-12-09
+  // the base was pinned at +1, so a project saved before then that has no
+  // movement.octave line plays its Waves an octave lower than it did.
   const auto movementBaseOctave = static_cast<int8_t>(
       std::lround(p(ParamID::WAVE_OCTAVE)));
 

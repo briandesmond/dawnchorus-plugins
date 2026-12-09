@@ -59,7 +59,7 @@ int main(int argc, char** argv){
                             0.3, 0.0625, 1, 24, 0.66,
                             -1, 1, 19, 1,
                             0, 1, 1,
-                            0, 1 };
+                            1, 1 };
   const int N = (int)(sizeof ids / sizeof ids[0]);
 
   for (int i = 0; i < N; i++) hz_param(ids[i], vals[i]);
@@ -195,7 +195,7 @@ int main(int argc, char** argv){
   {
     hz_shutdown(); hz_boot(path);
     hz_param(HZ_STEPS, 29);                           /* must not survive */
-    hz_param(HZ_WAVE_OCTAVE, 0); hz_param(HZ_WAVE_ROOT, 1); hz_block();
+    hz_param(HZ_WAVE_OCTAVE, 1); hz_param(HZ_WAVE_ROOT, 1); hz_block();
     const char* text = "Swell State 2\n"
                        "global.seed 5\n"
                        "no.such.parameter 3\n"
@@ -211,10 +211,10 @@ int main(int argc, char** argv){
     hz_checkf(fabs(getp(HZ_STEPS) - 16) < 1e-6,
               "  and what it does not mention is a default",
               "Steps = %.0f", getp(HZ_STEPS));
-    /* A project saved before Wave Octave and Wave Root existed has neither
-       line, and has to sound as it did: Waves an octave up, root left out. */
-    hz_checkf(fabs(getp(HZ_WAVE_OCTAVE) - 1) < 1e-6 && getp(HZ_WAVE_ROOT) < 0.5,
-              "  an older project keeps its Waves an octave up, root left out",
+    /* A state with neither line gets the product's voicing: Waves in the
+       octave held, root left out. */
+    hz_checkf(getp(HZ_WAVE_OCTAVE) < 0.5 && getp(HZ_WAVE_ROOT) < 0.5,
+              "  a state without them plays the Waves in the octave held, no root",
               "Wave Octave %.0f, Wave Root %.0f", getp(HZ_WAVE_OCTAVE), getp(HZ_WAVE_ROOT));
   }
 

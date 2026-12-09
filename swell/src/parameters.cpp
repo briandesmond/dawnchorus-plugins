@@ -52,7 +52,7 @@ void ParameterManager::initializeParams() {
   // far enough from each other to tell apart and few enough to remember which
   // one you liked.
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
-  set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     1.0,  0.0,   1.0, true);
+  set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
