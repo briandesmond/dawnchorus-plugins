@@ -325,10 +325,17 @@ void Arpeggiator::stepSequencer() {
   const std::vector<uint8_t>& movementPool = scratchPool;
   std::vector<Note>& movementEvents = scratchMovementEvents;
   movementEvents.clear();
+  // One held note: the pool IS the root, so at Wave Octave 0 the wave's
+  // lowest slot would be the Anchor's own note -- the same key from both
+  // voices, which sounds like the Anchor doubling and lets one voice's
+  // note-off cut the other's note short. There is nothing in the held octave
+  // above the root to play, so the wave starts an octave up, as it does at +1.
+  const int8_t waveOctave = (chordNotes.size() == 1 && movementOctave < 1)
+      ? static_cast<int8_t>(1) : movementOctave;
   if (movementEnabled)
     movement.collectMovement(
       movementShape, currentStep, patternLength, movementDensity,
-      effRotate, movementPool, movementMutes, movementOctave,
+      effRotate, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
       nextNoteId++, movementEvents);
 

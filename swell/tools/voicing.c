@@ -8,6 +8,9 @@
  *   Octave  0, Root Off  ->  64 67 76   (E G E, in the octave held)
  *   Octave  0, Root On   ->  64 67 72   (E G C, a closed triad on the bass)
  *   Octave +1, Root On   ->  76 79 84
+ *
+ * One held note has nothing above it in the held octave, so at Octave 0 the
+ * wave still starts an octave up rather than doubling the Anchor.
  */
 #include "harness.h"
 
@@ -74,6 +77,14 @@ int main(int argc, char** argv){
     int na = pitches(path, 1, 0, one, 1, a, 16), nb = pitches(path, 1, 1, one, 1, b, 16);
     hz_checkf(na > 0 && same(a, na, b, nb), "Wave Root leaves a single held note alone",
               "%d vs %d pitches", na, nb); }
+
+  /* One note at Octave 0: the pool is the root itself, so without a guard
+     the wave's low slot played the Anchor's own key. It starts an octave up. */
+  { int a[16], b[16];
+    int na = pitches(path, 0, 0, one, 1, a, 16), nb = pitches(path, 1, 0, one, 1, b, 16);
+    hz_checkf(na > 0 && a[0] > 60 && same(a, na, b, nb),
+              "a single held note at Octave 0 never plays the Anchor's note",
+              "lowest wave note %d", na ? a[0] : -1); }
 
   hz_shutdown();
   return hz_report();
