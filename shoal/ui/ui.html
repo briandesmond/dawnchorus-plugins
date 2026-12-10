@@ -539,6 +539,13 @@
   .lsig .q-mute{width:15px}
   .lsig .q-rot{width:34px}
   .lsig .q-rate{width:30px}
+  /* A gutter value you have changed reads bright, like every other value you
+     drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
+     defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
+     tokens pass AA. Shoal and Swell share this rule. */
+  .lsig .q{color:var(--ink)}
+  .lsig .q.zero{color:var(--ink-dim-text)}
+  .lane.silenced .lsig .q{color:var(--ink-dim-text)}   /* as the note number */
 
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
