@@ -76,8 +76,9 @@ using Shoal::ParameterManager;
   NSString* type  = d[@"type"];
   if (![type isKindOfClass:[NSString class]]) return;
 
-  // The two messages that are about the window rather than a parameter, so
-  // they carry no parameter id and are answered before one is required.
+  // The messages that are about the window or the person rather than a
+  // parameter, so they carry no parameter id and are answered before one is
+  // required.
   if ([type isEqualToString:@"resize"]) {
     NSNumber* s = d[@"scale"];
     if ([s isKindOfClass:[NSNumber class]]) self.owner->uiRequestScale(s.doubleValue);
@@ -88,6 +89,12 @@ using Shoal::ParameterManager;
     if ([r isKindOfClass:[NSNumber class]] && [g isKindOfClass:[NSNumber class]] &&
         [b isKindOfClass:[NSNumber class]])
       self.owner->uiGround(r.intValue, g.intValue, b.intValue);
+    return;
+  }
+
+  if ([type isEqualToString:@"noteMap"]) {
+    NSNumber* m = d[@"map"];
+    if ([m isKindOfClass:[NSNumber class]]) self.owner->uiNoteMap(m.intValue);
     return;
   }
 
@@ -311,6 +318,9 @@ static void startTimer(Gui* g) {
       [g->web evaluateJavaScript:[NSString stringWithFormat:@"Shoal.onHello(%u,%u,%u);",
           (unsigned)Shoal::ParameterManager::TOTAL_PARAMS, (unsigned)Shoal::GLOBAL_COUNT, (unsigned)Shoal::LANE_PARAMS]
                 completionHandler:nil];
+      // The note map a new Shoal starts on, so double-click resets a note to it.
+      [g->web evaluateJavaScript:[NSString stringWithFormat:@"Shoal.onNoteMap(%d);",
+          g->owner->rememberedNoteMap()] completionHandler:nil];
       // The version, from the same macro as the CLAP descriptor.
       [g->web evaluateJavaScript:@"Seabed.showVersion(\"Shoal " DC_VERSION "\");"
                 completionHandler:nil];

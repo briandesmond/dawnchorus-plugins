@@ -69,6 +69,46 @@ int main(int argc, char** argv){
     hz_checkf(get(HZ_G_APPEARANCE) == 1, "so does a preset", "%g", get(HZ_G_APPEARANCE));
   }
   hz_shutdown();
+
+  /* The note map is yours too, but only for a NEW instance: a project keeps
+     the notes it was saved with. No pick yet: General MIDI. */
+  static const double GM[8] = {36,37,38,39,42,45,46,51}, MT[8] = {36,37,38,39,40,41,42,43};
+  char nf[256]; snprintf(nf, sizeof nf, "%s/notemap", dir);
+  hz_boot(path);
+  { int ok = 1; for (int L = 0; L < 8; L++) ok &= get(hz_lane(L, HZ_L_NOTE)) == GM[L];
+    hz_check(ok, "no note map picked yet: a new Shoal plays General MIDI notes", ""); }
+  hz_shutdown();
+
+  fp = fopen(nf, "w"); fputs("1\n", fp); fclose(fp);
+  hz_boot(path);
+  { int ok = 1; for (int L = 0; L < 8; L++) ok &= get(hz_lane(L, HZ_L_NOTE)) == MT[L];
+    hz_check(ok, "Microtonic picked last: a new Shoal starts on C1..G1", ""); }
+  /* The parameters' own default stays General MIDI: a host's Reset and old
+     projects that never wrote a note must not depend on a file on this Mac. */
+  { const clap_plugin_params_t* pp = hz_plugin->get_extension(hz_plugin, CLAP_EXT_PARAMS);
+    int ok = 1;
+    for (uint32_t i = 0; pp && i < pp->count(hz_plugin); i++) {
+      clap_param_info_t in;
+      if (!pp->get_info(hz_plugin, i, &in)) continue;
+      for (int L = 0; L < 8; L++)
+        if (in.id == hz_lane(L, HZ_L_NOTE)) ok &= in.default_value == GM[L];
+    }
+    hz_check(ok, "the note parameters' defaults are still General MIDI", ""); }
+  /* A project saved with other notes keeps them. */
+  rd_buf = "Shoal State 1\nlane1.note 48\nlane5.note 44\n"; rd_len = strlen(rd_buf); rd_pos = 0;
+  hz_check(s->load(hz_plugin, &is), "a project with its own notes loads", "");
+  hz_checkf(get(hz_lane(0, HZ_L_NOTE)) == 48 && get(hz_lane(4, HZ_L_NOTE)) == 44,
+            "and plays its own notes, not the map", "%g %g",
+            get(hz_lane(0, HZ_L_NOTE)), get(hz_lane(4, HZ_L_NOTE)));
+  hz_shutdown();
+
+  /* A file from a later version naming a map this one lacks: General MIDI. */
+  fp = fopen(nf, "w"); fputs("7\n", fp); fclose(fp);
+  hz_boot(path);
+  hz_checkf(get(hz_lane(4, HZ_L_NOTE)) == 42, "an unknown map falls back to General MIDI", "%g",
+            get(hz_lane(4, HZ_L_NOTE)));
+  hz_shutdown();
+  unlink(nf);
   unlink(f); rmdir(dir);
   return hz_report();
 }

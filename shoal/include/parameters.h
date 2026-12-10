@@ -91,6 +91,21 @@ constexpr uint32_t indexOf(uint32_t id) {
   return G + lane * P + prm;
 }
 
+// ---- Note maps -------------------------------------------------------------
+// Which note each lane plays, laid out for a drum instrument (Brian,
+// 2026-12-10). Picking one in the settings menu sets the eight lane notes and
+// nothing else; it is not a parameter and is not saved with a project. The
+// last one picked is remembered (UserPrefs::noteMap) and a new Shoal starts
+// on it. Lane order: Kick, Rim, Snare, Clap, Closed HH, Low Tom, Open HH, Ride.
+//   0 General MIDI: the GM percussion notes for those eight sounds.
+//   1 Microtonic: its eight channels, C1 up (36..43).
+// Mirrored in ui-product.js (NOTE_MAPS); the order is the number remembered.
+constexpr int NOTE_MAP_COUNT = 2;
+constexpr uint8_t NOTE_MAPS[NOTE_MAP_COUNT][LANES] = {
+  { 36, 37, 38, 39, 42, 45, 46, 51 },
+  { 36, 37, 38, 39, 40, 41, 42, 43 },
+};
+
 struct ParamInfo {
   const char* id;          // stable machine id, e.g. "lane3.hits"
   const char* name;        // what a host shows, e.g. "Hits"

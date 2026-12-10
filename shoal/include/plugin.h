@@ -61,6 +61,8 @@ public:
   void uiParam(uint32_t id, double value);
   void uiGesture(uint32_t id, bool begin);
   void uiGround(int r, int g, int b);
+  void uiNoteMap(int map);               // remember the map just picked
+  int  rememberedNoteMap() const;        // what a new instance starts on
   bool uiRequestScale(double scale);
   // The host telling us it is automating or has mapped a control. Stored for
   // the interface; it changes nothing about what is played.
