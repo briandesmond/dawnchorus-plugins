@@ -1564,7 +1564,11 @@ function buildSequence(){
   // with the 32-step span, so the eight land on eight different rotations.
   // The preview never advances per loop, so this is the variant alone,
   // matching the engine with loopCount at 0.
-  const phase = Math.round(state[P.SEED]) * 5;
+  // The variant the engine plays (Arpeggiator::stepSequencer): the Seed, plus
+  // the loop count when Randoms is Evolve.
+  const variant = Math.round(state[P.SEED])
+                + (state[P.REROLL_PER_LOOP] > 0.5 ? Math.max(0, playLoop) % 4096 : 0);
+  const phase = variant * 5;
   const mutes = effective(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
   const rOct = state[P.RAND_OCTAVE], oRange = Math.round(state[P.SPREAD]);
@@ -1716,9 +1720,13 @@ function setPlayhead(step, loop, drift){
     lastStepAt = now;
   }
   if (drift !== undefined && drift !== playDrift){ playDrift = drift; redraw = true; }
-  // The loop counter no longer changes anything that is drawn -- Skip is fixed
-  // per Seed now -- so turning over a loop is not on its own a reason to redraw.
-  if (loop !== undefined) playLoop = loop;
+  // With Randoms on Evolve each loop plays the next variant (Spread, Random
+  // velocity and length all rotate), so a new loop is a new picture. The graph
+  // used to ignore it and drew loop 0 for ever while the throws moved.
+  if (loop !== undefined && loop !== playLoop){
+    playLoop = loop;
+    if (state[P.REROLL_PER_LOOP] > 0.5) redraw = true;
+  }
   // Rotate's short cycles advance INSIDE a loop, and the graph only ever
   // redrew when the loop turned -- so at 1/4 and 1/2 the picture sat still
   // while the sound moved, and the two looked out of sync. Watch the offset
