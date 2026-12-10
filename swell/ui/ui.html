@@ -2743,7 +2743,7 @@ function buildSize(host){
    combination this leaves out (Sync on, Retrigger off) only differs while the
    transport is stopped; it shows as Song with a dot. */
 function buildStart(host){
-  const f = Seabed.settingsField(host, "Start");
+  const f = Seabed.settingsField(host, null);   // the only Playback setting: no label
   const MODES = [["Song",1,1],["Chord",0,1],["Continue",0,0]];
   const seg = document.createElement("div"); seg.className = "seg";
   seg.setAttribute("role", "group");
@@ -2788,13 +2788,10 @@ function buildStart(host){
 
   const play = Seabed.settingsGroup("Playback");
   buildStart(play);
-  makeSeg(Seabed.settingsField(play, "Randoms"), P.REROLL_PER_LOOP, ["Repeat","Evolve"], [0,1]);
-  // What Randoms acts on, named by the knobs' own labels so it can be found.
-  const rhint = document.createElement("div"); rhint.className = "mhint";
-  rhint.textContent = "The Random, Spread and Humanize knobs vary each note. " +
-    "Repeat gives the same variation every loop. " +
-    "Evolve gives a new one each loop.";
-  play.appendChild(rhint);
+  // Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each
+  // new Swell picks its own seed instead, and a new variation every loop is
+  // not the spirit of the plugin. The parameter stays, hidden, so old
+  // projects set to Evolve still play as saved.
 
   const tune = Seabed.settingsGroup("MTS-ESP");
   const mts = Seabed.settingsField(tune, null);
