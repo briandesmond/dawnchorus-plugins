@@ -873,14 +873,45 @@ const Seabed = (() => {
   };
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
-  /* Choose n of k, spread Euclidean, rotated once per loop by a Weyl walk.
-     Every "how many of them" control in either product is this. */
+  /* Nested choice of n of k: item 0, then each next item in the middle of
+     the largest gap left (earliest on a tie), so a count turned up only adds
+     items. Mirrors seabed::nestedPlace (euclid.h). */
+  const placeCache = {};
+  function nestedPlace(pos, k){
+    if (k <= 0 || k > 32) return -1;
+    let q = placeCache[k];
+    if (!q){
+      q = new Array(k).fill(-1); q[0] = 0;
+      for (let n = 1; n < k; n++){
+        let bestStart = 0, bestGap = -1, prev = -1, first = -1;
+        for (let p = 0; p < k; p++){
+          if (q[p] < 0) continue;
+          if (first < 0) first = p;
+          if (prev >= 0 && p - prev > bestGap){ bestGap = p - prev; bestStart = prev; }
+          prev = p;
+        }
+        const wrapGap = first + k - prev;
+        if (wrapGap > bestGap){ bestGap = wrapGap; bestStart = prev; }
+        q[(bestStart + Math.floor(bestGap / 2)) % k] = n;
+      }
+      placeCache[k] = q;
+    }
+    return q[((pos % k) + k) % k];
+  }
+  function nestedChosen(n, k, pos){
+    if (k <= 0 || n <= 0) return false;
+    if (n >= k) return true;
+    const pl = nestedPlace(pos, k);
+    return pl >= 0 && pl < n;
+  }
+
+  /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
+     stream. Every "how many of them" control in either product is this. */
   function chosen(n, k, ord, alpha, stream, loop){
     if (k <= 0 || n <= 0 || ord < 0) return false;
     if (n >= k) return true;
-    const fig = euclid(n, k);
     const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
-    return fig[(((ord % k) + rot) % k + k) % k];
+    return nestedChosen(n, k, (ord % k) + rot);
   }
 
   /* ---- The knob's geometry, which is the same object in both products ----
@@ -1107,7 +1138,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
@@ -1351,7 +1382,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen, nestedPlace, nestedChosen } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -1607,7 +1638,7 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
-   Euclid over the hits, like Mutes. Timing is where the second attack lands,
+   over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
 makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
@@ -1907,9 +1938,8 @@ function laneFigure(li){
   const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
-  const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig, ghosts, randVel};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel};
 }
 
 function paint(){
@@ -1980,22 +2010,29 @@ function paint(){
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
-        const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
+        const isMuted = F.mutes > 0 && F.k > 0 && nestedChosen(Math.min(F.mutes, F.k), F.k, ord);
         const hard = F.accent > 0 &&
           chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
         if (F.ghosts > 0 && !hard){
+          /* Its own queue over all k hits; the first Ghosts that Accent left. */
           const nAcc = Math.min(F.accent, F.k);
-          let accBefore = 0;
-          for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
-          const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
+          const nGhost = Math.min(F.ghosts, F.k - nAcc);
+          const gs = STREAM.GHOSTS * LANES + li, as = STREAM.ACCENT * LANES + li;
+          const rotG = Math.floor(weyl01(WEYL_A, weylIndex(gs, 0)) * F.k);
+          const mine = nestedPlace(ord + rotG, F.k);
+          let ahead = 0;
+          for (let o = 0; o < F.k && ahead < nGhost; o++){
+            if (o === ord) continue;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, as, 0)) continue;
+            if (nestedPlace(o + rotG, F.k) < mine) ahead++;
+          }
+          ghost = ahead < nGhost;
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
-           plugin does not play. Which hits: nested Euclid, rotated per loop.
+           plugin does not play. Which hits: nested (seabed nestedChosen), fixed per lane.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
           chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);

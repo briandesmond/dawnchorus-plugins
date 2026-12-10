@@ -217,7 +217,7 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01 } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
@@ -265,19 +265,6 @@ function buildSequence(){
   // there, its rank, whether Mutes took it, its slot (row) and its octave
   // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
   const hits = Math.round(dens * COLS);
-  // Each rank's place in Spread's queue: van der Corput over the span.
-  const queues = {};
-  function spreadQueue(span){
-    if (queues[span]) return queues[span];
-    const place = new Array(span).fill(-1); let count = 0;
-    for (let j = 0; j < 64; j++){
-      let rev = 0; for (let b = 0; b < 6; b++) rev |= ((j >> b) & 1) << (5 - b);
-      const pos = Math.floor(rev * span / 64);
-      if (place[pos] >= 0) continue;
-      place[pos] = count++;
-    }
-    return (queues[span] = place);
-  }
   function waveAt(g){
     // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
     // grid allows. Nothing to do with the Seed; this is arithmetic.
@@ -287,29 +274,31 @@ function buildSequence(){
     // its Random velocity and length. So the Nth note stays the Nth note, with
     // all of it, as Hits and Shift move. At full Hits the rank is the step.
     const rank = Math.floor(g * hits / COLS);
-    // Mutes: m of the k hits, spread Euclidean across the hits themselves. The
-    // +1 phase puts the hole at the END of each group, so the downbeat is not
-    // the first thing to go. A muted note is drawn in place, hollow: it keeps
+    // Mutes: m of the k hits, NESTED over the hits themselves (more Mutes only adds rests). The
+    // queue counts from the LAST hit and skips the first, so the downbeat
+    // never goes. A muted note is drawn in place, hollow: it keeps
     // its slot, so a mute is a rest in the phrase, not a reorder.
     let muted = false;
     if (mutes > 0 && hits > 1){
-      const m = Math.max(0, Math.min(hits - 1, Math.round(mutes * (hits - 1))));
-      if (m > 0 && ((rank + 1) * m) % hits < m) muted = true;
+      const m = Math.max(0, Math.min(hits - 1, Math.round(Math.fround(mutes) * (hits - 1))));
+      // fround: the engine holds Mutes as a float, so 70% of 15 is 10.4999 there
+      // and rounds to 10; in a double it is 10.5 and rounded to 11.
+      if (m > 0 && rank > 0 && nestedChosen(m, hits - 1, hits - 1 - rank)) muted = true;
     }
     // The Nth hit plays the shape's Nth slot.
     let e = rank % shp.length; if (e < 0) e += shp.length;
     const slot = shp[e] % 3;
     // Octave throw, mirroring ModifierEngine::octaveJump: cumulative. Every
-    // note has a fixed place in the van der Corput queue over the hits
+    // note has a fixed place in the nested queue (Seabed.nestedPlace) over the hits
     // (rotated by the Seed phase); Spread throws the first m, and up/down and
     // +/-1/+/-2 follow the place. Turning Spread up only adds throws.
     let jump = 0;
     if (oRange > 0 && rOct > 0){
       const SPAN = Math.min(hits, COLS);
       const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
-      const m = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
+      const m = Math.max(0, Math.min(maxThrown, Math.round(Math.fround(rOct) * maxThrown)));
       if (m > 0){
-        const place = spreadQueue(SPAN)[wrapStep(rank + phase, SPAN)];
+        const place = nestedPlace(rank + phase, SPAN);
         if (place < m){
           const band = (oRange >= 2 && Math.floor(place / 2) % 2 === 1) ? 2 : 1;
           jump = place % 2 === 0 ? band : -band;

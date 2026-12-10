@@ -30,6 +30,57 @@ inline uint32_t euclid(int k, int n) {
   return out;
 }
 
+// A NESTED choice of n of k, for every "how many of them" control (Mutes,
+// Accent, Ghosts, Flam, Spread). Each of the k items on the ring has a fixed
+// place in a queue: item 0 first, then each next one in the middle of the
+// largest gap left (the earliest, on a tie). Choosing n takes places 0..n-1,
+// so turning a count up only ADDS items and never moves the ones already
+// chosen (Brian, 2026-12-10).
+//
+// Euclid(n, k) re-spreads the whole set at every n: at k = 16, 12 of the 15
+// one-click steps moved an item that was already chosen. The price is
+// evenness: Euclid's gaps never differ by more than one; here no gap is more
+// than twice another, give or take the one step a whole grid forces (gaps of
+// 1, 2 and 3 at some counts). Van der Corput order was tried first and is
+// worse off powers of two (gaps 1 to 4 at k = 31).
+struct NestedTable {
+  signed char place[33][32] = {};  // k up to 32, the grid of both products
+  constexpr NestedTable() {
+    for (int k = 1; k <= 32; k++) {
+      for (int i = 0; i < 32; i++) place[k][i] = -1;
+      place[k][0] = 0;
+      for (int n = 1; n < k; n++) {
+        // Walk the ring from 0: the chosen items in position order.
+        int bestStart = 0, bestGap = -1, prev = -1, first = -1;
+        for (int p = 0; p < k; p++) {
+          if (place[k][p] < 0) continue;
+          if (first < 0) first = p;
+          if (prev >= 0 && p - prev > bestGap) { bestGap = p - prev; bestStart = prev; }
+          prev = p;
+        }
+        const int wrapGap = first + k - prev;
+        if (wrapGap > bestGap) { bestGap = wrapGap; bestStart = prev; }
+        const int at = (bestStart + bestGap / 2) % k;
+        place[k][at] = static_cast<signed char>(n);
+      }
+    }
+  }
+};
+inline constexpr NestedTable kNested{};
+
+inline int nestedPlace(int pos, int k) {
+  if (k <= 0 || k > 32) return -1;
+  pos %= k; if (pos < 0) pos += k;
+  return kNested.place[k][pos];
+}
+
+inline bool nestedChosen(int n, int k, int pos) {
+  if (k <= 0 || n <= 0) return false;
+  if (n >= k) return true;
+  const int place = nestedPlace(pos, k);
+  return place >= 0 && place < n;
+}
+
 inline bool hit(uint32_t figure, int step) {
   return step >= 0 && step < 32 && (figure & (1u << step)) != 0u;
 }

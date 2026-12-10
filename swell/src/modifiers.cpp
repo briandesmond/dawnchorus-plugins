@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "seabed/weyl.h"
+#include "seabed/euclid.h"
 
 namespace Arpeggio {
 
@@ -30,27 +31,12 @@ int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
   // same way, at 45% -- where the old Euclidean pick re-chose every thrown note
   // and its direction on every notch.
   //
-  // The queue is the van der Corput order: halves, then quarters, then
-  // eighths of the hits (0, 16, 8, 24, 4, 20 ... of 32). Every prefix of it is
-  // spread as evenly as nesting allows -- at most two gap lengths -- so the
+  // The queue is seabed::nestedPlace, shared with every count control: halves, quarters,
+  // eighths (0, 16, 8, 24, 4 ... of 32), each in the largest gap left. Every prefix of it is
+  // spread as evenly as nesting allows -- no gap more than twice another -- so the
   // first throws land spread through the phrase, not clumped. The Seed phase
   // rotates the whole queue, so each variant is the same figure, moved.
-  int target = (step + phase) % SPAN;
-  if (target < 0) target += SPAN;
-  int place = -1;
-  {
-    uint64_t seen = 0;
-    int count = 0;
-    for (int j = 0; j < 64 && place < 0; j++) {
-      int rev = 0;                                   // j's six bits, reversed
-      for (int b = 0; b < 6; b++) rev |= ((j >> b) & 1) << (5 - b);
-      const int pos = (rev * SPAN) / 64;
-      if (seen & (1ULL << pos)) continue;
-      seen |= 1ULL << pos;
-      if (pos == target) place = count;
-      count++;
-    }
-  }
+  const int place = seabed::nestedPlace(step + phase, SPAN);
   if (place < 0 || place >= m) return 0;
 
   // Which way and how far follow the place in the queue: up, down, up, down,

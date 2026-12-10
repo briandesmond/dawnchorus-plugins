@@ -140,7 +140,7 @@ int main(int argc, char** argv){
   /* ---- 2. and spaces them evenly ----------------------------------------- */
   /* Spread is cumulative now (2026-12-09), so it cannot be Euclidean at every
      amount: four evenly spaced throws plus two more cannot all be one gap
-     apart. What it keeps is the van der Corput property: the longest gap is
+     apart. What it keeps is the nested queue's property: the longest gap is
      never more than twice the shortest, so throws spread through the phrase
      rather than clumping. */
   int gapLo = 99, gapHi = 0;

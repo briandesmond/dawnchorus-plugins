@@ -300,6 +300,56 @@ int main() {
     check(acc == 6 && gh == 8 && mid == 2, "Accent and Ghosts never take the same hit: 3 loud, 4 soft, 1 plain a loop", d);
   }
 
+  /* ---- Nested: a count turned up only ADDS (Brian, 2026-12-10) ----------- */
+  /* Mutes, Accent, Ghosts and Flam each choose n of the hits from a fixed
+     queue, so at n+1 every hit chosen at n is still chosen. They were
+     Euclid(n, k), which re-spread the set at every n and moved hits you had. */
+  {
+    /* One loop of lane 0 at 16 hits: per figure step, the attacks and the
+       loudest velocity there (0 = silent). */
+    auto loop = [&](LaneParam which, int n, int accent, int* att, int* vel) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::HITS)] = 16;
+      v[laneParamId(0, LaneParam::ACCENT)] = accent;
+      v[laneParamId(0, which)] = n;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));   /* one 32-step loop */
+      for (int i = 0; i < 32; i++) att[i] = vel[i] = 0;
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& nn : out)
+          if (nn.on && nn.key == 36 && e.firePos(0) >= 0) {
+            att[e.firePos(0)]++; vel[e.firePos(0)] = std::max(vel[e.firePos(0)], (int)nn.velocity);
+          }
+      }
+    };
+    struct { LaneParam p; int accent; const char* name; } cases[] = {
+      { LaneParam::MUTES, 0, "Mutes" }, { LaneParam::ACCENT, 0, "Accent" },
+      { LaneParam::GHOSTS, 3, "Ghosts (with Accent 3)" }, { LaneParam::REPEATS, 0, "Flam" } };
+    for (auto& c : cases) {
+      int moved = 0, worst = -1;
+      int pa[32], pv[32], a[32], vv[32];
+      loop(c.p, 0, c.accent, pa, pv);
+      for (int n = 1; n <= 12; n++) {
+        loop(c.p, n, c.accent, a, vv);
+        for (int i = 0; i < 32; i++) {
+          bool was, is;
+          if (c.p == LaneParam::MUTES)        { was = pa[i] == 0; is = a[i] == 0; }
+          else if (c.p == LaneParam::ACCENT)  { was = pv[i] > 110; is = vv[i] > 110; }
+          else if (c.p == LaneParam::GHOSTS)  { was = pa[i] && pv[i] < 60; is = a[i] && vv[i] < 60; }
+          else                                { was = pa[i] > 1; is = a[i] > 1; }
+          if (was && !is) { moved++; worst = n; break; }
+        }
+        for (int i = 0; i < 32; i++) { pa[i] = a[i]; pv[i] = vv[i]; }
+      }
+      char d[64]; snprintf(d, sizeof d, "%d of 12 clicks moved one (last at %d)", moved, worst);
+      char what[96]; snprintf(what, sizeof what, "more %s keeps every hit it already had", c.name);
+      check(moved == 0, what, d);
+    }
+  }
+
   /* ---- with Motion off, a pass is the pass before it ---------------------- */
   {
     Engine e; e.setSampleRate(48000);

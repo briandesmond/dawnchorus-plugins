@@ -43,14 +43,45 @@ const Seabed = (() => {
   };
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
-  /* Choose n of k, spread Euclidean, rotated once per loop by a Weyl walk.
-     Every "how many of them" control in either product is this. */
+  /* Nested choice of n of k: item 0, then each next item in the middle of
+     the largest gap left (earliest on a tie), so a count turned up only adds
+     items. Mirrors seabed::nestedPlace (euclid.h). */
+  const placeCache = {};
+  function nestedPlace(pos, k){
+    if (k <= 0 || k > 32) return -1;
+    let q = placeCache[k];
+    if (!q){
+      q = new Array(k).fill(-1); q[0] = 0;
+      for (let n = 1; n < k; n++){
+        let bestStart = 0, bestGap = -1, prev = -1, first = -1;
+        for (let p = 0; p < k; p++){
+          if (q[p] < 0) continue;
+          if (first < 0) first = p;
+          if (prev >= 0 && p - prev > bestGap){ bestGap = p - prev; bestStart = prev; }
+          prev = p;
+        }
+        const wrapGap = first + k - prev;
+        if (wrapGap > bestGap){ bestGap = wrapGap; bestStart = prev; }
+        q[(bestStart + Math.floor(bestGap / 2)) % k] = n;
+      }
+      placeCache[k] = q;
+    }
+    return q[((pos % k) + k) % k];
+  }
+  function nestedChosen(n, k, pos){
+    if (k <= 0 || n <= 0) return false;
+    if (n >= k) return true;
+    const pl = nestedPlace(pos, k);
+    return pl >= 0 && pl < n;
+  }
+
+  /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
+     stream. Every "how many of them" control in either product is this. */
   function chosen(n, k, ord, alpha, stream, loop){
     if (k <= 0 || n <= 0 || ord < 0) return false;
     if (n >= k) return true;
-    const fig = euclid(n, k);
     const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
-    return fig[(((ord % k) + rot) % k + k) % k];
+    return nestedChosen(n, k, (ord % k) + rot);
   }
 
   /* ---- The knob's geometry, which is the same object in both products ----
@@ -277,7 +308,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };

@@ -1,4 +1,5 @@
 #include "movement.h"
+#include "seabed/euclid.h"
 #include <algorithm>
 #include <string>
 
@@ -139,9 +140,10 @@ void MovementEngine::collectMovement(
   if (mutes > 0.0f && hits > 1) {
     const int m = std::clamp(
         static_cast<int>(std::lround(static_cast<double>(mutes) * (hits - 1))), 0, hits - 1);
-    if (m > 0) {
-      if ((static_cast<long long>(hitIndex + 1) * m) % hits < m) return;
-    }
+    // Nested (seabed::nestedChosen): more Mutes only adds rests; the ones you
+    // have stay put. The queue runs over hits 1..k-1 counted from the END, so
+    // the first rest is the LAST hit and the downbeat is never taken.
+    if (m > 0 && hitIndex > 0 && seabed::nestedChosen(m, hits - 1, hits - 1 - hitIndex)) return;
   }
 
   // Pick the note by the HIT, not by the step. Hits decides when the wave

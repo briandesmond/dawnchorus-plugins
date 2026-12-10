@@ -154,7 +154,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen, nestedPlace, nestedChosen } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -410,7 +410,7 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
-   Euclid over the hits, like Mutes. Timing is where the second attack lands,
+   over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
 makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
@@ -710,9 +710,8 @@ function laneFigure(li){
   const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
-  const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig, ghosts, randVel};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel};
 }
 
 function paint(){
@@ -783,22 +782,29 @@ function paint(){
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
-        const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
+        const isMuted = F.mutes > 0 && F.k > 0 && nestedChosen(Math.min(F.mutes, F.k), F.k, ord);
         const hard = F.accent > 0 &&
           chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
         /* Ghosts converts hits into ghosts as Accent converts hits into accents,
            chosen among the hits Accent did not take. Mirrors engine.cpp. */
         let ghost = false;
         if (F.ghosts > 0 && !hard){
+          /* Its own queue over all k hits; the first Ghosts that Accent left. */
           const nAcc = Math.min(F.accent, F.k);
-          let accBefore = 0;
-          for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
-          const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
+          const nGhost = Math.min(F.ghosts, F.k - nAcc);
+          const gs = STREAM.GHOSTS * LANES + li, as = STREAM.ACCENT * LANES + li;
+          const rotG = Math.floor(weyl01(WEYL_A, weylIndex(gs, 0)) * F.k);
+          const mine = nestedPlace(ord + rotG, F.k);
+          let ahead = 0;
+          for (let o = 0; o < F.k && ahead < nGhost; o++){
+            if (o === ord) continue;
+            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, as, 0)) continue;
+            if (nestedPlace(o + rotG, F.k) < mine) ahead++;
+          }
+          ghost = ahead < nGhost;
         }
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
-           plugin does not play. Which hits: nested Euclid, rotated per loop.
+           plugin does not play. Which hits: nested (seabed nestedChosen), fixed per lane.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
         const flam = F.repeats > 0 &&
           chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);

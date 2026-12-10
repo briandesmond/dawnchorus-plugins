@@ -23,9 +23,17 @@ namespace {
 bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
   if (k <= 0 || n <= 0 || ord < 0) return false;
   if (n >= k) return true;
-  const uint32_t fig = seabed::euclid(n, k);
+  // Nested, not Euclid(n, k): a count turned up only adds hits, so the
+  // accents, flams and ghosts you already have stay where they are.
   const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
-  return seabed::hit(seabed::rotate(fig, k, rot), ord % k);
+  return seabed::nestedChosen(n, k, ord % k + rot);
+}
+
+// A hit's place in a stream's queue (see seabed::nestedPlace), with the same
+// per-stream rotation chosen() uses.
+int streamPlace(int k, int ord, double alpha, int stream, long long loop) {
+  const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
+  return seabed::nestedPlace(ord % k + rot, k);
 }
 
 } // namespace
@@ -154,8 +162,8 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
   if (ln.mutes > 0 && k > 0) {
-    const uint32_t muteFig = seabed::euclid(std::min(ln.mutes, k), k);
-    if (seabed::hit(muteFig, ord % k)) return;
+    // Nested, like the choosers below: more Mutes only adds rests.
+    if (seabed::nestedChosen(std::min(ln.mutes, k), k, ord % k)) return;
   }
 
   // Chance, Accent and Repeats all ask the same question -- how many of the k
@@ -186,13 +194,21 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // loud, two soft, three plain.
   bool ghost = false;
   if (ln.ghosts > 0 && !hard) {
+    // Ghosts has its own queue over all k hits, and takes the first Ghosts of
+    // it that Accent left alone. So more Ghosts only adds ghosts, and more
+    // Accent only takes the one hit it accents, never reshuffling the rest.
     const int nAcc = std::min(ln.accent, k);
-    int accBefore = 0;
-    for (int o = 0; o < ord; o++)
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE)) accBefore++;
-    const int nonAcc = k - nAcc;
-    ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
-                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, NOTE);
+    const int nGhost = std::min(ln.ghosts, k - nAcc);
+    const int gStream = static_cast<int>(Stream::GHOSTS) * LANES + lane;
+    const int aStream = static_cast<int>(Stream::ACCENT) * LANES + lane;
+    const int mine = streamPlace(k, ord, WEYL_A, gStream, NOTE);
+    int ahead = 0;
+    for (int o = 0; o < k && ahead < nGhost; o++) {
+      if (o == ord) continue;
+      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, aStream, NOTE)) continue;
+      if (streamPlace(k, o, WEYL_A, gStream, NOTE) < mine) ahead++;
+    }
+    ghost = ahead < nGhost;
   }
 
   s.firePos = pos;

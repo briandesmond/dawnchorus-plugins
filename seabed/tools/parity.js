@@ -33,4 +33,9 @@ for (let k = 2; k <= 16; k++)
           row += Seabed.chosen(n, k, ord, Seabed.WEYL_A, stream, loop) ? "1" : "0";
         out.push(`chosen ${n} ${k} ${stream} ${loop} = ${row}`);
       }
+for (let k = 1; k <= 32; k++) {
+  let row = `nestedPlace ${k} =`;
+  for (let p = 0; p < k; p++) row += ` ${Seabed.nestedPlace(p, k)}`;
+  out.push(row);
+}
 process.stdout.write(out.join("\n") + "\n");
