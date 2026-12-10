@@ -27,6 +27,16 @@ bool ShoalPlugin::init() {
     mirror[a].store(v, std::memory_order_relaxed);
     engineValues[a] = v;
   }
+  // So are the lane notes, for a NEW instance: the note map you last picked.
+  // A project or preset loaded after this brings its own notes as before.
+  {
+    const int m = UserPrefs::noteMap(0, NOTE_MAP_COUNT);
+    for (int L = 0; L < LANES; L++) {
+      const uint32_t id = laneParamId(L, LaneParam::NOTE);
+      mirror[id].store(NOTE_MAPS[m][L], std::memory_order_relaxed);
+      engineValues[id] = NOTE_MAPS[m][L];
+    }
+  }
   notes.reserve(1024);          // the audio thread must never allocate
   // Before the host trusts anything it remembers about us. This sat after the
   // return, so it never ran.
@@ -135,6 +145,11 @@ void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
   uiHead.store(next, std::memory_order_release);
   if (host && host->request_process) host->request_process(host);
 }
+
+// The page has just set the eight notes to a map; remember it for the next
+// Shoal. The notes themselves came through uiParam like any other edit.
+void ShoalPlugin::uiNoteMap(int map) { UserPrefs::setNoteMap(map, NOTE_MAP_COUNT); }
+int  ShoalPlugin::rememberedNoteMap() const { return UserPrefs::noteMap(0, NOTE_MAP_COUNT); }
 
 void ShoalPlugin::uiGround(int r, int g, int b) {
   if (guiHandle) gui::setGround(guiHandle, r, g, b);

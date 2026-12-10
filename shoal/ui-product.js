@@ -16,10 +16,15 @@ const lp = (lane, p) => GLOBAL_COUNT + lane * LANE_PARAMS + p;
    here drifted from the enum once and the page marked the wrong hits. */
 const STREAM = { ACCENT:1, DRIFT:2, REPEATS:3, FLAM_TIME:4, RAND_VEL:5, HUMANIZE:6, GHOSTS:7 };
 
-/* The GM percussion map, ascending. Lane 0 is the lowest note and is drawn at
-   the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
-   src/parameters.cpp. */
-const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
+/* The note maps, in the order the plugin remembers them by. Mirrors NOTE_MAPS
+   in include/parameters.h. Lane 0 is the lowest note and is drawn at the
+   BOTTOM -- see render(), which walks the lanes in reverse. General MIDI is
+   the parameters' default. */
+const NOTE_MAPS = [
+  {name:"General MIDI", notes:[36,37,38,39,42,45,46,51]},
+  {name:"Microtonic",   notes:[36,37,38,39,40,41,42,43]},
+];
+const DEFAULT_NOTE = NOTE_MAPS[0].notes;
 const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 1];
 const DEFAULT_MUTE = [ 0, 0, 0, 0, 0, 0, 0, 1];   /* the ride starts silent */
 const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
@@ -370,9 +375,52 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-/* Settings: only Interface. Shoal always follows the song and has no tuning,
-   so it has no Playback or Tuning section. Realign used to sit here; see
+/* Settings: Note Map and Interface Size. Shoal always follows the song and has
+   no tuning, so it has no Playback or MTS-ESP section. Realign used to sit here; see
    Global::REALIGN in parameters.h for why it went. */
+/* Note Map: lays the eight notes out for a drum instrument. Not a parameter:
+   it sets the lane notes and nothing else, and reads "Custom" once a note no
+   longer matches a map. The plugin remembers the last pick, and a new Shoal
+   starts on it (UserPrefs::noteMap). */
+const setNotes = Seabed.settingsGroup("Note Map");
+const noteMapCtl = (() => {
+  const sel = document.createElement("select");
+  sel.className = "sb-select";
+  sel.setAttribute("aria-label", "Note map");
+  const custom = document.createElement("option");
+  custom.value = "custom"; custom.textContent = "Custom"; custom.hidden = true;
+  sel.appendChild(custom);
+  NOTE_MAPS.forEach((m, i) => {
+    const o = document.createElement("option");
+    o.value = String(i); o.textContent = m.name;
+    sel.appendChild(o);
+  });
+  const noteIds = Array.from({length: LANES}, (_, L) => lp(L, LP.NOTE));
+  function refresh(){
+    const i = NOTE_MAPS.findIndex(m => m.notes.every((n, L) => Math.round(state[noteIds[L]]) === n));
+    custom.hidden = i >= 0;
+    sel.value = i >= 0 ? String(i) : "custom";
+  }
+  /* A double-click on a lane's note puts back the remembered map's note. */
+  function useAsDefault(i){
+    NOTE_MAPS[i].notes.forEach((n, L) => { PARAMS[noteIds[L]].def = n; });
+  }
+  sel.addEventListener("change", () => {
+    if (sel.value === "custom") return;
+    const i = +sel.value;
+    noteIds.forEach((id, L) => gesture(id, () => setValue(id, NOTE_MAPS[i].notes[L])));
+    useAsDefault(i);
+    Shoal.send({type:"noteMap", map:i});
+  });
+  noteIds.forEach(id => onChange(id, refresh));
+  const wrap = document.createElement("span");
+  wrap.className = "sb-selectwrap";
+  wrap.appendChild(sel);
+  Seabed.settingsField(setNotes, null).appendChild(wrap);
+  refresh();
+  return { refresh, useAsDefault };
+})();
+Shoal.onNoteMap = i => { if (NOTE_MAPS[i]) noteMapCtl.useAsDefault(i); };
 const setInterface = Seabed.settingsGroup("Interface Size");
 const setSize = Seabed.settingsField(setInterface, null);
 applyAppearance();

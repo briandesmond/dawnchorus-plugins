@@ -23,7 +23,9 @@ bool ready = false;
 //
 // Not a rule: every lane's note is a parameter. But a first open should make a
 // recognisable beat on any GM-mapped kit rather than eight copies of C1.
-constexpr uint8_t DEFAULT_NOTE[LANES] = { 36, 37, 38, 39, 42, 45, 46, 51 };
+// NOTE_MAPS[0] (parameters.h). A new instance may start on another map (see
+// ShoalPlugin::init); this stays the parameter's default either way.
+constexpr const uint8_t (&DEFAULT_NOTE)[LANES] = NOTE_MAPS[0];
 constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  1 };
 // The ride starts silent, as it did when it started with 0 hits.
 constexpr int     DEFAULT_MUTE[LANES] = {  0,  0,  0,  0,  0,  0,  0,  1 };
