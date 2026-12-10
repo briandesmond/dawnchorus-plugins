@@ -129,6 +129,12 @@ struct Gui {
   uint32_t       w       = gui::WIDTH;
   uint32_t       h       = gui::HEIGHT;
   bool           loaded  = false;
+  // The host's container and its window, painted the interface's ground
+  // while the editor is in them (see paintHost). Weak: they are the host's.
+  __weak NSView*   host      = nil;
+  __weak NSWindow* hostWin   = nil;
+  NSColor*         winColor  = nil;   // the window's own colour, put back on leave
+  NSColor*         ground    = nil;
   // When create() started, for the load time written to the system log.
   CFAbsoluteTime started = 0;
   std::array<double, ParameterManager::TOTAL_PARAMS> lastSent{};
@@ -218,6 +224,35 @@ void pumpToPage(Gui* g) {
 
 namespace gui {
 
+// While the host grows its window, there is a moment -- about a frame --
+// when the window is already bigger and the view we live in, or our web view
+// inside it, has not caught up. What shows in that strip is whatever is
+// behind us: the host's container and then its window, both white in Bitwig.
+// It flashes on every change of drag direction, the moment the window starts
+// growing again. Painting the container and the window in the ground colour
+// makes that strip the same colour as the interface, so the lag is invisible.
+// The window's own colour is put back when the editor leaves it.
+static void paintHost(Gui* g) {
+  if (!g || g->ground == nil) return;
+  NSView* host = g->host;
+  if (host == nil) return;
+  host.wantsLayer = YES;
+  host.layer.backgroundColor = g->ground.CGColor;
+  NSWindow* win = host.window;
+  if (win != nil && win != g->hostWin) {
+    g->hostWin  = win;
+    g->winColor = win.backgroundColor;
+  }
+  if (win != nil) win.backgroundColor = g->ground;
+}
+
+static void unpaintHost(Gui* g) {
+  if (!g) return;
+  NSWindow* win = g->hostWin;
+  if (win != nil && g->winColor != nil) win.backgroundColor = g->winColor;
+  g->hostWin = nil; g->winColor = nil; g->host = nil;
+}
+
 // The colour behind the page, in both places WebKit can paint it: the layer
 // itself, and -- on the systems that have it -- the colour WebKit fills around
 // and under the document while it is catching up with a new size.
@@ -229,6 +264,8 @@ void setGround(Gui* g, int r, int gr, int b) {
   g->web.layer.backgroundColor = c.CGColor;
   if ([g->web respondsToSelector:@selector(setUnderPageBackgroundColor:)])
     g->web.underPageBackgroundColor = c;
+  g->ground = c;
+  paintHost(g);
 }
 
 // The poll that feeds the page. Its own function because a parked editor
@@ -338,6 +375,7 @@ void destroy(Gui* g) {
   if (g->timer) { [g->timer invalidate]; g->timer = nil; }
   if (g->web) {
     [g->web.configuration.userContentController removeScriptMessageHandlerForName:@"swell"];
+    unpaintHost(g);
     [g->web removeFromSuperview];
     g->web = nil;
   }
@@ -354,6 +392,7 @@ void destroy(Gui* g) {
 void park(Gui* g) {
   if (!g || g->web == nil) return;
   if (g->timer) { [g->timer invalidate]; g->timer = nil; }
+  unpaintHost(g);
   [g->web removeFromSuperview];
 }
 
@@ -369,6 +408,7 @@ void resume(Gui* g) {
 bool setParent(Gui* g, void* parent) {
   if (!g || g->web == nil || parent == nullptr) return false;
   NSView* host = (__bridge NSView*)parent;
+  unpaintHost(g);
   [g->web removeFromSuperview];
 
   // Take the container's size, whatever it is. This used to fall back to
@@ -387,12 +427,16 @@ bool setParent(Gui* g, void* parent) {
   g->web.frame = NSMakeRect(0, 0, b.size.width, b.size.height);
 
   [host addSubview:g->web];
+  g->host = host;
+  paintHost(g);
   return true;
 }
 
 void setSize(Gui* g, uint32_t w, uint32_t h) {
   if (!g || g->web == nil) return;
   g->w = w; g->h = h;
+  // The container may not have been in a window yet when setParent ran.
+  if (g->hostWin == nil) paintHost(g);
 
   // A layer-backed view animates its bounds by default, so every step of a
   // drag started a quarter-second implicit animation that the next step
@@ -406,7 +450,7 @@ void setSize(Gui* g, uint32_t w, uint32_t h) {
   // The page scales itself from its own resize handler; nothing to push here.
 }
 
-void show(Gui* g) { if (g && g->web) g->web.hidden = NO; }
+void show(Gui* g) { if (g && g->web) { g->web.hidden = NO; paintHost(g); } }
 void hide(Gui* g) { if (g && g->web) g->web.hidden = YES; }
 
 } // namespace gui
