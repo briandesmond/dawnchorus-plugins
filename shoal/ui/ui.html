@@ -43,6 +43,11 @@
     --move-lit:rgb(107,255,255);  --move-lit-soft:rgba(150,245,255,.10);
     --move-glow:rgba(107,255,255,.50);
 
+    /* What shapes BOTH voices (Swell's Voices and Feel: Velocity, Length,
+       their Randoms, Swing, Humanize). Violet, between the two voice colours'
+       weight; 6.8:1 on --panel, well over 3:1 for a knob arc. */
+    --both:#B08CF5;
+
     --on:#EDE9F0; --on-bg:#332C39;
 
     /* ---- the strike -----------------------------------------------------
@@ -368,8 +373,8 @@
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
   #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:34px}
-  #rulerrow .gh-r i:nth-child(2){width:30px}
+  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
+  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
@@ -784,7 +789,7 @@
       <div id="rulerrow">
         <span class="gh-l">Note</span>
         <div id="ruler"></div>
-        <span class="gh-r"><i>Shift</i><i>Speed</i></span>
+        <span class="gh-r"><i>Speed</i><i>Shift</i></span>
       </div>
       <div id="gridwrap">
         <div id="lanes"></div>
@@ -1961,7 +1966,7 @@ function buildLanes(){
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
     const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
-    sg.append(sRot, sRate);
+    sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);

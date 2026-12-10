@@ -1340,13 +1340,13 @@ makeKnob(document.getElementById("k-cycle"), P.WAVE_CYCLE,     "Cycle",   "var(-
 })();
 
 // Each base value sits beside the chance that varies it.
-makeKnob(document.getElementById("k-len"),    P.NOTE_LENGTH,   "Length",   "var(--ink)");
-makeKnob(document.getElementById("k-rlen"),   P.RAND_LENGTH,   "Random",   "var(--ink-dim)");
-makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(--ink)");
-makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--ink-dim)");
+makeKnob(document.getElementById("k-len"),    P.NOTE_LENGTH,   "Length",   "var(--both)");
+makeKnob(document.getElementById("k-rlen"),   P.RAND_LENGTH,   "Random",   "var(--both)");
+makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(--both)");
+makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--both)");
 
-makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--ink)");
-makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--ink)");
+makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--move)");
+makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--move)");
 // Spread has no range to throw into while Octaves reads Normal.
 (function(){
   const cell = document.getElementById("k-roct").querySelector(".ctl");
@@ -1358,7 +1358,7 @@ makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(-
 
 makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_STEPS);
 makeSeg (document.getElementById("s-div"),    P.DIVISION, DIV_NAMES,   [0,1,2]);
-makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--ink)");
+makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--both)");
 
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
@@ -1460,7 +1460,7 @@ function buildStart(host){
   document.addEventListener("click", e => { if (!menu.contains(e.target)) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
 })();
-makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--ink)");
+makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
 
 buildPickers();
 

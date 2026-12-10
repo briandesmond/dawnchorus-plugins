@@ -54,8 +54,8 @@
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
   #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:34px}
-  #rulerrow .gh-r i:nth-child(2){width:30px}
+  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
+  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
