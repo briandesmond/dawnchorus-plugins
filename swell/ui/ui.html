@@ -1237,8 +1237,10 @@ const Seabed = (() => {
      same helper, and what each entry does stays next to the controls it
      shares code with.
 
-     An entry is { title, checked, mixed, disabled, tip, pick } or
-     { title, sub: [...] }, and "-" is a separator. `pick` runs when the entry
+     An entry is { title, checked, mixed, disabled, strong, tip, pick } or
+     { title, sub: [...] }, and "-" is a separator. `strong` draws a disabled
+     entry in the normal text colour: a status that is good news, which
+     still cannot be clicked. `pick` runs when the entry
      is chosen. `tip` is the tooltip macOS shows when the pointer rests on it.
 
      The menu is modal: the plugin answers once it closes, with the picked
@@ -1261,6 +1263,7 @@ const Seabed = (() => {
         if (it.checked)  o.checked = 1;
         if (it.mixed)    o.mixed = 1;
         if (it.disabled) o.disabled = 1;
+        if (it.strong)   o.strong = 1;
         if (it.tip)      o.tip = String(it.tip);
         if (it.sub) o.sub = wire(it.sub);
         else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }
@@ -1468,10 +1471,18 @@ function effective(id){
 function setIndication(){ /* nothing to draw */ }
 
 /* Whether an MTS-ESP master is answering, for the status line in the
-   MTS-ESP submenu. Read when the menu opens, so it is never stale. */
+   MTS-ESP submenu. Read when the menu opens, so it is never stale.
+   Three states (Brian, 2026-12-10): off reads "Not connected" and on with no
+   master "No master found", both grey; on and answering reads "Connected" in
+   the normal text colour. All three are information, not choices, so none
+   of them can be clicked. */
 let tuningConnected = 0;
 function setTuning(connected){ tuningConnected = connected; }
-const tuningText = () => tuningConnected ? "Master connected" : "No master \u00B7 12-TET";
+function tuningStatus(){
+  if (Math.round(state[P.MTS_ENABLE]) === 0) return { title: "Not connected", disabled: true };
+  if (!tuningConnected) return { title: "No master found", disabled: true };
+  return { title: "Connected", disabled: true, strong: true };
+}
 window.Swell = Swell;
 
 /* ===== State ===== */
@@ -2789,7 +2800,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
       ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
                             pickParam(P.MTS_ENABLE)),
       "-",
-      { title: tuningText(), disabled: true } ] },
+      tuningStatus() ] },
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");

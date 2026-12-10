@@ -365,8 +365,10 @@ const Seabed = (() => {
      same helper, and what each entry does stays next to the controls it
      shares code with.
 
-     An entry is { title, checked, mixed, disabled, tip, pick } or
-     { title, sub: [...] }, and "-" is a separator. `pick` runs when the entry
+     An entry is { title, checked, mixed, disabled, strong, tip, pick } or
+     { title, sub: [...] }, and "-" is a separator. `strong` draws a disabled
+     entry in the normal text colour: a status that is good news, which
+     still cannot be clicked. `pick` runs when the entry
      is chosen. `tip` is the tooltip macOS shows when the pointer rests on it.
 
      The menu is modal: the plugin answers once it closes, with the picked
@@ -389,6 +391,7 @@ const Seabed = (() => {
         if (it.checked)  o.checked = 1;
         if (it.mixed)    o.mixed = 1;
         if (it.disabled) o.disabled = 1;
+        if (it.strong)   o.strong = 1;
         if (it.tip)      o.tip = String(it.tip);
         if (it.sub) o.sub = wire(it.sub);
         else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }

@@ -14,7 +14,9 @@
 // their menus two different ways.
 //
 // An item is a dictionary:
-//   { title, tag?, checked?, mixed?, disabled?, tip?, sub? }   or   { sep: 1 }
+//   { title, tag?, checked?, mixed?, disabled?, strong?, tip?, sub? }   or   { sep: 1 }
+// strong: a disabled entry drawn in the normal text colour instead of grey,
+// for a status line that reports something good (MTS-ESP "Connected").
 //
 // ObjC++ only, and included by exactly one .mm per product. Before including
 // it, define SEABED_MENU_TARGET as a class name of the product's own
@@ -89,6 +91,16 @@ inline void fill(NSMenu* menu, NSArray* items, SEABED_MENU_TARGET* target,
     if (flag(d, @"mixed"))        item.state = NSControlStateValueMixed;
     else if (flag(d, @"checked")) item.state = NSControlStateValueOn;
     item.enabled = !flag(d, @"disabled");
+
+    // A status, not a choice: disabled so it neither highlights nor closes
+    // the menu when clicked, but in the label colour rather than grey. An
+    // enabled item with no action would read the same and pretend to be a
+    // button. The attributed title carries the colour and the menu's font.
+    if (!item.enabled && flag(d, @"strong")) {
+      item.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
+        NSForegroundColorAttributeName: [NSColor labelColor],
+        NSFontAttributeName: [NSFont menuFontOfSize:0] }];
+    }
 
     NSString* tip = str(d, @"tip");
     if (tip != nil) item.toolTip = tip;

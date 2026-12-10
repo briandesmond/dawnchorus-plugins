@@ -102,10 +102,18 @@ function effective(id){
 function setIndication(){ /* nothing to draw */ }
 
 /* Whether an MTS-ESP master is answering, for the status line in the
-   MTS-ESP submenu. Read when the menu opens, so it is never stale. */
+   MTS-ESP submenu. Read when the menu opens, so it is never stale.
+   Three states (Brian, 2026-12-10): off reads "Not connected" and on with no
+   master "No master found", both grey; on and answering reads "Connected" in
+   the normal text colour. All three are information, not choices, so none
+   of them can be clicked. */
 let tuningConnected = 0;
 function setTuning(connected){ tuningConnected = connected; }
-const tuningText = () => tuningConnected ? "Master connected" : "No master \u00B7 12-TET";
+function tuningStatus(){
+  if (Math.round(state[P.MTS_ENABLE]) === 0) return { title: "Not connected", disabled: true };
+  if (!tuningConnected) return { title: "No master found", disabled: true };
+  return { title: "Connected", disabled: true, strong: true };
+}
 window.Swell = Swell;
 
 /* ===== State ===== */
@@ -1423,7 +1431,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
       ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
                             pickParam(P.MTS_ENABLE)),
       "-",
-      { title: tuningText(), disabled: true } ] },
+      tuningStatus() ] },
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
