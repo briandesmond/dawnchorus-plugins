@@ -140,6 +140,20 @@ bool nestedTakeBack(int n, int k, int ord, Allowed allowed) {
   return true;
 }
 
+// A share of n hits: pct (0..SHARE_MAX) percent, rounded to the nearest hit
+// (half up), and at least one whenever pct is above 0, so the knob always does
+// something. Integer arithmetic, so the engine and the graph agree exactly.
+// Every "how many of the hits" knob in both products is one of these, and none
+// goes past half (Brian, 2026-12-10): past half, Mutes is just fewer Hits, and
+// accents, ghosts or flams on most hits stop sounding like accents.
+inline constexpr int SHARE_MAX = 50;
+constexpr int shareOf(int pct, int n) {
+  if (n <= 0 || pct <= 0) return 0;
+  if (pct > SHARE_MAX) pct = SHARE_MAX;
+  const int c = (pct * n + 50) / 100;
+  return c < 1 ? 1 : (c > n ? n : c);
+}
+
 inline bool hit(uint32_t figure, int step) {
   return step >= 0 && step < 32 && (figure & (1u << step)) != 0u;
 }

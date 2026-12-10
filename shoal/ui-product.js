@@ -29,10 +29,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:1  },   /* 1  solo     */
   {def:36, lo:0,  hi:127},   /* 2  note     */
   {def:8,   lo:0,  hi:32 },   /* 3  hits     */
-  {def:0,   lo:0,  hi:100},   /* 4  mutes: % of the hits */
+  {def:0,   lo:0,  hi:50},   /* 4  mutes: % of the hits, 0..50 */
   {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
-  {def:0,   lo:0,  hi:100},   /* 6  repeats: % of the hits that play */
-  {def:0,   lo:0,  hi:100},   /* 7  accent: % of the hits that play */
+  {def:0,   lo:0,  hi:50},   /* 6  repeats: % of the hits that play, 0..50 */
+  {def:0,   lo:0,  hi:50},   /* 7  accent: % of the hits that play, 0..50 */
   {def:1,   lo:0,  hi:2  },   /* 8  speed: /2, x1, x2 */
   {def:100, lo:1,  hi:127},   /* 9  velocity */
   {def:0,   lo:0,  hi:100},   /* 10 randvel  */
@@ -41,7 +41,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
-  {def:0,  lo:0, hi:100},  /* 16 ghosts: % of the playing hits Accent left */
+  {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the playing hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
@@ -154,7 +154,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack, shareOf } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -392,21 +392,18 @@ const pct = v => v + "%";
    moves. Repeats was never a phase control, and Phase held nothing else. */
 makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
          v => v + " of 32");
-/* Mutes, Accent, Ghosts and Flam read "n of m": what the share gives, out of
-   what it can take. A host shows the share itself. As Swell's Mutes. */
-makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC,
-         () => { const c = selCounts(); return c.nMute + " of " + c.k; },
+/* Mutes, Accent, Ghosts and Flam read the percent you set, 0..50% of the
+   hits each can take (seabed::shareOf), as Swell's Mutes. */
+makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, pct,
          () => selCounts().k < 2);
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
 makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link: "dyn"}, ACC, String);
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC,
-         () => { const c = selCounts(); return c.nAcc + " of " + c.playing; },
+makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, pct,
          () => selCounts().playing === 0);
-makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC,
-  () => { const c = selCounts(); return c.nGhost + " of " + (c.playing - c.nAcc); },
+makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, pct,
   /* Accent takes its hits first and Ghosts takes from what is left, so with
      Accent at full there is nothing to ghost. Greyed, the way Cycle greys
      when Rotate is Off, rather than a knob that silently does nothing. */
@@ -416,8 +413,7 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC,
-         () => { const c = selCounts(); return c.nFlam + " of " + c.playing; },
+makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
          () => selCounts().playing === 0);
 /* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
    Mirrors parameters.cpp. */
@@ -721,14 +717,10 @@ function laneFigure(li){
           swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, state, li)};
 }
 
-/* Mutes, Accent, Ghosts and Flam are SHARES of the hits each can take; these
-   are the counts they give. Mirrors shareOf in engine.cpp. */
-function shareOf(pct, n){
-  if (n <= 0 || pct <= 0) return 0;
-  return Math.max(0, Math.min(n, Math.round(pct * n / 100)));
-}
+/* Mutes, Accent, Ghosts and Flam are percents of the hits each can take;
+   these are the counts they give. Mirrors engine.cpp. */
 function laneCounts(k, st, li){
-  const nMute   = shareOf(Math.round(st[lp(li,LP.MUTES)]), k - 1);
+  const nMute   = shareOf(Math.round(st[lp(li,LP.MUTES)]), k);
   const playing = k - nMute;
   const nAcc    = shareOf(Math.round(st[lp(li,LP.ACCENT)]), playing);
   const nGhost  = shareOf(Math.round(st[lp(li,LP.GHOSTS)]), playing - nAcc);

@@ -25,14 +25,10 @@ namespace {
 // The threshold this replaced was low-discrepancy over TIME, which is even if
 // you average a minute of it and clumpy if you listen to one bar.
 
-// Mutes, Accent, Ghosts and Flam are SHARES, 0..100% of the hits each can take
-// (Brian, 2026-12-10): Mutes of the hits (full leaves one), Accent and Flam of
-// the hits that play, Ghosts of those Accent left. So full travel always means
-// all of it, and a lane's Ghosts at full ghosts every hit it can.
-int shareOf(int pct, int n) {
-  if (n <= 0 || pct <= 0) return 0;
-  return std::clamp(static_cast<int>(std::lround(pct * n / 100.0)), 0, n);
-}
+// Mutes, Accent, Ghosts and Flam are percent knobs, 0..50% of the hits each
+// can take (seabed::shareOf; Brian, 2026-12-10): Mutes of all the hits, Accent
+// and Flam of the hits that play, Ghosts of those Accent left.
+using seabed::shareOf;
 
 } // namespace
 
@@ -79,17 +75,17 @@ void Engine::readParams(const double* v) {
     ln.solo     = iv(laneParamId(L, LaneParam::SOLO)) != 0;
     ln.note     = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::NOTE)), 0, 127));
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
-    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, 100);     // % of the hits
+    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, seabed::SHARE_MAX);     // % of the hits
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
-    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, 100);   // % of the hits that play
-    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, 100);    // % of the hits that play
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, seabed::SHARE_MAX);   // % of the hits that play
+    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, seabed::SHARE_MAX);    // % of the hits that play
     ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
-    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, 100);    // % of the playing hits Accent left
+    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, seabed::SHARE_MAX);    // % of the playing hits Accent left
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -161,7 +157,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const int ord = seabed::hitsBefore(figure, pos);
   // Nested, like the choosers below: more Mutes only adds rests, never the
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
-  const int nMute = shareOf(ln.mutes, k - 1);
+  const int nMute = shareOf(ln.mutes, k);
   auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
   if (muted(ord)) return;
   const int playing = k - nMute;

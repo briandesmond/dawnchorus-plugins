@@ -127,7 +127,7 @@ const Row ROWS[] = {
       OFF,
       L(3,  0, 5, 2, 0, 106, 15, 0, 30, 1, 0, 2, 70),
       OFF,
-      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 1, 0, 2, 50, 8),   // eight of the hats ghosted
+      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 1, 0, 2, 50, 6),   // six of the hats ghosted (half of what Accent left)
       OFF, OFF,
       L(10, 0, 0, 0, 3,  64, 30, 0, 30) } },
 };

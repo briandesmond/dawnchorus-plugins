@@ -27,7 +27,7 @@ const PARAMS = [
   {id:9, name:"Range",        def:0,   min:0,        max:2,   step:true},
   {id:10,name:"Spread",       def:0,   min:0,        max:1,   step:false},
   {id:11,name:"Humanize",     def:0,   min:0,        max:1,   step:false},
-  {id:12,name:"Mutes",        def:0,   min:0,        max:1,   step:false},
+  {id:12,name:"Mutes",        def:0,   min:0,        max:0.5, step:false},
   {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
   {id:14,name:"Division",     def:0,   min:0,        max:2,   step:true},
   {id:15,name:"Sequence Length",def:16, min:4,       max:32,  step:true},
@@ -123,12 +123,6 @@ function setValue(id, v, opt){
   state[id] = v;
   if (!(opt && opt.silent)) Swell.send({type:"param", id, value:v});
   subs.forEach(s => { if (s.id === id) s.fn(v); });
-  // Mutes reads "m of k", and k is Steps -- so moving Steps changes what the
-  // Mutes knob SAYS without changing what it holds. It is the only readout in
-  // the plugin that depends on another control, and without this it sat there
-  // showing a denominator that was no longer true.
-  if (id === P.MOVEMENT_STEPS)
-    subs.forEach(s => { if (s.id === P.MUTES) s.fn(state[P.MUTES]); });
   renderSequence();
 }
 function gesture(id, fn){
@@ -149,15 +143,8 @@ function fmt(id, v){
     // "12 of 32" rather than a percentage: Euclidean is k hits placed in n
     // steps, and showing k and n says that without naming the algorithm.
     case P.MOVEMENT_STEPS: return Math.round(v * COLS) + " of " + COLS;
-    // Mutes is m of the k steps Steps just laid down, so it reads against k and
-    // not against the grid -- the host's generic readout can only show a
-    // percentage here, because it formats one parameter knowing nothing of the
-    // other. This is the readout that tells the truth.
-    case P.MUTES: {
-      const hits = Math.round(state[P.MOVEMENT_STEPS] * COLS);
-      if (hits < 2) return "0 of " + hits;
-      return Math.max(0, Math.min(hits - 1, Math.round(Math.fround(v) * (hits - 1)))) + " of " + hits;
-    }
+    // Mutes reads the percent you set, 0..50% of the hits, as in Shoal.
+    case P.MUTES: return Math.round(v * 100) + "%";
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
@@ -219,7 +206,7 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
@@ -286,9 +273,8 @@ function buildSequence(){
     // its slot, so a mute is a rest in the phrase, not a reorder.
     let muted = false;
     if (mutes > 0 && hits > 1){
-      const m = Math.max(0, Math.min(hits - 1, Math.round(Math.fround(mutes) * (hits - 1))));
-      // fround: the engine holds Mutes as a float, so 70% of 15 is 10.4999 there
-      // and rounds to 10; in a double it is 10.5 and rounded to 11.
+      // fround: the engine holds Mutes as a float and rounds float*100.
+      const m = shareOf(Math.round(Math.fround(mutes) * 100), hits);
       if (m > 0 && nestedMuted(m, hits, rank)) muted = true;
     }
     // The Nth hit plays the shape's Nth slot.

@@ -70,7 +70,7 @@ void ParameterManager::initializeParams() {
   set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);
 
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
-  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   1.0, false);
+  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
 
   set(ParamID::RATE,                  "global.rate",          "Rate",          "Sequence",    0.125, 0.015625, 1.0, false);
   set(ParamID::DIVISION,              "global.division",      "Division",      "Sequence",     0.0,  0.0,   2.0, true);
@@ -192,10 +192,7 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       return;
     case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
     case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
-    // A host's generic panel formats one parameter knowing nothing of any
-    // other, so it cannot say "4 of 16" -- Hits is a separate control. A
-    // percentage of the hits is the honest thing to show there. Swell's own
-    // readout does the arithmetic and shows the count.
+    // Mutes: the percent of the hits, 0..50%, the same in the editor.
     case ParamID::MUTES:
       snprintf(out, outSize, "%.0f%%", value * 100.0);
       return;

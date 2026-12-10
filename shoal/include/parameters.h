@@ -102,13 +102,16 @@ struct ParamInfo {
 };
 
 // Mutes, Flam Count, Accent and Ghosts were COUNTS of hits until 2026-12-10;
-// they are shares now, 0..100% of the hits each can take. This turns one
-// lane's old counts into the shares that give the same counts. constexpr so
-// the factory preset table can stay written in counts.
+// they are percent knobs now, 0..50% of the hits each can take
+// (seabed::shareOf). This turns one lane's old counts into the percents that
+// give the same counts, capped at 50%. constexpr so the factory preset table
+// can stay written in counts.
 struct LaneShares { double mutes, flam, accent, ghosts; };
 constexpr int roundPct(double x) { return static_cast<int>(x + 0.5); }
 constexpr double pctOf(double c, int of) {
-  return of <= 0 ? 0.0 : roundPct(100.0 * (c < 0 ? 0 : (c > of ? of : c)) / of);
+  if (of <= 0) return 0.0;
+  const int p = roundPct(100.0 * (c < 0 ? 0 : (c > of ? of : c)) / of);
+  return p > 50 ? 50.0 : p;   // seabed::SHARE_MAX
 }
 constexpr LaneShares sharesFromCounts(double hits, double mutes, double flam,
                                       double accent, double ghosts) {
@@ -116,7 +119,7 @@ constexpr LaneShares sharesFromCounts(double hits, double mutes, double flam,
   const int nMute = k <= 1 ? 0 : static_cast<int>(mutes > k - 1 ? k - 1 : (mutes < 0 ? 0 : mutes));
   const int playing = k - nMute;
   const int nAcc = static_cast<int>(accent > playing ? playing : (accent < 0 ? 0 : accent));
-  return { pctOf(nMute, k - 1), pctOf(flam, playing), pctOf(nAcc, playing),
+  return { pctOf(nMute, k), pctOf(flam, playing), pctOf(nAcc, playing),
            pctOf(ghosts, playing - nAcc) };
 }
 

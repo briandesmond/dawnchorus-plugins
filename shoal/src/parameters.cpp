@@ -39,15 +39,15 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "solo",     "Solo",      0,   0,   1,   true  },
   { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
   { "hits",     "Hits",      8,   0,  32,   true  },
-  // Mutes, Flam Count, Accent and Ghosts are SHARES, 0..100% of the hits each
-  // can take (engine.cpp shareOf). They were counts 0..32 until 2026-12-10;
+  // Mutes, Flam Count, Accent and Ghosts are percent knobs, 0..50% of the
+  // hits each can take (seabed::shareOf). They were counts 0..32 until 2026-12-10;
   // ParameterManager::sharesFromCounts converts an older state.
-  { "mutes",    "Mutes",     0,   0, 100,   true  },
+  { "mutes",    "Mutes",     0,   0,  50,   true  },
   // Shown as Shift: the figure's fixed offset. Motion's Rotate is the walk.
   // The id stays "rotate" so saved states and automation still find it.
   { "rotate",   "Shift",     0, -16,  16,   true  },   // signed: left or right of where the figure sits
-  { "repeats",  "Flam Count",   0,   0, 100,   true  },
-  { "accent",   "Accent",    0,   0, 100,   true  },
+  { "repeats",  "Flam Count",   0,   0,  50,   true  },
+  { "accent",   "Accent",    0,   0,  50,   true  },
   { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
   { "randvel",  "Random",    0,   0, 100,   false },
@@ -56,7 +56,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "drift",    "Drift",     0,  -1,   1,   true  },
   { "cycle",    "Cycle",     2,   0,   5,   true  },
   { "flamtime", "Flam Timing", 50, 0, 100,   false },
-  { "ghosts",   "Ghosts",    0,   0, 100,   true  },
+  { "ghosts",   "Ghosts",    0,   0,  50,   true  },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");

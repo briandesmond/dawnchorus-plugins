@@ -94,7 +94,7 @@ int main(int argc, char** argv){
     int most = sounded(path, 1.0, 1.0, 0, g2);
     hz_checkf(full == COLS, "Mutes at zero leaves every step sounding",
               "%d of %d", full, COLS);
-    hz_checkf(most >= 1, "Mutes at full still leaves a note standing",
+    hz_checkf(most == full / 2, "Mutes at full (50%) rests exactly half the hits",
               "%d note(s)", most);
     hz_checkf(most < full, "Mutes at full has actually removed notes",
               "%d of %d remain", most, full);

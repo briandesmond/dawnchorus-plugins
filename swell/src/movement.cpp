@@ -126,10 +126,9 @@ void MovementEngine::collectMovement(
   // reads .xxx.xxx.xxx.xxx. Rotating the mask by one hit puts the hole at the
   // END of each group -- xxx.xxx.xxx.xxx. -- which is the figure you would have
   // written, and leaves the downbeat anchored the way the banks are.
-  // Held as a PROPORTION of the sounding steps rather than an absolute count,
-  // so that pulling Steps down thins the mutes with it instead of clamping and
-  // near-silencing the voice. At full it leaves exactly one note standing --
-  // silencing the wave entirely is what its power button is for.
+  // Held as a PERCENT of the hits rather than an absolute count, so pulling
+  // Hits down thins the mutes with it. At most 50%: past half, Mutes is just
+  // fewer Hits.
   // The rank of this hit among the k: 0 for the first hit of the figure, k-1
   // for the last. Everything a note IS -- its pitch, its octave throw, its
   // Random velocity and length -- is keyed on this, so it belongs to the note.
@@ -138,8 +137,8 @@ void MovementEngine::collectMovement(
   if (hitCount) *hitCount = hits;
 
   if (mutes > 0.0f && hits > 1) {
-    const int m = std::clamp(
-        static_cast<int>(std::lround(static_cast<double>(mutes) * (hits - 1))), 0, hits - 1);
+    // Mutes is a percent of the hits, 0..50% (seabed::shareOf, as Shoal's).
+    const int m = seabed::shareOf(static_cast<int>(std::lround(static_cast<double>(mutes) * 100.0)), hits);
     // Nested (seabed::nestedChosen): more Mutes only adds rests; the ones you
     // have stay put. The queue runs over hits 1..k-1 counted from the END, so
     // the first rest is the LAST hit and the downbeat is never taken.

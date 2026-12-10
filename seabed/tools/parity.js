@@ -38,6 +38,11 @@ for (let k = 1; k <= 32; k++) {
   for (let p = 0; p < k; p++) row += ` ${Seabed.nestedPlace(p, k)}`;
   out.push(row);
 }
+for (let pct = 0; pct <= 60; pct += 3) {
+  let row = `share ${pct} =`;
+  for (let n = 0; n <= 32; n++) row += ` ${Seabed.shareOf(pct, n)}`;
+  out.push(row);
+}
 for (let k = 1; k <= 20; k++)
   for (let n = 0; n <= k; n++) {
     let row = `muted/take ${n} ${k} =`;

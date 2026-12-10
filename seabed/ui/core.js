@@ -90,6 +90,15 @@ const Seabed = (() => {
   /* Mutes: m of k, nested, never the first hit; the queue is read backwards
      from the last hit. Mirrors seabed::nestedMuted. */
   const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
+  /* pct (0..SHARE_MAX) of n hits, nearest, at least one above 0. Mirrors
+     seabed::shareOf. */
+  const SHARE_MAX = 50;
+  function shareOf(pct, n){
+    if (n <= 0 || pct <= 0) return 0;
+    pct = Math.min(pct, SHARE_MAX);
+    const c = Math.floor((pct * n + 50) / 100);
+    return Math.max(1, Math.min(n, c));
+  }
   /* nestedTake read backwards, hit k-1 first. Mirrors seabed::nestedTakeBack. */
   function nestedTakeBack(n, k, ord, allowed){
     if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
@@ -343,7 +352,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };

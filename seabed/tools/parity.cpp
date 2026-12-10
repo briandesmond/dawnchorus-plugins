@@ -42,6 +42,11 @@ int main(){
     for (int p = 0; p < k; p++) printf(" %d", seabed::nestedPlace(p, k));
     printf("\n");
   }
+  for (int pct = 0; pct <= 60; pct += 3) {
+    printf("share %d =", pct);
+    for (int n = 0; n <= 32; n++) printf(" %d", seabed::shareOf(pct, n));
+    printf("\n");
+  }
   for (int k = 1; k <= 20; k++)
     for (int n = 0; n <= k; n++){
       printf("muted/take %d %d =", n, k);

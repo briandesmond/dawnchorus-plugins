@@ -313,7 +313,7 @@ int main() {
       }
     };
     std::vector<Note> plain, ghosted, both;
-    play(0, 0, plain); play(4, 0, ghosted); play(4, 3, both);
+    play(0, 0, plain); play(4, 0, ghosted); play(2, 3, both);
     int soft = 0, loud = 0;
     for (const Note& n : ghosted) (n.velocity < 60 ? soft : loud)++;
     char d[96];
@@ -327,16 +327,15 @@ int main() {
     check(relative, "and a ghost is 35% of the lane's Velocity (100 -> 35)");
     int acc = 0, gh = 0, mid = 0;
     for (const Note& n : both) (n.velocity > 110 ? acc : (n.velocity < 60 ? gh : mid))++;
-    snprintf(d, sizeof d, "Accent 3 + Ghosts 4 of 8, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
-    check(acc == 6 && gh == 8 && mid == 2, "Accent and Ghosts never take the same hit: 3 loud, 4 soft, 1 plain a loop", d);
-    /* Full Ghosts is every hit Accent left (Brian, 2026-12-10: at full on an
-       8-hit lane only 3 went soft, which felt broken -- it was a count of 32). */
+    snprintf(d, sizeof d, "Accent 3 + Ghosts 2 of 8, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
+    check(acc == 6 && gh == 4 && mid == 6, "Accent and Ghosts never take the same hit: 3 loud, 2 soft, 3 plain a loop", d);
+    /* Ghosts tops out at 50% of the hits Accent left (Brian, 2026-12-10). */
     std::vector<Note> full;
     play(5, 3, full);
     acc = gh = mid = 0;
     for (const Note& n : full) (n.velocity > 110 ? acc : (n.velocity < 60 ? gh : mid))++;
     snprintf(d, sizeof d, "Accent 3 of 8, Ghosts full, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
-    check(acc == 6 && gh == 10 && mid == 0, "full Ghosts makes every hit Accent left a ghost", d);
+    check(acc == 6 && gh == 6 && mid == 4, "full Ghosts (50%) ghosts half of what Accent left, rounded up", d);
   }
 
   /* ---- An older state's counts become the shares that give them --------- */
@@ -344,15 +343,19 @@ int main() {
     std::vector<double> v(ParameterManager::TOTAL_PARAMS, 0.0);
     v[laneParamId(0, LaneParam::HITS)] = 8;   v[laneParamId(0, LaneParam::MUTES)] = 2;
     v[laneParamId(0, LaneParam::ACCENT)] = 3; v[laneParamId(0, LaneParam::GHOSTS)] = 2;
-    v[laneParamId(0, LaneParam::REPEATS)] = 4;
+    v[laneParamId(0, LaneParam::REPEATS)] = 3;
+    v[laneParamId(1, LaneParam::HITS)] = 8;   v[laneParamId(1, LaneParam::REPEATS)] = 6;
     ParameterManager::sharesFromCounts(v.data());
-    auto back = [](double pct, int n) { return n <= 0 ? 0 : (int)lround(lround(pct) * n / 100.0); };
-    const int m = back(v[laneParamId(0, LaneParam::MUTES)], 7), playing = 8 - m;
+    auto back = [](double pct, int n) { return seabed::shareOf((int)lround(pct), n); };
+    const int over = back(v[laneParamId(1, LaneParam::REPEATS)], 8);
+    const int m = back(v[laneParamId(0, LaneParam::MUTES)], 8), playing = 8 - m;
     const int a = back(v[laneParamId(0, LaneParam::ACCENT)], playing);
     const int g = back(v[laneParamId(0, LaneParam::GHOSTS)], playing - a);
     const int f = back(v[laneParamId(0, LaneParam::REPEATS)], playing);
-    char d[96]; snprintf(d, sizeof d, "8 hits: mutes %d, accent %d, ghosts %d, flam %d (want 2 3 2 4)", m, a, g, f);
-    check(m == 2 && a == 3 && g == 2 && f == 4, "an older state's counts load as the same counts", d);
+    char d[96]; snprintf(d, sizeof d, "8 hits: mutes %d, accent %d, ghosts %d, flam %d (want 2 3 2 3)", m, a, g, f);
+    check(m == 2 && a == 3 && g == 2 && f == 3, "an older state's counts load as the same counts", d);
+    snprintf(d, sizeof d, "flam 6 of 8 loads as %d", over);
+    check(over == 4, "and a count past half loads as half", d);
   }
 
   /* ---- Mutes rest evenly, counted from the last hit (Brian, 2026-12-10) ---- */
