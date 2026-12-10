@@ -214,7 +214,9 @@
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  /* Selected reads in the value ink, bold, on the raised fill: the weight and
+     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
@@ -275,14 +277,16 @@
      A dropdown, styled to belong: appearance cleared (a native <select> keeps
      its platform chrome otherwise, the same trap the lane buttons hit), with
      the caret drawn as a border triangle rather than an image. */
-  /* 12px, not the interface's 10px value size. This popup is drawn by the OS
-     OUTSIDE the page, so it does not scale with the plugin -- 10px there is
-     10 real pixels however large the window is, which is too small to read. */
+  /* The box reads at the value size, like every other value (Brian,
+     2026-12-10). Its options stay 12px: the popup is drawn by the OS OUTSIDE
+     the page and does not scale with the plugin, so 10px there would be 10
+     real pixels however large the window is. */
   .sb-select{appearance:none;-webkit-appearance:none;
-    font-family:var(--mono);font-size:12px;color:var(--ink);
+    font-family:var(--mono);font-size:var(--value);color:var(--ink);
     background:var(--inset);border:1px solid var(--line);
     border-radius:var(--radius-part);padding:3px 20px 3px 7px;
     cursor:pointer;width:max-content}
+  .sb-select option{font-size:12px}
   .sb-select:hover{color:var(--on);border-color:var(--ink-faint)}
   .sb-select:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   .sb-selectwrap{position:relative;display:inline-flex;align-items:center}
@@ -376,7 +380,7 @@
   .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
@@ -493,7 +497,6 @@
     background-color:var(--sunk)}
   .lname{width:90px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);display:flex;align-items:center}
-  .lname span{opacity:.75}
   .lglyph{width:9px;height:9px;flex:none}
   /* Step grid across all 32 columns, stronger every 4. It reads through the
      half-transparent tail so the greyed steps still look like steps.
@@ -527,9 +530,8 @@
      not by an icon repeated on all six rows. */
   /* No opacity on the row: it dimmed the voice mark along with the text, and
      a 62%-opacity saturated colour on this ground goes muddy rather than quiet.
-     The text is muted on its own by `.lname span` below, so the mark can sit at
-     full strength -- it is 9px, and it is the thing that says which voice the
-     row belongs to. */
+     The text and the mark both sit at full strength now (Brian, 2026-12-10):
+     the only see-through text left is the ruler past the loop end. */
   /* The labels are a region, not text floating in the same ground as the grid:
      a darker strip flush to the panel edge, with a hairline against the track.
      The sequence then reads as labels AND timeline rather than as one

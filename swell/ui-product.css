@@ -43,7 +43,7 @@
   .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
@@ -160,7 +160,6 @@
     background-color:var(--sunk)}
   .lname{width:90px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);display:flex;align-items:center}
-  .lname span{opacity:.75}
   .lglyph{width:9px;height:9px;flex:none}
   /* Step grid across all 32 columns, stronger every 4. It reads through the
      half-transparent tail so the greyed steps still look like steps.
@@ -194,9 +193,8 @@
      not by an icon repeated on all six rows. */
   /* No opacity on the row: it dimmed the voice mark along with the text, and
      a 62%-opacity saturated colour on this ground goes muddy rather than quiet.
-     The text is muted on its own by `.lname span` below, so the mark can sit at
-     full strength -- it is 9px, and it is the thing that says which voice the
-     row belongs to. */
+     The text and the mark both sit at full strength now (Brian, 2026-12-10):
+     the only see-through text left is the ruler past the loop end. */
   /* The labels are a region, not text floating in the same ground as the grid:
      a darker strip flush to the panel edge, with a hairline against the track.
      The sequence then reads as labels AND timeline rather than as one

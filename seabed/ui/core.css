@@ -203,7 +203,9 @@
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  /* Selected reads in the value ink, bold, on the raised fill: the weight and
+     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
@@ -264,14 +266,16 @@
      A dropdown, styled to belong: appearance cleared (a native <select> keeps
      its platform chrome otherwise, the same trap the lane buttons hit), with
      the caret drawn as a border triangle rather than an image. */
-  /* 12px, not the interface's 10px value size. This popup is drawn by the OS
-     OUTSIDE the page, so it does not scale with the plugin -- 10px there is
-     10 real pixels however large the window is, which is too small to read. */
+  /* The box reads at the value size, like every other value (Brian,
+     2026-12-10). Its options stay 12px: the popup is drawn by the OS OUTSIDE
+     the page and does not scale with the plugin, so 10px there would be 10
+     real pixels however large the window is. */
   .sb-select{appearance:none;-webkit-appearance:none;
-    font-family:var(--mono);font-size:12px;color:var(--ink);
+    font-family:var(--mono);font-size:var(--value);color:var(--ink);
     background:var(--inset);border:1px solid var(--line);
     border-radius:var(--radius-part);padding:3px 20px 3px 7px;
     cursor:pointer;width:max-content}
+  .sb-select option{font-size:12px}
   .sb-select:hover{color:var(--on);border-color:var(--ink-faint)}
   .sb-select:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   .sb-selectwrap{position:relative;display:inline-flex;align-items:center}
