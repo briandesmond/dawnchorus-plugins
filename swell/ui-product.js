@@ -104,15 +104,17 @@ function setIndication(){ /* nothing to draw */ }
 /* Whether an MTS-ESP master is answering, for the status line in the
    MTS-ESP submenu. Read when the menu opens, so it is never stale.
    Three states (Brian, 2026-12-10): off reads "Not connected" and on with no
-   master "No master found", both grey; on and answering reads "Connected" in
-   the normal text colour. All three are information, not choices, so none
-   of them can be clicked. */
+   master "No master found", on and answering "Connected". All three are
+   information, not choices, so all three are disabled entries, which macOS
+   draws grey. Brian asked for "Connected" in the normal colour; macOS greys
+   a disabled entry whatever colour it is given, and he chose to keep the
+   system's way over an enabled entry that does nothing (2026-12-10). */
 let tuningConnected = 0;
 function setTuning(connected){ tuningConnected = connected; }
 function tuningStatus(){
   if (Math.round(state[P.MTS_ENABLE]) === 0) return { title: "Not connected", disabled: true };
   if (!tuningConnected) return { title: "No master found", disabled: true };
-  return { title: "Connected", disabled: true, strong: true };
+  return { title: "Connected", disabled: true };
 }
 window.Swell = Swell;
 
