@@ -45,6 +45,8 @@ add state   "saves, reloads, and never reports failure to the host"
 add off     "a switched-off voice closes out its notes"
 add perloop "Re-roll throws the randoms, never Mutes"
 add regress "every problem you reported, still fixed"
+add golden  "factory presets play what they did; old files load right"
+add graph   "the graph draws what the engine plays (headless Chrome)"
 add banks   "preset banks are distinct and downbeat-anchored"
 add blk     "no event is scheduled past its buffer"
 add loop    "chance is re-drawn each pass"
@@ -57,6 +59,14 @@ pass=0; fail=0; failed=""
 AUDIT=0
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal" || AUDIT=1
 "$R/../seabed/tools/parity" || AUDIT=1
+# The shared queue every count control uses: nested, even, downbeat-safe.
+if c++ -std=c++17 -O1 -o queue "$R/../seabed/tools/queue.cpp" -I"$R/../seabed/include" 2>/dev/null; then
+  ./queue > out.queue; q=$?
+  if [ $q = 0 ]; then echo "  OK    the shared queue: nested, even, downbeat-safe for 2..32 hits"
+  else cat out.queue; AUDIT=1; fi
+else echo "  FAIL  the shared queue check did not build"; AUDIT=1; fi
+# Every note on its grid line, at five window sizes, 1x and 2x (headless Chrome).
+python3 "$R/../seabed/tools/align.py" "$R" || AUDIT=1
 cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
 echo
 
@@ -109,6 +119,8 @@ for i in "${!NAMES[@]}"; do
   if [ "$rc" = "0" ]; then printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "pass"; pass=$((pass+1))
   else printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "FAIL ($rc)"; fail=$((fail+1)); failed="$failed $t"; fi
 done
+# What a failed harness said, so CI's log shows why and not just that.
+for t in $failed; do [ -f "out.$t" ] && { echo; echo "== $t"; grep -v "^  ok " "out.$t" | head -40; }; done
 printf '%.0s-' {1..76}; echo
 echo "$pass passed, $fail failed${failed:+ :$failed}"
 # Exit non-zero on any failure, audits included, so CI can tell. It used to

@@ -199,11 +199,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // WHICH hits flam is the shared nested queue from the downbeat -- the same
   // chooser as Accent, so "3 of 8" means three evenly spread hits double.
   //
-  // WHERE the second attack lands is the Timing knob, and it is a centre, not
-  // a position: a Weyl walk on the step spreads each flam a little either side
-  // of it, so no two flams in a bar are the same length. 0% is a tight grace
-  // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
-  // burst with the count drawn at random, which is a roll, not a flam.
+  // WHERE the second attack lands is the Timing knob, exactly: 15% to 50% of
+  // the step. It was a centre that a Weyl walk spread +/-15%, so a flam at 50%
+  // split off-centre and the readout lied (Brian, 2026-12-10).
   // Flam starts on the downbeat like Accent, so flams land on strong hits.
   const bool flam = seabed::nestedTake(shareOf(ln.repeats, playing), k, ord, 0,
                                        [&](int x) { return !muted(x); });
@@ -219,10 +217,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const double half  = 0.5 * stepSamples;
     const double floor = FLAM_MIN * stepSamples;
     const double t     = ln.flamTime / 100.0;
-    const double centre = floor + (half - floor) * t;
-    const double w = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, pos)) * 2.0 - 1.0;
-    split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
+    split = std::clamp(floor + (half - floor) * t, floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
 #ifdef SHOAL_TRACE
@@ -251,13 +246,14 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     // Accent first, then Random spreads around whatever that gave. Swell's
     // Random Velocity, brought over whole: evenly spread rather than hashed, so
     // the amount you dial is the range you actually hear used instead of a
-    // range the draws happen to clump in.
+    // range the draws happen to clump in. Keyed on the HIT (pos), not the
+    // attack, so both halves of a flam share one velocity.
     int vel = hard  ? ln.velocity + 30
             : ghost ? std::max(1, static_cast<int>(std::lround(ln.velocity * 0.35)))
             :         ln.velocity;
     if (ln.randVel > 0) {
       const double w = weyl01(WEYL_A, weylIndex(
-          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos + r)) * 2.0 - 1.0;
+          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos)) * 2.0 - 1.0;
       vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
     }
     const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));

@@ -247,7 +247,7 @@ int main() {
   }
 
 
-  /* ---- Flam: a double, spread Euclidean, split by Weyl ------------------- */
+  /* ---- Flam: a double, nested from the downbeat, split exactly at Timing -- */
   {
     auto flamsFor = [&](int count, int timing, std::vector<long>& gaps) {
       Engine e; e.setSampleRate(48000);
@@ -274,8 +274,36 @@ int main() {
     snprintf(d, sizeof d, "%d hits alone, %d with 3 flams, %d doubles", plain, withFlam, (int)g.size());
     check(withFlam == plain + 3 && (int)g.size() == 3,
           "Flam 3 of 8 adds exactly three second attacks, never a burst", d);
-    bool varied = g.size() > 1 && (g[0] != g[1] || g[1] != g[2]);
-    check(varied, "and Weyl spreads them so no two flams are the same length");
+    /* Timing is exact (Brian, 2026-12-10: at 50% some flams split
+       off-centre): every flam at a setting has the same gap. */
+    std::vector<long> mid;
+    flamsFor(4, 50, mid);
+    bool same = !mid.empty();
+    for (long x : mid) same = same && std::labs(x - mid[0]) <= 1;
+    snprintf(d, sizeof d, "%d flams, gaps %ld..%ld (want 1950: 32.5%% of 6000)", (int)mid.size(),
+             mid.empty() ? 0 : *std::min_element(mid.begin(), mid.end()),
+             mid.empty() ? 0 : *std::max_element(mid.begin(), mid.end()));
+    check(same && std::labs(mid[0] - 1950) <= 1, "every flam splits exactly where Timing says", d);
+    /* Both halves of a flam are one hit: one velocity, even with Random up. */
+    {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::REPEATS)] = 50;
+      v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 100;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));
+      std::vector<std::pair<long,int>> ons;
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& n : out) if (n.on && n.key == 36) ons.push_back({(long)i * 128 + n.sampleOffset, n.velocity});
+      }
+      int pairs = 0, differ = 0;
+      for (size_t i = 1; i < ons.size(); i++)
+        if (ons[i].first - ons[i-1].first < 4000) { pairs++; if (ons[i].second != ons[i-1].second) differ++; }
+      snprintf(d, sizeof d, "%d flams, %d with two velocities", pairs, differ);
+      check(pairs >= 2 && differ == 0, "both attacks of a flam share one velocity", d);
+    }
     std::vector<long> tight, wide;
     flamsFor(3, 0, tight); flamsFor(3, 100, wide);
     long tAvg = 0, wAvg = 0;

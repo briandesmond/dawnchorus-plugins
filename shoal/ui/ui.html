@@ -2083,13 +2083,11 @@ function paint(){
         const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !muted(x) && !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of the playing hits, nested.
-           Where the split falls: the Timing centre, spread by a Weyl walk. */
+           Where the split falls: exactly the Timing, 15% to 50% of the step. */
         const flam = nestedTake(F.nFlam, F.k, ord, 0, x => !muted(x));
         let split = 0;
         if (flam){
-          const centre = 0.15 + 0.35 * (F.flamTime / 100);   /* engine.cpp FLAM_MIN .. half */
-          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
-          split = Math.max(0.15, Math.min(0.5, centre * (1 + 0.15 * w)));
+          split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
         }
         const reps = flam ? 2 : 1;
 
@@ -2117,12 +2115,14 @@ function paint(){
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
-          let vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
+          /* Unclamped until after Random, as engine.cpp: a loud lane's accent
+             is 127 only once Random has had its say. */
+          let vel = hard ? baseVel + 30 : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
           // Random spreads around whatever Accent or Ghosts gave, exactly as
           // engine.cpp does it -- same stream, same slope, same +/-45 range.
           // Without this the knob moved what you HEARD and nothing you SAW.
           if (F.randVel > 0)
-            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos + r)) * 2 - 1) * (F.randVel / 100) * 45);
+            vel += Math.trunc((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.

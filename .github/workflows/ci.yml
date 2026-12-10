@@ -65,10 +65,18 @@ jobs:
             done
           done
 
+      # The graph and grid-alignment checks run inside the real ui.html in
+      # headless Chrome, which this image has. Here a missing Chrome is a
+      # failure, not a skip. A golden failure means a factory preset now plays
+      # differently: ask before accepting it (tools/golden <bundle> --update).
       - name: Swell checks
         run: swell/tools/run-tests
+        env:
+          HARNESS_REQUIRE_BROWSER: "1"
       - name: Shoal checks
         run: shoal/tools/run-tests
+        env:
+          HARNESS_REQUIRE_BROWSER: "1"
 
       - name: Fetch clap-validator
         env:

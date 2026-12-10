@@ -10,3 +10,5 @@ tools/*
 !tools/*.py
 !tools/run-tests
 !tools/release
+!tools/*.js
+!tools/golden.txt
