@@ -139,6 +139,7 @@ public:
   static int legacyKey(const char* key, double& v);
   // A whole state (indexed values) from before shares: every lane converted.
   static void sharesFromCounts(double* values);
+  static void emptyLanesMuted(double* values);   // hits 0 -> 1 hit, muted
 
 private:
   static void initialize();

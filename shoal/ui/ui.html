@@ -1338,7 +1338,8 @@ const STREAM = { ACCENT:1, DRIFT:2, REPEATS:3, FLAM_TIME:4, RAND_VEL:5, HUMANIZE
    the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
    src/parameters.cpp. */
 const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
-const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
+const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 1];
+const DEFAULT_MUTE = [ 0, 0, 0, 0, 0, 0, 0, 1];   /* the ride starts silent */
 const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
 const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 
@@ -1346,7 +1347,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:1  },   /* 0  mute     */
   {def:0,   lo:0,  hi:1  },   /* 1  solo     */
   {def:36, lo:0,  hi:127},   /* 2  note     */
-  {def:8,   lo:0,  hi:32 },   /* 3  hits     */
+  {def:8,   lo:1,  hi:32 },   /* 3  hits: 1 up; an empty lane is a muted one */
   {def:0,   lo:0,  hi:50},   /* 4  mutes: % of the hits, 0..50 */
   {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
   {def:0,   lo:0,  hi:50},   /* 6  repeats: % of the hits that play, 0..50 */
@@ -1381,6 +1382,7 @@ for (let L = 0; L < LANES; L++)
     let def = s.def;
     if (p === LP.NOTE)   def = DEFAULT_NOTE[L];
     if (p === LP.HITS)   def = DEFAULT_HITS[L];
+    if (p === LP.MUTE)   def = DEFAULT_MUTE[L];
     if (p === LP.ROTATE) def = DEFAULT_ROT[L];
     PARAMS.push({min:s.lo, max:s.hi, def});
   });

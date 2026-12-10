@@ -174,14 +174,27 @@ int Presets::indexOf(const char* loadKey) {
   return -1;
 }
 
+// A preset says which lanes play: Hits 0 in the table is a lane switched off,
+// which is now 1 hit, muted (Brian, 2026-12-10). So a preset sets every lane's
+// Mute -- on for its empty lanes, off for the rest -- or browsing presets would
+// leave a lane muted by the last one.
+static void muteEmptyLanes(double* values) { ParameterManager::emptyLanesMuted(values); }
+
 bool Presets::apply(uint32_t index, double* values, size_t count) {
   if (index >= ROW_COUNT || !values || count < ParameterManager::TOTAL_PARAMS) return false;
-  return eachValue(ROWS[index], [&](const char* key, double v) {
+  const bool ok = eachValue(ROWS[index], [&](const char* key, double v) {
     const int k = indexOfKey(key);
     if (k < 0) return false;
-    values[k] = clampTo(k, v);
+    values[k] = v;                      // clamped below, after the empty lanes
     return true;
   });
+  if (!ok) return false;
+  for (int L = 0; L < LANES; L++)       // a factory preset decides every Mute
+    values[laneParamId(L, LaneParam::MUTE)] = 0.0;
+  muteEmptyLanes(values);
+  for (int k = 0; k < static_cast<int>(ParameterManager::TOTAL_PARAMS); k++)
+    values[k] = clampTo(k, values[k]);
+  return true;
 }
 
 const char* Presets::fileExtension() { return "shoal"; }
@@ -248,10 +261,11 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     int k = ParameterManager::legacyKey(line, v);   // an older file's laneN.rate
     if (k < 0) k = indexOfKey(line);    // unknown ids are skipped, never misplaced
     if (k >= 0 && static_cast<size_t>(k) < count)
-      values[k] = counts ? v : clampTo(k, v);
+      values[k] = v;                    // clamped below, once every value is in
   }
-  if (counts && values && count >= static_cast<size_t>(ParameterManager::TOTAL_PARAMS)) {
-    ParameterManager::sharesFromCounts(values);
+  if (values && count >= static_cast<size_t>(ParameterManager::TOTAL_PARAMS)) {
+    if (counts) ParameterManager::sharesFromCounts(values);
+    muteEmptyLanes(values);
     for (size_t k = 0; k < static_cast<size_t>(ParameterManager::TOTAL_PARAMS); k++)
       values[k] = clampTo(static_cast<int>(k), values[k]);
   }

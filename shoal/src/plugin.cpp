@@ -372,6 +372,7 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
       if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
   if (counts) ParameterManager::sharesFromCounts(next.data());
+  ParameterManager::emptyLanesMuted(next.data());
   return true;
 }
 

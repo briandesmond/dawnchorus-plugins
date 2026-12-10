@@ -44,7 +44,7 @@ void ParameterManager::initializeParams() {
 
   set(ParamID::MOVEMENT_SHAPE,        "movement.shape",       "Wave",          "Waves",     0.0,  0.0,  47.0, true);
   set(ParamID::MOVEMENT_ON,           "movement.on",          "Waves On",      "Waves",     1.0,  0.0,   1.0, true);
-  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",     1.0,  0.1,   1.0, false);
+  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",     1.0,  1.0 / 32, 1.0, false);   // 1 of 32 up (Brian, 2026-12-10; was 0.1, 3 hits)
   set(ParamID::WAVE_DRIFT,            "movement.drift",       "Rotate",        "Motion",    0.0, -1.0,   1.0, true);
   // Eight, not sixty-four. This stopped being a seed when the chance controls
   // stopped being scatterings: it is a ROTATION now, and 64 of those was both

@@ -24,7 +24,9 @@ bool ready = false;
 // Not a rule: every lane's note is a parameter. But a first open should make a
 // recognisable beat on any GM-mapped kit rather than eight copies of C1.
 constexpr uint8_t DEFAULT_NOTE[LANES] = { 36, 37, 38, 39, 42, 45, 46, 51 };
-constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  0 };
+constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  1 };
+// The ride starts silent, as it did when it started with 0 hits.
+constexpr int     DEFAULT_MUTE[LANES] = {  0,  0,  0,  0,  0,  0,  0,  1 };
 constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
 // GM's own names, so a lane says what it will hit on a standard kit.
 constexpr const char* LANE_NAME[LANES] = {
@@ -38,7 +40,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "mute",     "Mute",      0,   0,   1,   true  },
   { "solo",     "Solo",      0,   0,   1,   true  },
   { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
-  { "hits",     "Hits",      8,   0,  32,   true  },
+  { "hits",     "Hits",      8,   1,  32,   true  },   // 1 up: an empty lane is a muted one (Brian, 2026-12-10)
   // Mutes, Flam Count, Accent and Ghosts are percent knobs, 0..50% of the
   // hits each can take (seabed::shareOf). They were counts 0..32 until 2026-12-10;
   // ParameterManager::sharesFromCounts converts an older state.
@@ -105,6 +107,7 @@ void ParameterManager::initialize() {
       switch (static_cast<LaneParam>(p)) {
         case LaneParam::NOTE:   def = DEFAULT_NOTE[L]; break;
         case LaneParam::HITS:   def = DEFAULT_HITS[L]; break;
+        case LaneParam::MUTE:   def = DEFAULT_MUTE[L]; break;
         case LaneParam::ROTATE: def = DEFAULT_ROT[L];  break;
         default: break;
       }
@@ -249,6 +252,16 @@ void ParameterManager::sharesFromCounts(double* v) {
         at(LaneParam::REPEATS), at(LaneParam::ACCENT), at(LaneParam::GHOSTS));
     at(LaneParam::MUTES) = s.mutes;  at(LaneParam::REPEATS) = s.flam;
     at(LaneParam::ACCENT) = s.accent; at(LaneParam::GHOSTS) = s.ghosts;
+  }
+}
+
+// Hits starts at 1 (Brian, 2026-12-10). A lane saved with 0 hits was a lane
+// switched off, so it loads as 1 hit, muted: it stays silent, and unmuting it
+// gives the one hit the knob shows.
+void ParameterManager::emptyLanesMuted(double* v) {
+  for (int L = 0; L < LANES; L++) {
+    double& hits = v[laneParamId(L, LaneParam::HITS)];
+    if (hits < 0.5) { hits = 1.0; v[laneParamId(L, LaneParam::MUTE)] = 1.0; }
   }
 }
 
