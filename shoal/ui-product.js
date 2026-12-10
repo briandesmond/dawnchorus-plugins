@@ -375,18 +375,20 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-/* Settings: Note Map and Interface Size. Shoal always follows the song and has
+/* Settings: MIDI Preset and Interface Size. Shoal always follows the song and has
    no tuning, so it has no Playback or MTS-ESP section. Realign used to sit here; see
    Global::REALIGN in parameters.h for why it went. */
-/* Note Map: lays the eight notes out for a drum instrument. Not a parameter:
+/* MIDI Preset (was "Note Map"): lays the eight notes out for a drum instrument. Not a parameter:
    it sets the lane notes and nothing else, and reads "Custom" once a note no
    longer matches a map. The plugin remembers the last pick, and a new Shoal
    starts on it (UserPrefs::noteMap). */
-const setNotes = Seabed.settingsGroup("Note Map");
+const setNotes = Seabed.settingsGroup("MIDI Preset");
 const noteMapCtl = (() => {
   const sel = document.createElement("select");
-  sel.className = "sb-select";
-  sel.setAttribute("aria-label", "Note map");
+  /* sb-keepcase: the presets are names, spelled as their makers spell
+     them (Brian, 2026-12-10), so they are exempt from the all-caps rule. */
+  sel.className = "sb-select sb-keepcase";
+  sel.setAttribute("aria-label", "MIDI preset");
   const custom = document.createElement("option");
   custom.value = "custom"; custom.textContent = "Custom"; custom.hidden = true;
   sel.appendChild(custom);

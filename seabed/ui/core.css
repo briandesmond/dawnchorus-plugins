@@ -89,6 +89,9 @@
      window read as two systems. */
   body{font-variant-numeric:tabular-nums;text-transform:uppercase}
   button,select,input,option{text-transform:inherit}   /* the UA resets them */
+  /* Names spelled as their makers spell them (General MIDI, Microtonic):
+     the one exception to capitals besides sentences (Brian, 2026-12-10). */
+  .sb-keepcase,.sb-keepcase option{text-transform:none}
   .cval .vnum{display:inline-grid;justify-items:end}
   .cval .vnum > *{grid-area:1/1}
   .cval .vghost{visibility:hidden}
