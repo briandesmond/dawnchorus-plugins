@@ -143,7 +143,7 @@ function fmt(id, v){
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
     case P.DIVISION:   return DIV_NAMES[Math.round(v)];
-    case P.SPREAD:     return ["Normal", "\u00B11 oct", "\u00B12 oct"][Math.round(v)];
+    case P.SPREAD:     return String(Math.round(v));   // octaves, bare
     // "k of n", like Hits and Mutes: one of a known number of variants.
     case P.SEED:       return (Math.round(v) + 1) + " of 8";
     // "12 of 32" rather than a percentage: Euclidean is k hits placed in n
@@ -162,8 +162,8 @@ function fmt(id, v){
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
     // the Length handle's business and must not change what Cycle means.
-    case P.WAVE_CYCLE: return ["1/4 grid", "1/2 grid", "1 grid",
-      "2 grids", "3 grids", "4 grids"][Math.round(v)];
+    case P.WAVE_CYCLE: return ["1/4 loop", "1/2 loop", "1 loop",
+      "2 loops", "3 loops", "4 loops"][Math.round(v)];
     case P.RATE:       return "1/" + Math.round(1 / v);
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
     case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";

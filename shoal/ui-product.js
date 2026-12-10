@@ -426,12 +426,11 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
-const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
+const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","3 loops","4 loops"];
 makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
-         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
+         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Forward" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
-         v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
-                return t + (t === "1" ? " loop" : " loops"); },
+         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))],
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
 
 /* Dragging a value that lives inside the lane grid.

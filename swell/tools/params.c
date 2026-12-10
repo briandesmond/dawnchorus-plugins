@@ -72,14 +72,14 @@ int main(int argc, char** argv){
      percentage, a note value, a name -- so a readout that is only digits and a
      dot is a parameter that fell through to the default case. Pattern, Wave,
      Velocity, Seed and Sequence Length are plain numbers by design -- they
-     name a slot or a MIDI value -- and Length and Swing are genuinely
-     numeric. */
+     name a slot or a MIDI value -- and Length is genuinely numeric. Octaves
+     reads 0, 1, 2 by request (Brian, 2026-12-10). */
   {
     int bare = 0; char who[128] = "";
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
       if (inf.id == 0  || inf.id == 2  || inf.id == 5 || inf.id == 7 ||
-          inf.id == 15 || inf.id == 16 || inf.id == 22)
+          inf.id == 9  || inf.id == 15 || inf.id == 16 || inf.id == 22)
         continue;                                  /* numeric on purpose */
       char buf[128];
       const double mid = (inf.min_value + inf.max_value) * 0.5;
@@ -147,8 +147,10 @@ int main(int argc, char** argv){
       { 20, "Off",      "Off"      },   /* Rotate: 0, not the minimum */
       { 20, "Back",     "Back"     },
       {  0, "12",       "12"       },   /* Pattern is one-based on screen */
-      {  9, "+/-1 oct", "+/-1 oct" },   /* Octaves    */
-      { 21, "2 grids",  "2 grids"  },   /* Cycle      */
+      {  9, "1",        "1"        },   /* Octaves    */
+      { 10, "25%",      "25%"      },   /* Spread: full is 50% */
+      { 16, "60%",      "60%"      },   /* Swing      */
+      { 21, "2 loops",  "2 loops"  },   /* Cycle      */
       { 24, "Light",    "Light"    },   /* Appearance is a three-way now */
       { 24, "Dark",     "Dark"     },
       { 24, "System",   "System"   },

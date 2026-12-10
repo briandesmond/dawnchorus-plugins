@@ -12,9 +12,10 @@ static const char* DIVISION_NAMES[]    = {"Straight", "Triplet", "Dotted"};
 // Hoisted so valueToString and stringToValue read from the SAME table. When
 // they were separate lists, text a host round-tripped came back as something
 // else -- see stringToValue.
-static const char* RANGE_NAMES[]       = {"Normal", "+/-1 oct", "+/-2 oct"};
-static const char* CYCLE_NAMES[]       = {"1/4 grid", "1/2 grid", "1 grid",
-                                          "2 grids", "3 grids", "4 grids"};
+static const char* RANGE_NAMES[]       = {"0", "1", "2"};   // octaves, bare (Brian, 2026-12-10)
+// "loop" as Shoal says it: one pass of the 32-step grid (not of Length).
+static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
+                                          "2 loops", "3 loops", "4 loops"};
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
 
