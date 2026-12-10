@@ -905,8 +905,9 @@ const Seabed = (() => {
     return pl >= 0 && pl < n;
   }
 
-  /* Mutes: m of k, nested, never the first hit. Mirrors seabed::nestedMuted. */
-  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedChosen(m, k - 1, k - 1 - ord);
+  /* Mutes: m of k, nested, never the first hit; the queue starts at the last
+     hit and skips the downbeat. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTake(m, k, ord, 1, o => o !== 0);
   /* The first n of k in the queue (rotated by rot) among the hits allowed()
      lets in. Mirrors seabed::nestedTake. */
   function nestedTake(n, k, ord, rot, allowed){

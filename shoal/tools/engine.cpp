@@ -8,6 +8,7 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <string>
 using namespace Shoal;
 
 static int failures = 0;
@@ -352,6 +353,28 @@ int main() {
     const int f = back(v[laneParamId(0, LaneParam::REPEATS)], playing);
     char d[96]; snprintf(d, sizeof d, "8 hits: mutes %d, accent %d, ghosts %d, flam %d (want 2 3 2 4)", m, a, g, f);
     check(m == 2 && a == 3 && g == 2 && f == 4, "an older state's counts load as the same counts", d);
+  }
+
+  /* ---- Mutes rest evenly, counted from the last hit (Brian, 2026-12-10) ---- */
+  /* Both products share seabed::nestedMuted. A count that divides the hits
+     gives the even Euclidean rests; the downbeat always plays. */
+  {
+    struct { int k, m; const char* want; } even[] = {
+      { 16, 1, "xxxxxxxxxxxxxxx." }, { 16, 2, "xxxxxxx.xxxxxxx." },
+      { 16, 4, "xxx.xxx.xxx.xxx." }, { 16, 8, "x.x.x.x.x.x.x.x." },
+      { 8, 2, "xxx.xxx." }, { 8, 4, "x.x.x.x." }, { 12, 4, "xx.xx.xx.xx." } };
+    for (auto& c : even) {
+      char got[33];
+      for (int o = 0; o < c.k; o++) got[o] = seabed::nestedMuted(c.m, c.k, o) ? '.' : 'x';
+      got[c.k] = 0;
+      char what[64], d[96];
+      snprintf(what, sizeof what, "Mutes %d of %d rests evenly", c.m, c.k);
+      snprintf(d, sizeof d, "%s (want %s)", got, c.want);
+      check(std::string(got) == c.want, what, d);
+    }
+    bool downbeat = true;
+    for (int k = 2; k <= 32; k++) for (int m = 0; m < k; m++) downbeat &= !seabed::nestedMuted(m, k, 0);
+    check(downbeat, "Mutes never rests the downbeat", "k 2..32, every count");
   }
 
   /* ---- Nested: a count turned up only ADDS (Brian, 2026-12-10) ----------- */

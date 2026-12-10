@@ -82,11 +82,15 @@ inline bool nestedChosen(int n, int k, int pos) {
 }
 
 // Mutes: m of the k hits, nested, and never the FIRST hit. The queue runs
-// over hits 1..k-1 counted from the end, so the first rest is the last hit and
-// the downbeat always plays. m is at most k-1: full Mutes leaves one standing.
+// over the whole ring of k hits starting at the LAST hit (rot 1 puts queue
+// place 0 on hit k-1) and skips the downbeat, so the first rest is the last
+// hit and m that divides k gives the even Euclidean rests: 4 of 16 rests every
+// 4th hit, 8 of 16 every other. m is at most k-1: full Mutes leaves one.
 // Both products use this, so Mutes acts the same in each (Brian, 2026-12-10).
+template <class Allowed>
+bool nestedTake(int n, int k, int ord, int rot, Allowed allowed);
 inline bool nestedMuted(int m, int k, int ord) {
-  return ord > 0 && ord < k && nestedChosen(m, k - 1, k - 1 - ord);
+  return ord > 0 && ord < k && nestedTake(m, k, ord, 1, [](int o) { return o != 0; });
 }
 
 // Is hit `ord` among the first n of the k in the queue (rotated by rot),
