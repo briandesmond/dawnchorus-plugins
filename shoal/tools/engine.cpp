@@ -432,6 +432,61 @@ int main() {
     check(bad == 0, "Mutes only silences hits: the rest keep accent, ghost and flam", d);
   }
 
+  /* ---- A host loop wrap does not play a flam's grace twice --------------
+     Brian, 2026-12-10: with the DAW looping, the downbeat flam played THREE
+     attacks every pass after the first. The grace went early, at the end of
+     the loop; the host then jumped back, which dropped the "grace played"
+     note, so the loop start played a fallback grace as well. And a loop
+     shorter than the pattern played the grace of the step PAST its end,
+     which never comes. Each wrap must sound exactly like the loop's start
+     on the first pass: the same attacks, no more. Loops of two patterns, of
+     one bar, one starting mid-pattern, and one ending off the step grid
+     (its wrap falls inside a block; the others at a block boundary). A host
+     that does not report its loop can only be followed after the jump: the
+     grace at the end still sounds, and the hit it lands on is its main. */
+  {
+    struct HostLoop { double start, end; const char* name; };
+    const HostLoop loops[] = { { 0.0, 16.0, "two patterns" }, { 0.0, 4.0, "one bar" },
+                               { 2.0, 6.0, "mid-pattern" }, { 0.0, 4.1, "off the grid" } };
+    for (int known = 1; known >= 0; known--) {
+      int bad = 0; char d[128] = "every wrap sounds like the first pass";
+      for (const HostLoop& hl : loops) {
+        if (!known && hl.start != 0.0) continue;   // no way to know where it goes
+        Engine e; e.setSampleRate(48000);
+        auto v = defaults();
+        v[laneParamId(0, LaneParam::HITS)] = 16;
+        v[laneParamId(0, LaneParam::REPEATS)] = 20;
+        v[laneParamId(0, LaneParam::FLAM_TIME)] = 40;
+        const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+        const double len = hl.end - hl.start;
+        const long passBlocks = std::lround(len / bpb) + 1;
+        std::vector<long> ons;      // in beats-from-start * samples, unwrapped
+        double beat = hl.start; long t = 0;
+        for (long i = 0; i < passBlocks * 5; i++) {
+          e.readParams(v.data()); out.clear();
+          e.process(128, tempo, beat, true, out, known == 1, hl.start, hl.end);
+          for (const Note& n : out) if (n.on && n.key == 36) ons.push_back(t + n.sampleOffset);
+          t += 128;
+          // Whole samples, so the wrap lands exactly on the loop start.
+          const long lenS = std::lround(len * 48000.0 * 60.0 / tempo);
+          beat = hl.start + static_cast<double>(((i + 1) * 128) % lenS) * tempo / 60.0 / 48000.0;
+        }
+        const double passSamples = len * 48000.0 * 60.0 / tempo;
+        int first = 0;
+        for (long x : ons) if (x < 3000) first++;
+        for (int L = 1; L < 4; L++) {
+          const double w = L * passSamples;
+          int c = 0;
+          for (long x : ons) if (x >= w - 2000 && x < w + 3000) c++;
+          if (c != first && !bad++)
+            snprintf(d, sizeof d, "%s, wrap %d: %d attacks, first pass %d", hl.name, L, c, first);
+        }
+      }
+      check(bad == 0, known ? "a host loop wrap plays a flam's grace once, for the step it goes to"
+                            : "and with a host that does not report its loop", d);
+    }
+  }
+
   /* ---- An older state's counts become the shares that give them --------- */
   {
     std::vector<double> v(ParameterManager::TOTAL_PARAMS, 0.0);
@@ -657,7 +712,10 @@ int main() {
           if (!n.on || n.key != 36) continue;
           double at = b + n.sampleOffset * bps;
           int pp = pass;
-          if (at >= hi) { at -= hi; pp++; }
+          // A flam's grace plays early, so the one for the next pass's
+          // downbeat sounds just before this pass ends: half a step back
+          // still counts as the next pass.
+          if (at >= hi - 0.125) { at -= hi; pp++; }
           if (pp < passes)
             out2[pp].push_back({ std::lround(at * 4.0 * 1000.0), n.velocity });
         }
@@ -669,8 +727,13 @@ int main() {
     int maxPlain = 0, maxLooped = 0;
     collect(false, 1, plain, maxPlain);
     collect(true, 4, looped, maxLooped);
+    // The first pass plays like an unlooped run; every later pass like the
+    // second (its downbeat flam has its grace early, from the loop end, where
+    // the first after play has none before it).
     int bad = 0;
-    for (auto& p : looped) if (p != plain[0]) bad++;
+    if (looped[0] != plain[0]) bad++;
+    for (int p = 1; p < 4; p++)
+      if (looped[p] != looped[1] || looped[p].size() != plain[0].size()) bad++;
     char d[128];
     snprintf(d, sizeof d, "%d of 4 passes differ; %zu notes a pass", bad, plain[0].size());
     check(!plain[0].empty() && bad == 0, "a host loop plays every pass exactly like the first", d);
