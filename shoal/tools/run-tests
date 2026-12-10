@@ -21,6 +21,8 @@ add presets "eight files, discovered, named, loadable, and different"
 add appearance "your theme opens every Shoal; projects and presets cannot change it"
 add golden  "factory presets play what they did; old files load right"
 add graph   "the graph draws what the engine plays (headless Chrome)"
+add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
+add fuzz    "ten minutes of random knobs and transport: no hung notes"
 
 # The two audits: what the interface promises, and what the format expects.
 AUDIT=0

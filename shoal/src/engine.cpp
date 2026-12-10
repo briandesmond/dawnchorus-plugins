@@ -94,7 +94,7 @@ void Engine::readParams(const double* v) {
 void Engine::closeLane(int lane, int32_t offset, std::vector<Note>& out) {
   LaneState& s = st[lane];
   if (s.noteId < 0) return;
-  out.push_back(Note{ s.key, 0, s.noteId, 0, offset, false });
+  out.push_back(Note{ s.key, 0, s.noteId, 0, offset, false, static_cast<int8_t>(lane) });
   s.noteId = -1;
   s.remaining = 0.0;
 }
@@ -230,17 +230,23 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const double gate = flam ? std::max(1.0, split * stepSamples * 0.9)
                            : std::max(1.0, stepSamples * 0.5);
 
+  // Humanize moves the whole HIT late, both attacks of a flam together. It used
+  // to move only the first, so a late enough first attack landed after the
+  // second: the pair played backwards, and the second's note-off for the
+  // first came before the first had started (found by the fuzz test).
+  int32_t late = 0;
+  if (ln.humanize > 0) {
+    // Low-discrepancy jitter, never negative: a note may only ever be late,
+    // because early would mean scheduling before the block it belongs to.
+    const double h = weyl01(WEYL_B, weylIndex(
+        static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
+    late = static_cast<int32_t>(
+        std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
+  }
   for (int r = 0; r < reps; r++) {
-    int32_t at = offset + (r == 0 ? 0 :
+    const int32_t at = offset + late + (r == 0 ? 0 :
         static_cast<int32_t>(std::lround(split * stepSamples)));
-    if (r == 0 && ln.humanize > 0) {
-      // Low-discrepancy jitter, never negative: a note may only ever be late,
-      // because early would mean scheduling before the block it belongs to.
-      const double h = weyl01(WEYL_B, weylIndex(
-          static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
-      at += static_cast<int32_t>(
-          std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
-    }
+    if (r == 0) retireLane(lane, at, out);
     if (r > 0 || s.noteId >= 0) closeLane(lane, at, out);
 
     // Accent first, then Random spreads around whatever that gave. Swell's
@@ -260,11 +266,74 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
     s.remaining = static_cast<double>(at - offset) + gate;   // from the attack, which may be late
-    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true });
+    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true, static_cast<int8_t>(lane) });
+  }
+}
+
+// A lane fires again before its last hit has played out: a flam's second
+// attack or a humanized note still scheduled past this one (fast Speed, a
+// Length or Speed change mid-step). Whatever of that hit lies AFTER the new
+// attack must not happen: its note-offs come now, its note-ons never. A
+// dropped note-on was the lane's note, so forget it, or the new attack would
+// close a note that never started while the one sounding hung. Found by the
+// fuzz test.
+void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out) {
+  LaneState& s = st[lane];
+  // Note-ons first: each one dropped never sounded, so its note-off (if one is
+  // scheduled too) must go with it. A lane has at most a flam's worth.
+  int32_t gone[8]; int nGone = 0;
+  auto isGone = [&](int32_t id) {
+    for (int g = 0; g < nGone; g++) if (gone[g] == id) return true;
+    return false;
+  };
+  auto drop = [&](const Note& n) {
+    if (n.noteId == s.noteId) { s.noteId = -1; s.remaining = 0.0; }
+    if (nGone < 8) gone[nGone++] = n.noteId;
+  };
+  // Pending notes are already counted from the start of the NEXT block.
+  auto later = [&](const Note& n, bool pend) {
+    return n.lane == lane && n.sampleOffset + (pend ? curFrames : 0) > at;
+  };
+  for (size_t i = 0; i < out.size();)
+    if (out[i].on && later(out[i], false)) { drop(out[i]); out[i] = out.back(); out.pop_back(); }
+    else i++;
+  for (size_t i = 0; i < pending.size();)
+    if (pending[i].on && later(pending[i], true)) { drop(pending[i]); pending[i] = pending.back(); pending.pop_back(); }
+    else i++;
+  // Then the note-offs: with their note-on gone, gone too; else they come now.
+  for (size_t i = 0; i < out.size();) {
+    Note& n = out[i];
+    if (n.on || n.lane != lane) { i++; continue; }
+    if (isGone(n.noteId)) { out[i] = out.back(); out.pop_back(); continue; }
+    if (n.sampleOffset > at) n.sampleOffset = at;
+    i++;
+  }
+  for (size_t i = 0; i < pending.size();) {
+    Note n = pending[i];
+    if (n.on || n.lane != lane) { i++; continue; }
+    if (!isGone(n.noteId)) { n.sampleOffset = at; out.push_back(n); }
+    pending[i] = pending.back(); pending.pop_back();
   }
 }
 
 void Engine::allNotesOff(std::vector<Note>& out) {
+  // Notes scheduled for a later block first. A pending note-off closes a note
+  // that IS sounding (a flam's first attack, cut by its second): send it now.
+  // A pending note-on never sounded: drop it, and forget it as the lane's
+  // note, or closeLane would send an off for a note that never started while
+  // the one actually sounding hung forever. The fuzz test found this: a
+  // transport jump or stop just before a flam's second attack left a note on.
+  for (const Note& n : pending) {
+    if (n.on) {
+      for (int L = 0; L < LANES; L++)
+        if (st[L].noteId == n.noteId) { st[L].noteId = -1; st[L].remaining = 0.0; }
+      continue;
+    }
+    bool started = true;                  // its note-on is not still waiting
+    for (const Note& m : pending) if (m.on && m.noteId == n.noteId) started = false;
+    if (started) { Note now = n; now.sampleOffset = 0; out.push_back(now); }
+  }
+  pending.clear();
   for (int L = 0; L < LANES; L++) closeLane(L, 0, out);
 }
 
@@ -272,6 +341,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
                      bool haveBeats, std::vector<Note>& out, bool loop,
                      double loopStart, double loopEnd) {
   if (tempo <= 0.0) tempo = 120.0;
+  curFrames = static_cast<int32_t>(frames);
   const double bps = tempo / 60.0 / sampleRate;         // beats per sample
   const double gridBeats = std::max(1e-6,
       static_cast<double>(globalRate) * static_cast<double>(divisionF));
@@ -280,10 +350,8 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   // A jump in the timeline -- RTZ, a relocate, a loop wrap -- makes every
   // scheduled note a note from somewhere else. Drop them and close what
   // sounds; the new position fires its own.
-  if (haveLast && std::fabs(songBeats - lastBeats) > gridBeats) {
-    pending.clear();
-    allNotesOff(out);
-  }
+  if (haveLast && std::fabs(songBeats - lastBeats) > gridBeats)
+    allNotesOff(out);          // drops what was scheduled, closes what sounds
   // Notes held from earlier blocks: emit the ones that fall in this block,
   // move the rest one block closer.
   for (size_t i = 0; i < pending.size();) {

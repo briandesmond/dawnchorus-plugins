@@ -62,6 +62,7 @@ private:
   void fireLaneStep(int lane, int32_t offset, double stepSamples,
                     std::vector<Note>& out);
   void closeLane(int lane, int32_t offset, std::vector<Note>& out);
+  void retireLane(int lane, int32_t at, std::vector<Note>& out);
 
   double  sampleRate = 48000.0;
   Lane    lanes[LANES];
@@ -70,6 +71,7 @@ private:
   // flam's second attack, a humanized or swung note. Held here and emitted
   // in the block they fall in. Pre-sized; the audio thread never allocates.
   std::vector<Note> pending;
+  int32_t curFrames = 0;   // this block's length, for retireLane
   double lastBeats = 0.0; bool haveLast = false;   // where the previous block ended, to see a jump
 
   bool  anySolo   = false;

@@ -664,9 +664,17 @@ void Arpeggiator::stealVoice(std::vector<Note>& out, Voice voice, int32_t sample
 }
 
 void Arpeggiator::advancePendingNotes(std::vector<Note>& out, double samples, int32_t blockOffset) {
-  for (auto it = pendingNotes.begin(); it != pendingNotes.end();) {
-    it->samplesUntil -= samples;
-    if (it->samplesUntil <= 0.0) {
+  for (auto& p : pendingNotes) p.samplesUntil -= samples;
+  // Due notes start in TIME order, earliest first. In queue order a later note
+  // could start first and then be stolen by an earlier one on its line or key:
+  // its note-off landed before its own note-on and it hung (found by the fuzz
+  // test).
+  for (;;) {
+    auto it = pendingNotes.end();
+    for (auto j = pendingNotes.begin(); j != pendingNotes.end(); ++j)
+      if (j->samplesUntil <= 0.0 && (it == pendingNotes.end() || j->samplesUntil < it->samplesUntil)) it = j;
+    if (it == pendingNotes.end()) break;
+    {
       // Where inside this chunk it falls. samplesUntil has gone negative by the
       // overshoot, so adding it back gives the exact position.
       const double into = std::clamp(samples + it->samplesUntil, 0.0, samples);
@@ -690,9 +698,7 @@ void Arpeggiator::advancePendingNotes(std::vector<Note>& out, double samples, in
           activeNotes.pop_back();
         }
       }
-      it = pendingNotes.erase(it);
-    } else {
-      ++it;
+      pendingNotes.erase(it);
     }
   }
 }

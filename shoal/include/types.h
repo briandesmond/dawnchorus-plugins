@@ -70,6 +70,7 @@ struct Note {
   int16_t  channel;
   int32_t  sampleOffset;
   bool     on;
+  int8_t   lane = -1;   // which lane made it (engine bookkeeping only)
 };
 
 } // namespace Shoal

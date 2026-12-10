@@ -12,3 +12,5 @@ tools/*
 !tools/release
 !tools/*.js
 !tools/golden.txt
+!tools/fixtures/
+!tools/snapshots/
