@@ -285,12 +285,15 @@ int main() {
              mid.empty() ? 0 : *std::min_element(mid.begin(), mid.end()),
              mid.empty() ? 0 : *std::max_element(mid.begin(), mid.end()));
     check(same && std::labs(mid[0] - 1950) <= 1, "every flam splits exactly where Timing says", d);
-    /* Both halves of a flam are one hit: one velocity, even with Random up. */
-    {
+    /* Both halves of a flam are one hit, with Random up and on plain,
+       accented and ghosted hits alike: the first attack is the grace note at
+       70% of the hit's velocity, the second is the hit (Brian, 2026-12-10). */
+    for (int dyn = 0; dyn < 2; dyn++) {
       Engine e; e.setSampleRate(48000);
       auto v = defaults();
       v[laneParamId(0, LaneParam::REPEATS)] = 50;
       v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 100;
+      if (dyn) { v[laneParamId(0, LaneParam::ACCENT)] = 25; v[laneParamId(0, LaneParam::GHOSTS)] = 50; }
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
       const int blocks = static_cast<int>(std::lround(8.0 / bpb));
       std::vector<std::pair<long,int>> ons;
@@ -301,9 +304,13 @@ int main() {
       }
       int pairs = 0, differ = 0;
       for (size_t i = 1; i < ons.size(); i++)
-        if (ons[i].first - ons[i-1].first < 4000) { pairs++; if (ons[i].second != ons[i-1].second) differ++; }
-      snprintf(d, sizeof d, "%d flams, %d with two velocities", pairs, differ);
-      check(pairs >= 2 && differ == 0, "both attacks of a flam share one velocity", d);
+        if (ons[i].first - ons[i-1].first < 4000) {
+          pairs++;
+          if (ons[i-1].second != std::max(1, (int)std::lround(ons[i].second * 0.70))) differ++;
+        }
+      snprintf(d, sizeof d, "%d flams, %d with the wrong grace", pairs, differ);
+      check(pairs >= 2 && differ == 0, dyn ? "and on accented and ghosted flams too"
+                                           : "a flam's first attack is the grace note, 70% of the hit", d);
     }
     std::vector<long> tight, wide;
     flamsFor(3, 0, tight); flamsFor(3, 100, wide);

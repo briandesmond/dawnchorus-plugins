@@ -33,6 +33,9 @@ namespace {
 // ghost moved the ghost onto a plain hit).
 using seabed::shareOf;
 
+// A flam's grace note (first attack) plays at this share of the hit's velocity.
+constexpr double FLAM_GRACE = 0.70;
+
 } // namespace
 
 
@@ -266,7 +269,12 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
           static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos)) * 2.0 - 1.0;
       vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
     }
-    const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
+    vel = std::clamp(vel, 1, 127);
+    // A flam's first attack is the grace note: 70% of the hit's own velocity,
+    // so it sits under the main hit whether that is plain, accented or a ghost
+    // (Brian, 2026-12-10). The grid draws that half dimmer.
+    if (flam && reps > 1 && r == 0) vel = std::max(1, static_cast<int>(std::lround(vel * FLAM_GRACE)));
+    const uint8_t velOut = static_cast<uint8_t>(vel);
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
     s.remaining = static_cast<double>(at - offset) + gate;   // from the attack, which may be late

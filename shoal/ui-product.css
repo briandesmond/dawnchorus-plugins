@@ -252,6 +252,33 @@
     opacity:max(var(--floor), calc(.35 + .65 * var(--vel,1)))}
   .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor);
     --floor:.538}
+  /* The grace half (left of the cut) is dimmer, so the second,
+     stronger attack reads as the main hit (Brian, 2026-12-10). */
+  .note.flam{background-image:linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
+  .note.flam.acc{background-image:linear-gradient(225deg,var(--move) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
+  .lane.sel .note.flam.acc{background-image:linear-gradient(225deg,var(--anchor) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
+  /* A flam is one square, cut where the second attack lands
+     (--split, 15% to 50% of the step), so it reads as one hit with two
+     attacks. The cut is a line in the note's own border colour (blue, orange
+     on the selected lane, grey when muted), full height (Brian, 2026-12-10).
+     It meets the top and bottom edges in small round fillets (--fr), as the
+     square's own corners turn: a border masked to a hairline plus four
+     concave corners. */
+  .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
+    left:calc(var(--split,.5) * 100% - var(--fr) - var(--hair,1px) / 2);width:0;
+    border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
+    -webkit-mask:
+      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
+      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat;
+    mask:
+      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
+      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat}
 
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
@@ -290,8 +317,12 @@
      grid stopped reading; the accent keeps the mark, the ghost keeps the
      shape. Squat is the right shape for a quiet note anyway, and it stays
      legible next to a muted note's dashes. */
-  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2);
-    height:calc(var(--nh,15px)/2);background-image:none}
+  /* Half the note's INSIDE, not half its box: both have the same 1px
+     border, so halving the box left the ghost's inside under half and it read
+     short (Brian, 2026-12-10). Height = (nh - 2)/2 + 2 = nh/2 + 1px, sitting
+     on the note's bottom edge. */
+  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2 - 1px);
+    height:calc(var(--nh,15px)/2 + 1px);background-image:none}
   /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
      dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;
