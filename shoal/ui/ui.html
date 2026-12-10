@@ -292,7 +292,8 @@
   /* A line of explanation under a control whose name cannot carry it on its
      own. Sized to the menu rather than to the text, so the menu keeps one
      width whatever it says. */
-  #gearmenu .mhint{font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
+  #gearmenu .mhint{text-transform:none;   /* sentences stay in sentence case (Brian) */
+    font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
   /* What is running, for a bug report. Last, ruled off like a group, and

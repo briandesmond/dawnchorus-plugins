@@ -36,7 +36,7 @@
   .knob .marc{stroke:var(--mod);stroke-width:3;fill:none;stroke-linecap:round}
   .field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
   .divider{height:1px;background:var(--line-soft);margin:var(--gap) 0}
-  .hint{font-size:var(--label);color:var(--ink-dim-text);line-height:1.4;
+  .hint{text-transform:none;font-size:var(--label);color:var(--ink-dim-text);line-height:1.4;
     margin-top:auto;padding-top:6px}
   .seg button:last-child{border-radius:0 1px 1px 0}
   .seg button:first-child:last-child{border-radius:var(--radius-part)}
