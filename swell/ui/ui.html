@@ -2689,7 +2689,7 @@ makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(-
 
 makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_STEPS);
 makeSeg (document.getElementById("s-div"),    P.DIVISION, DIV_NAMES,   [0,1,2]);
-makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Human", "var(--ink)");
+makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--ink)");
 
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
@@ -2769,7 +2769,7 @@ function buildStart(host){
   makeSeg(Seabed.settingsField(play, "Randoms"), P.REROLL_PER_LOOP, ["Repeat","Evolve"], [0,1]);
   // What Randoms acts on, named by the knobs' own labels so it can be found.
   const rhint = document.createElement("div"); rhint.className = "mhint";
-  rhint.textContent = "The Random, Spread and Human knobs vary each note. " +
+  rhint.textContent = "The Random, Spread and Humanize knobs vary each note. " +
     "Repeat gives the same variation every loop. " +
     "Evolve gives a new one each loop.";
   play.appendChild(rhint);
