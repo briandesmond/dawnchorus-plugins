@@ -165,6 +165,31 @@ const Seabed = (() => {
     el.append(n, u);
   }
 
+  /* ---- Centring a capital in a small box -------------------------------
+     Flex centres the line box, and the baseline sits (ascent - descent) / 2
+     below its middle, so a capital's middle lands half of (ascent - descent
+     - cap height) below centre. Those numbers belong to the font that is
+     really drawing (SF Pro on the Mac, a fallback elsewhere), so they are
+     measured, not assumed: a canvas in the element's own font gives the
+     font's ascent and descent and the cap's ink height. Sets --cap-nudge on
+     the root, in CSS px; a box moves its letter up by it with
+     padding-bottom: calc(2 * var(--cap-nudge)). */
+  function capNudge(sample, letters){
+    if (!sample) return 0;
+    const cs = getComputedStyle(sample);
+    const size = parseFloat(cs.fontSize) || 9, big = 100;
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = cs.fontWeight + " " + big + "px " + cs.fontFamily;
+    const m = c.measureText(letters || "MS");
+    if (!("fontBoundingBoxAscent" in m)) return 0;
+    const k = size / big;
+    const v = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent
+               - m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2 * k;
+    const nudge = Math.round(v * 100) / 100;
+    document.documentElement.style.setProperty("--cap-nudge", nudge + "px");
+    return nudge;
+  }
+
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
      is a fraction of a device pixel at almost every size. Whole CSS numbers
@@ -385,7 +410,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
 })();

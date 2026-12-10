@@ -326,11 +326,14 @@
     border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
-    /* Flex centres the LINE BOX, which reserves room under the baseline for
-       descenders. "M" and "S" have none, so the letter sits that half-descender
-       low in the box. Nudging the glyph up by the same amount centres what you
-       actually see rather than what the font reserves. */
-    padding-bottom:2px}
+    /* Flex centres the LINE BOX, which reserves room for ascenders and
+       descenders that "M" and "S" do not have, so the capital sits off centre
+       by half of (ascent - descent - cap height). That depends on the font:
+       a fixed 2px padding, tuned to SF Mono at 9px, stopped fitting when the
+       type changed. Seabed.capNudge measures it in the font actually used and
+       sets --cap-nudge; the padding below (twice it, since flex splits
+       padding evenly) moves the letter up by exactly that much. */
+    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
   .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so

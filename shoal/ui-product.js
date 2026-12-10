@@ -893,6 +893,11 @@ function render(){ if (!rows.length) buildLanes(); paint(); }
 
 buildLanes();
 paint();
+// M and S letters centred in their boxes, measured in the font actually used
+// (again once web fonts settle, in case the first measure saw a fallback).
+const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
+lbtnNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge

@@ -663,11 +663,14 @@
     border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
-    /* Flex centres the LINE BOX, which reserves room under the baseline for
-       descenders. "M" and "S" have none, so the letter sits that half-descender
-       low in the box. Nudging the glyph up by the same amount centres what you
-       actually see rather than what the font reserves. */
-    padding-bottom:2px}
+    /* Flex centres the LINE BOX, which reserves room for ascenders and
+       descenders that "M" and "S" do not have, so the capital sits off centre
+       by half of (ascent - descent - cap height). That depends on the font:
+       a fixed 2px padding, tuned to SF Mono at 9px, stopped fitting when the
+       type changed. Seabed.capNudge measures it in the font actually used and
+       sets --cap-nudge; the padding below (twice it, since flex splits
+       padding evenly) moves the letter up by exactly that much. */
+    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
   .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
@@ -1018,6 +1021,31 @@ const Seabed = (() => {
     el.append(n, u);
   }
 
+  /* ---- Centring a capital in a small box -------------------------------
+     Flex centres the line box, and the baseline sits (ascent - descent) / 2
+     below its middle, so a capital's middle lands half of (ascent - descent
+     - cap height) below centre. Those numbers belong to the font that is
+     really drawing (SF Pro on the Mac, a fallback elsewhere), so they are
+     measured, not assumed: a canvas in the element's own font gives the
+     font's ascent and descent and the cap's ink height. Sets --cap-nudge on
+     the root, in CSS px; a box moves its letter up by it with
+     padding-bottom: calc(2 * var(--cap-nudge)). */
+  function capNudge(sample, letters){
+    if (!sample) return 0;
+    const cs = getComputedStyle(sample);
+    const size = parseFloat(cs.fontSize) || 9, big = 100;
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = cs.fontWeight + " " + big + "px " + cs.fontFamily;
+    const m = c.measureText(letters || "MS");
+    if (!("fontBoundingBoxAscent" in m)) return 0;
+    const k = size / big;
+    const v = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent
+               - m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2 * k;
+    const nudge = Math.round(v * 100) / 100;
+    document.documentElement.style.setProperty("--cap-nudge", nudge + "px");
+    return nudge;
+  }
+
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
      is a fraction of a device pixel at almost every size. Whole CSS numbers
@@ -1238,7 +1266,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
 })();
@@ -2220,6 +2248,11 @@ function render(){ if (!rows.length) buildLanes(); paint(); }
 
 buildLanes();
 paint();
+// M and S letters centred in their boxes, measured in the font actually used
+// (again once web fonts settle, in case the first measure saw a fallback).
+const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
+lbtnNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge
