@@ -38,4 +38,11 @@ for (let k = 1; k <= 32; k++) {
   for (let p = 0; p < k; p++) row += ` ${Seabed.nestedPlace(p, k)}`;
   out.push(row);
 }
+for (let k = 1; k <= 20; k++)
+  for (let n = 0; n <= k; n++) {
+    let row = `muted/take ${n} ${k} =`;
+    for (let o = 0; o < k; o++)
+      row += ` ${Seabed.nestedMuted(n, k, o) ? 1 : 0}${Seabed.nestedTake(n, k, o, Math.floor(k / 3), x => x % 3 !== 1) ? 1 : 0}`;
+    out.push(row);
+  }
 process.stdout.write(out.join("\n") + "\n");

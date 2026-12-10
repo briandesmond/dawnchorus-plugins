@@ -101,6 +101,25 @@ struct ParamInfo {
   bool   isStepped;
 };
 
+// Mutes, Flam Count, Accent and Ghosts were COUNTS of hits until 2026-12-10;
+// they are shares now, 0..100% of the hits each can take. This turns one
+// lane's old counts into the shares that give the same counts. constexpr so
+// the factory preset table can stay written in counts.
+struct LaneShares { double mutes, flam, accent, ghosts; };
+constexpr int roundPct(double x) { return static_cast<int>(x + 0.5); }
+constexpr double pctOf(double c, int of) {
+  return of <= 0 ? 0.0 : roundPct(100.0 * (c < 0 ? 0 : (c > of ? of : c)) / of);
+}
+constexpr LaneShares sharesFromCounts(double hits, double mutes, double flam,
+                                      double accent, double ghosts) {
+  const int k = static_cast<int>(hits + 0.5);
+  const int nMute = k <= 1 ? 0 : static_cast<int>(mutes > k - 1 ? k - 1 : (mutes < 0 ? 0 : mutes));
+  const int playing = k - nMute;
+  const int nAcc = static_cast<int>(accent > playing ? playing : (accent < 0 ? 0 : accent));
+  return { pctOf(nMute, k - 1), pctOf(flam, playing), pctOf(nAcc, playing),
+           pctOf(ghosts, playing - nAcc) };
+}
+
 class ParameterManager {
 public:
   static constexpr int TOTAL_PARAMS =
@@ -115,6 +134,8 @@ public:
   // laneN.rate was a 5-step time ladder (x1/4 .. x4); it is laneN.speed now,
   // three steps, and the two ends fold onto the nearest that still exists.
   static int legacyKey(const char* key, double& v);
+  // A whole state (indexed values) from before shares: every lane converted.
+  static void sharesFromCounts(double* values);
 
 private:
   static void initialize();

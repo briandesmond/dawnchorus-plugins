@@ -143,7 +143,7 @@ void MovementEngine::collectMovement(
     // Nested (seabed::nestedChosen): more Mutes only adds rests; the ones you
     // have stay put. The queue runs over hits 1..k-1 counted from the END, so
     // the first rest is the LAST hit and the downbeat is never taken.
-    if (m > 0 && hitIndex > 0 && seabed::nestedChosen(m, hits - 1, hits - 1 - hitIndex)) return;
+    if (m > 0 && seabed::nestedMuted(m, hits, hitIndex)) return;
   }
 
   // Pick the note by the HIT, not by the step. Hits decides when the wave

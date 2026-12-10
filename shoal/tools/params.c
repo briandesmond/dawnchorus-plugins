@@ -128,14 +128,14 @@ int main(int argc, char** argv){
         else { if (l2 < 0 || hz_ev[i].at < l2) l2 = hz_ev[i].at; } }
       hz_checkf(l1 >= 0 && l2 >= 0 && labs(((l2 - step * 32) - l1) - step) <= 2, "Motion Fwd walks the kick one step per loop", "loop1 @%ld, loop2 @%ld (step %ld)", l1, l2 - step * 32, step);
       put(drift.id, 0);
-      /* Flam across blocks: Count 32 (every hit), Timing 50%. The gap must exceed a block. */
+      /* Flam across blocks: Count 100% (every hit), Timing 50%. The gap must exceed a block. */
       /* Two orders. Setting the parameters AFTER the rewind means no transport
          jump sits between the last parameter and the first hit; setting them
          before means the engine sees the timeline leap backwards right before
          it fires. A flam that survives one and not the other is a jump bug. */
       for (int order = 0; order < 2; order++){
-        if (order == 0){ hz_rewind(); put(count.id, 32); put(timing.id, 50); hz_clear_events(); }
-        else           { put(count.id, 32); put(timing.id, 50); hz_rewind(); hz_clear_events(); }
+        if (order == 0){ hz_rewind(); put(count.id, 100); put(timing.id, 50); hz_clear_events(); }
+        else           { put(count.id, 100); put(timing.id, 50); hz_rewind(); hz_clear_events(); }
         hz_run_samples(step * 16);
         long ons[256]; int n = 0;
         for (int i = 0; i < hz_nev && n < 256; i++) if (hz_ev[i].on && hz_ev[i].key == 36) ons[n++] = hz_ev[i].at;

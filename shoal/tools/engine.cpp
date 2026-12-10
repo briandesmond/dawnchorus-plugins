@@ -38,6 +38,11 @@ static int run(Engine& e, std::vector<double>& v, double startBeat, double beats
   return ons;
 }
 
+/* Mutes, Accent, Ghosts and Flam are shares (0..100%) of the hits each can
+   take, since 2026-12-10. The checks below are written in counts; this is the
+   share that gives c of `of`. */
+static int share(int c, int of) { return of <= 0 ? 0 : (int)lround(100.0 * c / of); }
+
 int main() {
   printf("\n  ENGINE\n");
   std::vector<Note> out;
@@ -222,7 +227,7 @@ int main() {
     auto flamsFor = [&](int count, int timing, std::vector<long>& gaps) {
       Engine e; e.setSampleRate(48000);
       auto v = defaults();
-      v[laneParamId(0, LaneParam::REPEATS)]   = count;
+      v[laneParamId(0, LaneParam::REPEATS)]   = share(count, 8);
       v[laneParamId(0, LaneParam::FLAM_TIME)] = timing;
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
       const int blocks = static_cast<int>(std::lround(8.0 / bpb));
@@ -270,8 +275,8 @@ int main() {
     auto play = [&](int ghosts, int accent, std::vector<Note>& ons) {
       Engine e; e.setSampleRate(48000);
       auto v = defaults();
-      v[laneParamId(0, LaneParam::GHOSTS)] = ghosts;
-      v[laneParamId(0, LaneParam::ACCENT)] = accent;
+      v[laneParamId(0, LaneParam::GHOSTS)] = share(ghosts, 8 - accent);
+      v[laneParamId(0, LaneParam::ACCENT)] = share(accent, 8);
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
       const int blocks = static_cast<int>(std::lround(16.0 / bpb));  /* 16 beats: two 32-step loops */
       ons.clear();
@@ -298,6 +303,30 @@ int main() {
     for (const Note& n : both) (n.velocity > 110 ? acc : (n.velocity < 60 ? gh : mid))++;
     snprintf(d, sizeof d, "Accent 3 + Ghosts 4 of 8, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
     check(acc == 6 && gh == 8 && mid == 2, "Accent and Ghosts never take the same hit: 3 loud, 4 soft, 1 plain a loop", d);
+    /* Full Ghosts is every hit Accent left (Brian, 2026-12-10: at full on an
+       8-hit lane only 3 went soft, which felt broken -- it was a count of 32). */
+    std::vector<Note> full;
+    play(5, 3, full);
+    acc = gh = mid = 0;
+    for (const Note& n : full) (n.velocity > 110 ? acc : (n.velocity < 60 ? gh : mid))++;
+    snprintf(d, sizeof d, "Accent 3 of 8, Ghosts full, two loops: %d loud, %d soft, %d plain", acc, gh, mid);
+    check(acc == 6 && gh == 10 && mid == 0, "full Ghosts makes every hit Accent left a ghost", d);
+  }
+
+  /* ---- An older state's counts become the shares that give them --------- */
+  {
+    std::vector<double> v(ParameterManager::TOTAL_PARAMS, 0.0);
+    v[laneParamId(0, LaneParam::HITS)] = 8;   v[laneParamId(0, LaneParam::MUTES)] = 2;
+    v[laneParamId(0, LaneParam::ACCENT)] = 3; v[laneParamId(0, LaneParam::GHOSTS)] = 2;
+    v[laneParamId(0, LaneParam::REPEATS)] = 4;
+    ParameterManager::sharesFromCounts(v.data());
+    auto back = [](double pct, int n) { return n <= 0 ? 0 : (int)lround(lround(pct) * n / 100.0); };
+    const int m = back(v[laneParamId(0, LaneParam::MUTES)], 7), playing = 8 - m;
+    const int a = back(v[laneParamId(0, LaneParam::ACCENT)], playing);
+    const int g = back(v[laneParamId(0, LaneParam::GHOSTS)], playing - a);
+    const int f = back(v[laneParamId(0, LaneParam::REPEATS)], playing);
+    char d[96]; snprintf(d, sizeof d, "8 hits: mutes %d, accent %d, ghosts %d, flam %d (want 2 3 2 4)", m, a, g, f);
+    check(m == 2 && a == 3 && g == 2 && f == 4, "an older state's counts load as the same counts", d);
   }
 
   /* ---- Nested: a count turned up only ADDS (Brian, 2026-12-10) ----------- */
@@ -311,8 +340,8 @@ int main() {
       Engine e; e.setSampleRate(48000);
       auto v = defaults();
       v[laneParamId(0, LaneParam::HITS)] = 16;
-      v[laneParamId(0, LaneParam::ACCENT)] = accent;
-      v[laneParamId(0, which)] = n;
+      v[laneParamId(0, LaneParam::ACCENT)] = share(accent, 16);
+      v[laneParamId(0, which)] = n * 8;            /* 8%, 16% ... 96% */
       const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
       const int blocks = static_cast<int>(std::lround(8.0 / bpb));   /* one 32-step loop */
       for (int i = 0; i < 32; i++) att[i] = vel[i] = 0;
@@ -344,7 +373,7 @@ int main() {
         }
         for (int i = 0; i < 32; i++) { pa[i] = a[i]; pv[i] = vv[i]; }
       }
-      char d[64]; snprintf(d, sizeof d, "%d of 12 clicks moved one (last at %d)", moved, worst);
+      char d[64]; snprintf(d, sizeof d, "%d of 12 steps of 8%% moved one (last at %d)", moved, worst);
       char what[96]; snprintf(what, sizeof what, "more %s keeps every hit it already had", c.name);
       check(moved == 0, what, d);
     }
@@ -355,9 +384,9 @@ int main() {
     Engine e; e.setSampleRate(48000);
     auto v = defaults();
     v[laneParamId(0, LaneParam::HITS)]      = 10;
-    v[laneParamId(0, LaneParam::ACCENT)]    = 3;
-    v[laneParamId(0, LaneParam::GHOSTS)]    = 4;
-    v[laneParamId(0, LaneParam::REPEATS)]   = 2;
+    v[laneParamId(0, LaneParam::ACCENT)]    = share(3, 10);
+    v[laneParamId(0, LaneParam::GHOSTS)]    = share(4, 7);
+    v[laneParamId(0, LaneParam::REPEATS)]   = share(2, 10);
     v[laneParamId(0, LaneParam::SOLO)]      = 1;
     v[laneParamId(0, LaneParam::DRIFT)]     = 0;      /* Motion off */
     const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
@@ -442,8 +471,8 @@ int main() {
   {
     auto v = defaults();
     v[laneParamId(0, LaneParam::HITS)]          = 5;
-    v[laneParamId(0, LaneParam::ACCENT)]        = 2;
-    v[laneParamId(0, LaneParam::REPEATS)]       = 1;
+    v[laneParamId(0, LaneParam::ACCENT)]        = share(2, 5);
+    v[laneParamId(0, LaneParam::REPEATS)]       = share(1, 5);
     v[laneParamId(0, LaneParam::RAND_VELOCITY)] = 50;
     v[laneParamId(0, LaneParam::SOLO)]          = 1;
     v[laneParamId(0, LaneParam::DRIFT)]         = 1;
@@ -640,7 +669,7 @@ int main() {
        +24, so counting loud notes counts accents. */
     Engine e; e.setSampleRate(48000);
     auto v = defaults();
-    v[laneParamId(0, LaneParam::ACCENT)] = 4;
+    v[laneParamId(0, LaneParam::ACCENT)] = share(4, 8);
     const double sr = 48000.0, tempo = 120.0;
     const double bpb = tempo / 60.0 * 128 / sr;
     /* The beat position comes from an integer block index, never accumulated:
@@ -668,7 +697,7 @@ int main() {
   {
     Engine e; e.setSampleRate(48000);
     auto v = defaults();
-    v[laneParamId(0, LaneParam::REPEATS)] = 3;
+    v[laneParamId(0, LaneParam::REPEATS)] = share(3, 8);
     const double sr = 48000.0, tempo = 120.0;
     const double bpb = tempo / 60.0 * 128 / sr;
     const int blocks = static_cast<int>(std::lround(8.0 / bpb));

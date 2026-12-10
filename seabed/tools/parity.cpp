@@ -42,5 +42,13 @@ int main(){
     for (int p = 0; p < k; p++) printf(" %d", seabed::nestedPlace(p, k));
     printf("\n");
   }
+  for (int k = 1; k <= 20; k++)
+    for (int n = 0; n <= k; n++){
+      printf("muted/take %d %d =", n, k);
+      for (int o = 0; o < k; o++)
+        printf(" %d%d", seabed::nestedMuted(n, k, o) ? 1 : 0,
+               seabed::nestedTake(n, k, o, k / 3, [&](int x){ return x % 3 != 1; }) ? 1 : 0);
+      printf("\n");
+    }
   return 0;
 }

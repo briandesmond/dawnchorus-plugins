@@ -81,6 +81,30 @@ inline bool nestedChosen(int n, int k, int pos) {
   return place >= 0 && place < n;
 }
 
+// Mutes: m of the k hits, nested, and never the FIRST hit. The queue runs
+// over hits 1..k-1 counted from the end, so the first rest is the last hit and
+// the downbeat always plays. m is at most k-1: full Mutes leaves one standing.
+// Both products use this, so Mutes acts the same in each (Brian, 2026-12-10).
+inline bool nestedMuted(int m, int k, int ord) {
+  return ord > 0 && ord < k && nestedChosen(m, k - 1, k - 1 - ord);
+}
+
+// Is hit `ord` among the first n of the k in the queue (rotated by rot),
+// counting only the hits allowed() lets in? So Accent takes n of the hits that
+// play, Ghosts n of those left after Accent: a count is a share of what is
+// there to take, and turning one control up never moves another's choices,
+// except the one hit it takes.
+template <class Allowed>
+bool nestedTake(int n, int k, int ord, int rot, Allowed allowed) {
+  if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+  const int mine = nestedPlace(ord + rot, k);
+  int ahead = 0;
+  for (int o = 0; o < k; o++)
+    if (o != ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n)
+      return false;
+  return true;
+}
+
 inline bool hit(uint32_t figure, int step) {
   return step >= 0 && step < 32 && (figure & (1u << step)) != 0u;
 }

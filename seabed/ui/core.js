@@ -75,6 +75,19 @@ const Seabed = (() => {
     return pl >= 0 && pl < n;
   }
 
+  /* Mutes: m of k, nested, never the first hit. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedChosen(m, k - 1, k - 1 - ord);
+  /* The first n of k in the queue (rotated by rot) among the hits allowed()
+     lets in. Mirrors seabed::nestedTake. */
+  function nestedTake(n, k, ord, rot, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(ord + rot, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
+
   /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
      stream. Every "how many of them" control in either product is this. */
   function chosen(n, k, ord, alpha, stream, loop){
@@ -308,7 +321,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, nestedPlace, nestedChosen, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };

@@ -156,7 +156,7 @@ function fmt(id, v){
     case P.MUTES: {
       const hits = Math.round(state[P.MOVEMENT_STEPS] * COLS);
       if (hits < 2) return "0 of " + hits;
-      return Math.max(0, Math.min(hits - 1, Math.round(v * (hits - 1)))) + " of " + hits;
+      return Math.max(0, Math.min(hits - 1, Math.round(Math.fround(v) * (hits - 1)))) + " of " + hits;
     }
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
@@ -219,7 +219,7 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
@@ -285,7 +285,7 @@ function buildSequence(){
       const m = Math.max(0, Math.min(hits - 1, Math.round(Math.fround(mutes) * (hits - 1))));
       // fround: the engine holds Mutes as a float, so 70% of 15 is 10.4999 there
       // and rounds to 10; in a double it is 10.5 and rounded to 11.
-      if (m > 0 && rank > 0 && nestedChosen(m, hits - 1, hits - 1 - rank)) muted = true;
+      if (m > 0 && nestedMuted(m, hits, rank)) muted = true;
     }
     // The Nth hit plays the shape's Nth slot.
     let e = rank % shp.length; if (e < 0) e += shp.length;

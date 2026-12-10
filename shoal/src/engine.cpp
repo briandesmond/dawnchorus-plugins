@@ -20,20 +20,20 @@ namespace {
 //
 // The threshold this replaced was low-discrepancy over TIME, which is even if
 // you average a minute of it and clumpy if you listen to one bar.
-bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
-  if (k <= 0 || n <= 0 || ord < 0) return false;
-  if (n >= k) return true;
-  // Nested, not Euclid(n, k): a count turned up only adds hits, so the
-  // accents, flams and ghosts you already have stay where they are.
-  const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
-  return seabed::nestedChosen(n, k, ord % k + rot);
+// A stream's fixed rotation of the shared queue (see seabed::nestedPlace):
+// each control turns it by its own Weyl offset, so Accent, Ghosts and Flam
+// do not all start on the same hit.
+int streamRot(int k, double alpha, int stream) {
+  return static_cast<int>(weyl01(alpha, weylIndex(stream, 0)) * k);
 }
 
-// A hit's place in a stream's queue (see seabed::nestedPlace), with the same
-// per-stream rotation chosen() uses.
-int streamPlace(int k, int ord, double alpha, int stream, long long loop) {
-  const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
-  return seabed::nestedPlace(ord % k + rot, k);
+// Mutes, Accent, Ghosts and Flam are SHARES, 0..100% of the hits each can take
+// (Brian, 2026-12-10): Mutes of the hits (full leaves one), Accent and Flam of
+// the hits that play, Ghosts of those Accent left. So full travel always means
+// all of it, and a lane's Ghosts at full ghosts every hit it can.
+int shareOf(int pct, int n) {
+  if (n <= 0 || pct <= 0) return 0;
+  return std::clamp(static_cast<int>(std::lround(pct * n / 100.0)), 0, n);
 }
 
 } // namespace
@@ -81,17 +81,17 @@ void Engine::readParams(const double* v) {
     ln.solo     = iv(laneParamId(L, LaneParam::SOLO)) != 0;
     ln.note     = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::NOTE)), 0, 127));
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
-    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, STEPS_MAX);
+    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, 100);     // % of the hits
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
-    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
-    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, 100);   // % of the hits that play
+    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, 100);    // % of the hits that play
     ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
-    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, STEPS_MAX);
+    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, 100);    // % of the playing hits Accent left
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -161,13 +161,15 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   if (!seabed::hit(figure, pos)) return;
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
-  if (ln.mutes > 0 && k > 0) {
-    // Nested, like the choosers below: more Mutes only adds rests.
-    if (seabed::nestedChosen(std::min(ln.mutes, k), k, ord % k)) return;
-  }
+  // Nested, like the choosers below: more Mutes only adds rests, never the
+  // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
+  const int nMute = shareOf(ln.mutes, k - 1);
+  auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
+  if (muted(ord)) return;
+  const int playing = k - nMute;
 
   // Chance, Accent and Repeats all ask the same question -- how many of the k
-  // hits, and which -- and are all answered by chosen(). Each takes its own
+  // hits, and which -- and are all answered by seabed::nestedTake. Each takes its own
   // Weyl stream so they rotate independently; Chance and Accent additionally
   // take different SLOPES, because two controls sharing one slope are rotations
   // of a single walk and rise and fall together audibly.
@@ -182,34 +184,20 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // choosing by ord alone lets an accented hit stay accented as it travels.
   // These used to be re-chosen with every turn of Motion, so the hits slid
   // along and their accents, ghosts and flams jumped to different hits.
-  constexpr long long NOTE = 0;
-  const bool hard = ln.accent > 0 &&
-      chosen(std::min(ln.accent, k), k, ord, WEYL_B,
-             static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE);
+  const int nAcc = shareOf(ln.accent, playing);
+  const int rotA = streamRot(k, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane);
+  auto accented = [&](int o) {
+    return seabed::nestedTake(nAcc, k, o, rotA, [&](int x) { return !muted(x); });
+  };
+  const bool hard = accented(ord);
 
-  // Ghosts converts hits into ghost notes the way Accent converts hits into
-  // accents: Ghosts of the k hits, chosen by the same mechanism on its own
-  // stream. Chosen among the hits Accent did NOT take, so the two never land
-  // on one hit and the counts are exact: Accent 3 and Ghosts 2 of 8 is three
-  // loud, two soft, three plain.
-  bool ghost = false;
-  if (ln.ghosts > 0 && !hard) {
-    // Ghosts has its own queue over all k hits, and takes the first Ghosts of
-    // it that Accent left alone. So more Ghosts only adds ghosts, and more
-    // Accent only takes the one hit it accents, never reshuffling the rest.
-    const int nAcc = std::min(ln.accent, k);
-    const int nGhost = std::min(ln.ghosts, k - nAcc);
-    const int gStream = static_cast<int>(Stream::GHOSTS) * LANES + lane;
-    const int aStream = static_cast<int>(Stream::ACCENT) * LANES + lane;
-    const int mine = streamPlace(k, ord, WEYL_A, gStream, NOTE);
-    int ahead = 0;
-    for (int o = 0; o < k && ahead < nGhost; o++) {
-      if (o == ord) continue;
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, aStream, NOTE)) continue;
-      if (streamPlace(k, o, WEYL_A, gStream, NOTE) < mine) ahead++;
-    }
-    ghost = ahead < nGhost;
-  }
+  // Ghosts: a share of the hits that play and Accent did not take, from its
+  // own queue. So more Ghosts only adds ghosts, and more Accent only takes the
+  // one hit it accents. At full, every hit left is a ghost.
+  const int nGhost = shareOf(ln.ghosts, playing - nAcc);
+  const int rotG = streamRot(k, WEYL_A, static_cast<int>(Stream::GHOSTS) * LANES + lane);
+  const bool ghost = !hard && seabed::nestedTake(nGhost, k, ord, rotG,
+      [&](int x) { return !muted(x) && !accented(x); });
 
   s.firePos = pos;
   s.fireSeq++;
@@ -225,9 +213,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // of it, so no two flams in a bar are the same length. 0% is a tight grace
   // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
   // burst with the count drawn at random, which is a roll, not a flam.
-  const bool flam = ln.repeats > 0 &&
-      chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, NOTE);
+  const int rotF = streamRot(k, WEYL_A, static_cast<int>(Stream::REPEATS) * LANES + lane);
+  const bool flam = seabed::nestedTake(shareOf(ln.repeats, playing), k, ord, rotF,
+                                       [&](int x) { return !muted(x); });
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and

@@ -323,7 +323,8 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
 bool ShoalPlugin::stateSave(const clap_ostream* s, bool forPreset) const {
   if (!s) return false;
   const uint32_t appearance = globalId(Global::APPEARANCE);
-  std::string text = "Shoal State 1\n";
+  // 2: Mutes, Flam Count, Accent, Ghosts are shares (0..100%), not counts.
+  std::string text = "Shoal State 2\n";
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
     const auto& info = ParameterManager::getInfo(i);
     const double v = (forPreset && i == appearance) ? info.defaultValue : paramValue(i);
@@ -351,6 +352,7 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
   empty = text.empty();
   if (empty) return false;
   if (text.compare(0, 11, "Shoal State") != 0) return false;
+  const bool counts = text.compare(0, 13, "Shoal State 1") == 0;
 
   size_t pos = text.find('\n');
   while (pos != std::string::npos) {
@@ -369,6 +371,7 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
       if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
+  if (counts) ParameterManager::sharesFromCounts(next.data());
   return true;
 }
 
