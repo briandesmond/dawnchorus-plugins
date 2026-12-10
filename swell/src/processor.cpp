@@ -222,17 +222,15 @@ static bool gui_get_resize_hints(const clap_plugin* plugin,
 // whole device pixels for whatever scale it is handed, which is the same
 // guarantee made continuously instead of at sixteen fixed sizes.
 //
-// Which edge is being dragged is not something the host tells us, so it is
-// inferred: the dimension that moved furthest from the current size is the one
-// under the mouse, and it wins. Taking the larger ratio instead -- which is
-// what this did -- meant dragging an edge inward could not shrink the window at
-// all, because the dimension you were not touching held it open.
+// The scale comes from the request alone (seabed explains why): following
+// whichever edge moved furthest from the current size made a corner drag
+// alternate between two sizes on every mouse event.
 static bool gui_adjust_size(const clap_plugin* plugin, uint32_t* w, uint32_t* h) {
-  // The floor, the ceiling, the aspect lock and the which-edge-moved rule are
-  // all seabed's, so both products answer "how big can I be" the same way.
-  uint32_t cw = gui::WIDTH, ch = gui::HEIGHT, dh = gui::HEIGHT;
-  if (auto* p = self(plugin)) { p->guiGetSize(&cw, &ch); dh = p->designHeight(); }
-  seabed::adjustToDesign(gui::WIDTH, dh, cw, ch, w, h);
+  // The floor, the ceiling and the aspect lock are all seabed's, so both
+  // products answer "how big can I be" the same way.
+  uint32_t dh = gui::HEIGHT;
+  if (auto* p = self(plugin)) dh = p->designHeight();
+  seabed::adjustToDesign(gui::WIDTH, dh, w, h);
   return true;
 }
 
