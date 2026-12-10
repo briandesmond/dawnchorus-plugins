@@ -197,12 +197,10 @@ bool gui_get_resize_hints(const clap_plugin*, clap_gui_resize_hints_t* h) {
   h->aspect_ratio_height = gui::HEIGHT;
   return true;
 }
-bool gui_adjust_size(const clap_plugin* plugin, uint32_t* w, uint32_t* h) {
-  // The floor, the ceiling, the aspect lock and the which-edge-moved rule are
-  // all seabed's, so both products answer "how big can I be" the same way.
-  uint32_t cw = gui::WIDTH, ch = gui::HEIGHT;
-  if (auto* p = self(plugin)) p->guiGetSize(&cw, &ch);
-  seabed::adjustToDesign(gui::WIDTH, gui::HEIGHT, cw, ch, w, h);
+bool gui_adjust_size(const clap_plugin*, uint32_t* w, uint32_t* h) {
+  // The floor, the ceiling and the aspect lock are all seabed's, so both
+  // products answer "how big can I be" the same way.
+  seabed::adjustToDesign(gui::WIDTH, gui::HEIGHT, w, h);
   return true;
 }
 bool gui_set_size(const clap_plugin* p, uint32_t w, uint32_t h) {

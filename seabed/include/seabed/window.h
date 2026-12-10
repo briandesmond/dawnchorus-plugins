@@ -28,22 +28,29 @@ inline bool scaleAllowed(double s) {
 // aspect ratio is held, because the layout is dense and does not reflow -- it
 // scales rather than rearranging.
 //
-// THE EDGE YOU DRAGGED WINS. Taking the smaller of the two ratios is the
-// obvious implementation and it is wrong to use: drag the bottom edge down and
-// the window snaps back to its old height, because the untouched width still
-// says "this size". Comparing how far each dimension moved from where it was
-// says which edge the mouse is actually on, and follows that one.
+// The scale is the geometric mean of the two ratios: the window on the
+// diagonal with the same AREA as the rectangle the host asked for. It depends
+// on the request alone, never on the size the window is at now.
 //
-// This is Swell's, recovered from a backup after the obvious version replaced
-// it here and its own test caught the regression within a minute.
+// It used to depend on the current size. "The edge you dragged wins" compared
+// how far each dimension moved from the current size and followed whichever
+// moved further. A corner drag broke it: the pointer is almost never on the
+// aspect diagonal, so after a step that followed the height the width was now
+// the one far from the pointer, the next step followed the width, and the
+// window jumped between two sizes on every mouse event -- a third of its size
+// at a time in Bitwig, which read as violent flicker. A rule that only looks at
+// the request cannot alternate: the same pointer gives the same window.
+//
+// An edge drag still works both ways. The host passes the untouched dimension
+// at the window's current size, so each step moves the window part of the way
+// toward the edge and the next step closes the rest -- it follows the mouse,
+// out or in, a pixel or two behind.
 inline void adjustToDesign(uint32_t designW, uint32_t designH,
-                           uint32_t currentW, uint32_t currentH,
                            uint32_t* w, uint32_t* h) {
   if (!w || !h || designW == 0 || designH == 0) return;
-  const double movedW = std::fabs(static_cast<double>(*w) - currentW) / designW;
-  const double movedH = std::fabs(static_cast<double>(*h) - currentH) / designH;
-  double k = movedW >= movedH ? static_cast<double>(*w) / designW
-                              : static_cast<double>(*h) / designH;
+  const double kw = static_cast<double>(*w) / designW;
+  const double kh = static_cast<double>(*h) / designH;
+  double k = (kw > 0.0 && kh > 0.0) ? std::sqrt(kw * kh) : std::max(kw, kh);
   k = std::clamp(k, MIN_SCALE, MAX_SCALE);
   *w = static_cast<uint32_t>(designW * k + 0.5);
   *h = static_cast<uint32_t>(designH * k + 0.5);
