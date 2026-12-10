@@ -85,7 +85,9 @@
     -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
   html,body{height:100%;overflow:hidden}
   body{font-variant-numeric:tabular-nums}
-  .cval .vnum{display:inline-block;text-align:right}
+  .cval .vnum{display:inline-grid;justify-items:end}
+  .cval .vnum > *{grid-area:1/1}
+  .cval .vghost{visibility:hidden}
   body{background:var(--ground);color:var(--ink);font-family:var(--sans);
     padding:0}
   /* The stage is what fit() measures; #plugin is positioned inside it. */

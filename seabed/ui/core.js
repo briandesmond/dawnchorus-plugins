@@ -138,23 +138,30 @@ const Seabed = (() => {
            ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
   };
 
-  /* ---- A value with a percent sign (Brian, 2026-12-10) ------------------
-     A space between the number and its %, and the % holding still while the
-     number changes width: the digits sit right-aligned in a box as wide as
-     the widest value the control can show, so 5 % and 50 % put the sign in
-     the same place. `widest` is that widest text (fmt at min or max). Any
-     other text is shown as it is. */
-  const PCT_RE = /^([+-]?\d+(?:\.\d+)?)\s*%$/;
-  function pctDigits(text){ const m = PCT_RE.exec(text); return m ? m[1].length : 0; }
+  /* ---- A number with a unit after it (Brian, 2026-12-10) ---------------
+     "25 %", "12 of 32": a space between the number and what follows, and
+     what follows holding still while the number changes width. The digits
+     sit right-aligned in a box as wide as the widest number the control can
+     show, so 5 % and 50 %, or 9 of 32 and 10 of 32, put the unit in the same
+     place. `widest` is the control's widest text (fmt at min or max). Text
+     that is not a number and a unit is shown as it is. */
+  const UNIT_RE = /^([+-]?\d+(?:\.\d+)?)(\s*%|\s+of\s+\d+)$/;
+  function unitDigits(text){ const m = UNIT_RE.exec(text); return m ? m[1].length : 0; }
   function showValue(el, text, widest){
-    const m = PCT_RE.exec(text);
+    const m = UNIT_RE.exec(text);
     if (!m){ el.textContent = text; return; }
-    const digits = Math.max(m[1].length, pctDigits(widest || ""));
+    const digits = Math.max(m[1].length, unitDigits(widest || ""));
     el.textContent = "";
+    // The box is as wide as `digits` zeros in this very font (a hidden copy
+    // under the number), not `digits` ch: ch measures a proportional zero and
+    // came out a fraction of a pixel off the tabular digits.
     const n = document.createElement("span"); n.className = "vnum";
-    n.style.minWidth = digits + "ch"; n.textContent = m[1];
+    const ghost = document.createElement("span"); ghost.className = "vghost";
+    ghost.textContent = "0".repeat(digits); ghost.setAttribute("aria-hidden", "true");
+    const real = document.createElement("span"); real.textContent = m[1];
+    n.append(ghost, real);
     const u = document.createElement("span"); u.className = "vunit";
-    u.textContent = "\u00A0%";
+    u.textContent = "\u00A0" + m[2].trim();
     el.append(n, u);
   }
 
