@@ -52,6 +52,12 @@ constexpr int MAX_ITEMS = 256;
 
 namespace detail {
 
+// The menu popUp() is showing right now, or nil. The web view hears about
+// every menu opened in it, ours included, through -willOpenMenu:withEvent:;
+// stripWebKitMenu() must leave this one alone. Emptying it was why the gear
+// showed nothing at all: the menu was cleared just before it was drawn.
+inline NSMenu* showing = nil;
+
 inline NSString* str(NSDictionary* d, NSString* key) {
   id v = d[key];
   return [v isKindOfClass:[NSString class]] ? (NSString*)v : nil;
@@ -135,7 +141,9 @@ inline NSInteger popUp(NSView* view, NSDictionary* msg) {
   // own coordinate system, but ask rather than assume.
   const NSPoint at = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
 
+  detail::showing = menu;
   [menu popUpMenuPositioningItem:nil atLocation:at inView:view];
+  detail::showing = nil;
   // In Console (filter "Seabed"), so a menu that does not appear can be told
   // apart from one that was never asked for.
   NSLog(@"Seabed: settings menu closed, %ld items, picked %ld",
@@ -146,8 +154,12 @@ inline NSInteger popUp(NSView* view, NSDictionary* msg) {
 // For a WKWebView subclass's -willOpenMenu:withEvent:. WebKit's own
 // right-click menu (Reload, Back, Inspect Element) is not part of a plugin.
 // The page already cancels the right-click (core.js), so this only catches
-// what gets past it; an empty menu is not shown at all.
-inline void stripWebKitMenu(NSMenu* menu) { [menu removeAllItems]; }
+// what gets past it; an empty menu is not shown at all. Our own settings
+// menu passes through the same hook, so it is let through.
+inline void stripWebKitMenu(NSMenu* menu) {
+  if (menu == nil || menu == detail::showing) return;
+  [menu removeAllItems];
+}
 
 } // namespace menu
 } // namespace seabed
