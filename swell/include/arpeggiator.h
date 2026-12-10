@@ -23,7 +23,7 @@ public:
                           uint8_t velocity, int8_t octave);
   void updateMovementParams(int shape, bool enabled, float density, float mutes,
                             float noteLength, uint8_t velocity,
-                            int8_t octave);
+                            int8_t octave, bool withRoot = false);
 
   // length / velocity / timing / octave, each 0..1.
   // octaveRange is 0, 1 or 2 -- how far Octave Spread is allowed to throw.
@@ -50,6 +50,9 @@ public:
   // Drift: how far the wave slides, in steps (0 = off). Cycle: index into
   // {2,4,8,16}, the number of pattern loops one full sweep takes.
   void updateDriftParams(int drift, int cycle);
+  // Shift, per row: the Waves' high, mid and low rows and the Anchor, each a
+  // fixed slide of that row's notes along the grid, -16..16 steps.
+  void updateShiftParams(int high, int mid, int low, int anchor);
   // The one control allowed to re-roll every chance decision at once.
   void setChanceSeed(int seed);
 
@@ -92,6 +95,7 @@ private:
   float movementNoteLength;
   uint8_t movementVelocity;
   int8_t movementOctave;
+  bool movementWithRoot = false;   // Wave Root: the root an octave up joins the pool
 
   float rate;
   int patternLength;
@@ -105,6 +109,8 @@ private:
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
   int   waveDrift = 0, waveCycle = 3;
+  int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
+  int   anchorShift = 0;             // Shift for the Anchor row
   int   chanceSeed = 0;
   static const double DRIFT_CYCLES[6];
 
@@ -140,6 +146,10 @@ private:
   // four vectors on the audio thread.
   std::vector<uint8_t> scratchChord, scratchAnchorNotes, scratchPool;
   std::vector<Note>    scratchAnchorEvents, scratchMovementEvents;
+  int waveRanks[3] = {0, 0, 0}, waveSlots[3] = {0, 0, 0};   // per Waves note this step
+  double waveNextStart[3] = {0, 0, 0};   // where the note's own line plays next; see stepSequencer
+  double waveNextGrid[3]  = {0, 0, 0};   // the same, on the grid: no swing, no Humanise
+  std::vector<Note> scratchProbe;        // reserved; the look-ahead's answer
 
   // Notes the sequencer has decided on but that are not due yet. A step is one
   // event, but the notes it produces are spread across the whole step -- ratchet
@@ -155,6 +165,7 @@ private:
     double samplesUntil;      // counts down to zero, then it sounds
     double lengthSamples;
     Voice voice;
+    uint8_t lane = 0;         // the Waves row it came from; see ActiveNote
   };
   std::vector<PendingNote> pendingNotes;
 
@@ -167,11 +178,14 @@ private:
   // samples to gather first.
   void armFirstStep(double wait);
   void startNote(std::vector<Note>& out, uint8_t key, uint8_t velocity,
-                 double lengthSamples, int32_t sampleOffset, double delay, Voice voice);
+                 double lengthSamples, int32_t sampleOffset, double delay, Voice voice,
+                 uint8_t lane = 0);
   void scheduleNote(uint8_t key, uint8_t velocity, double lengthSamples,
-                    double delay, Voice voice);
+                    double delay, Voice voice, uint8_t lane = 0);
   // Ends whatever that voice is already holding, so it never stacks on itself.
-  void stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset);
+  // lane -1 ends every lane of the voice.
+  void stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset,
+                  int lane = -1, int key = -1);
   void advanceActiveNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
   void advancePendingNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
   void releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset);

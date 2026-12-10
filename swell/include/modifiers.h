@@ -19,17 +19,15 @@ public:
   //   amount -- HOW MANY of the 32 steps get thrown.
   //   phase  -- which rotation of that arrangement, from the Seed control.
   //
-  // Euclidean, like Steps and Mutes, and for the same reason: this is the one
-  // chance control whose result is DRAWN, as the +1 and -1 badges on the grid.
-  // A hash scattered them, so two neighbouring Seeds gave two unrelated
-  // scatterings and neither was reachable on purpose. Distributed evenly they
-  // read as a figure -- and Seed rotates that figure instead of replacing it.
-  //
-  // Three layers, each maximally even over the one above:
-  //   which steps jump   -- Euclid(k, 32), k = amount * 32
-  //   which jump FAR     -- a nested Euclid over those k, at range 2
-  //   which way          -- alternating up and down in order, the even 2-colouring
-  static int octaveJump(float amount, int range, int step, int phase);
+  // Cumulative: every note has a fixed place in a queue (an even sequence
+  // over the ranks), Spread throws the first m of it, and the direction and
+  // distance follow the place (up, down, then at +/-2 two octaves for the
+  // next pair). Turning Spread up only ever adds throws.
+  //   span   -- how many notes the figure is spread over: the wave's hits, so
+  //             "half" means half the notes you hear, at any Hits setting.
+  //             32 (the grid) when every step sounds.
+  static int octaveJump(float amount, int range, int step, int phase,
+                        int span = PATTERN_LENGTH_MAX);
 };
 
 } // namespace Arpeggio

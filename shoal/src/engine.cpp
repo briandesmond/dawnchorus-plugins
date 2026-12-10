@@ -5,6 +5,10 @@
 
 namespace Shoal {
 
+// Flam Timing's bottom, as a share of the lane step. parameters.cpp and
+// the page read the knob as FLAM_MIN..50%; keep the three together.
+constexpr double FLAM_MIN = 0.15;
+
 namespace {
 
 // Choose n of the k hits, spread EUCLIDEAN across the hits themselves, with the
@@ -20,13 +24,14 @@ namespace {
 //
 // The threshold this replaced was low-discrepancy over TIME, which is even if
 // you average a minute of it and clumpy if you listen to one bar.
-bool chosen(int n, int k, int ord, double alpha, int stream, long long loop) {
-  if (k <= 0 || n <= 0 || ord < 0) return false;
-  if (n >= k) return true;
-  const uint32_t fig = seabed::euclid(n, k);
-  const int rot = static_cast<int>(weyl01(alpha, weylIndex(stream, loop)) * k);
-  return seabed::hit(seabed::rotate(fig, k, rot), ord % k);
-}
+
+// Mutes, Accent, Ghosts and Flam are percent knobs, 0..50% of the hits each
+// can take (seabed::shareOf; Brian, 2026-12-10): Mutes, Accent and Flam of all
+// the hits, Ghosts of those Accent left. Mutes only turns hits into rests: it
+// never changes which hits are accents, ghosts or flams (Brian, 2026-12-10;
+// counting those over the PLAYING hits made a mute re-rank them, so muting a
+// ghost moved the ghost onto a plain hit).
+using seabed::shareOf;
 
 } // namespace
 
@@ -62,7 +67,6 @@ void Engine::readParams(const double* v) {
   // mouse. Resync silently instead: adopt the new indices without playing them.
   lengthChanged = (newLength != seqLength);
   seqLength = newLength;
-  realign   = std::clamp(iv(globalId(Global::REALIGN)), 0, 4);
 
   anySolo = false;
   for (int L = 0; L < LANES; L++)
@@ -74,17 +78,17 @@ void Engine::readParams(const double* v) {
     ln.solo     = iv(laneParamId(L, LaneParam::SOLO)) != 0;
     ln.note     = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::NOTE)), 0, 127));
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
-    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, STEPS_MAX);
+    ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, seabed::SHARE_MAX);     // % of the hits
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
-    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, STEPS_MAX);   // a COUNT of hits, not the old ratchet's 0..3
-    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, STEPS_MAX);
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, seabed::SHARE_MAX);   // % of all the hits
+    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, seabed::SHARE_MAX);    // % of all the hits
     ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
-    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, STEPS_MAX);
+    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, seabed::SHARE_MAX);    // % of the hits Accent left
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -93,7 +97,7 @@ void Engine::readParams(const double* v) {
 void Engine::closeLane(int lane, int32_t offset, std::vector<Note>& out) {
   LaneState& s = st[lane];
   if (s.noteId < 0) return;
-  out.push_back(Note{ s.key, 0, s.noteId, 0, offset, false });
+  out.push_back(Note{ s.key, 0, s.noteId, 0, offset, false, static_cast<int8_t>(lane) });
   s.noteId = -1;
   s.remaining = 0.0;
 }
@@ -124,7 +128,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   long long turn = 0;
   if (drift[lane] != 0) {
     const int perStep = std::max(1, static_cast<int>(
-        std::lround(DRIFT_CYCLES[cycle[lane]] * STEPS_MAX)));
+        std::lround(DRIFT_CYCLES[cycle[lane]] * LEN)));   // a loop is Length steps, as in Swell (Brian, 2026-12-10)
     // Counted on the MAIN grid, not the lane's own steps, so every lane turns
     // together whatever its Speed. Counting lane steps made a x2 lane turn
     // twice as often as its neighbours, and a /2 lane half as often.
@@ -154,78 +158,70 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   if (!seabed::hit(figure, pos)) return;
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
-  if (ln.mutes > 0 && k > 0) {
-    const uint32_t muteFig = seabed::euclid(std::min(ln.mutes, k), k);
-    if (seabed::hit(muteFig, ord % k)) return;
-  }
+  // Nested, like the choosers below: more Mutes only adds rests, never the
+  // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
+  const int nMute = shareOf(ln.mutes, k);
+  auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
+  if (muted(ord)) return;
 
-  // Chance, Accent and Repeats all ask the same question -- how many of the k
-  // hits, and which -- and are all answered by chosen(). Each takes its own
-  // Weyl stream so they rotate independently; Chance and Accent additionally
-  // take different SLOPES, because two controls sharing one slope are rotations
-  // of a single walk and rise and fall together audibly.
-  //
-  // Indexing by the loop, which is derived from the host's position, keeps the
-  // whole thing a pure function of where you are in the song: the same bar
-  // renders identically whether you played into it or dropped the playhead on
-  // it, and identically again offline, with no random state to save.
+  // Accent, Ghosts and Flam all ask the same question -- how many of the k
+  // hits, and which -- and are all answered by the shared nested queue
+  // (seabed::nestedTake / nestedTakeBack). Each starts at a fixed hit, so the
+  // whole thing is a pure function of the figure: the same bar renders
+  // identically whether you played into it, dropped the playhead on it, or
+  // bounced it offline, with no random state to save.
 
   // Dynamics and Flam belong to the HIT, not to the cell or the turn. ord is
   // the hit's rank in the figure, and the figure is what Rotate moves, so
   // choosing by ord alone lets an accented hit stay accented as it travels.
   // These used to be re-chosen with every turn of Motion, so the hits slid
   // along and their accents, ghosts and flams jumped to different hits.
-  constexpr long long NOTE = 0;
-  const bool hard = ln.accent > 0 &&
-      chosen(std::min(ln.accent, k), k, ord, WEYL_B,
-             static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE);
+  // Chosen over ALL k hits, never over the ones that play: a mute must only
+  // silence its hit, not re-rank the rest (Brian, 2026-12-10).
+  const int nAcc = shareOf(ln.accent, k);
+  // Accent starts on the downbeat (Brian, 2026-12-10): 2 of 8 accents hits 1
+  // and 5. Every lane does the same, so lanes accent together on the beat.
+  auto accented = [&](int o) {
+    return seabed::nestedTake(nAcc, k, o, 0, [](int) { return true; });
+  };
+  const bool hard = accented(ord);
 
-  // Ghosts converts hits into ghost notes the way Accent converts hits into
-  // accents: Ghosts of the k hits, chosen by the same mechanism on its own
-  // stream. Chosen among the hits Accent did NOT take, so the two never land
-  // on one hit and the counts are exact: Accent 3 and Ghosts 2 of 8 is three
-  // loud, two soft, three plain.
-  bool ghost = false;
-  if (ln.ghosts > 0 && !hard) {
-    const int nAcc = std::min(ln.accent, k);
-    int accBefore = 0;
-    for (int o = 0; o < ord; o++)
-      if (nAcc > 0 && chosen(nAcc, k, o, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane, NOTE)) accBefore++;
-    const int nonAcc = k - nAcc;
-    ghost = nonAcc > 0 && chosen(std::min(ln.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A,
-                                 static_cast<int>(Stream::GHOSTS) * LANES + lane, NOTE);
-  }
+  // Ghosts: a share of the hits Accent did not take, from its
+  // own queue. So more Ghosts only adds ghosts, and more Accent only takes the
+  // one hit it accents. At full, every hit left is a ghost.
+  const int nGhost = shareOf(ln.ghosts, k - nAcc);
+  // Ghosts read the queue backwards like Mutes, from the last hit, so a ghost
+  // falls on the hit before an accent: 2 of 8 ghosts hits 8 and 4.
+  const bool ghost = !hard && seabed::nestedTakeBack(nGhost, k, ord,
+      [&](int x) { return !accented(x); });
 
   s.firePos = pos;
   s.fireSeq++;
 
   // Flam: a DOUBLE, never a burst.
   //
-  // WHICH hits flam is nested Euclid over the hits, rotated per loop by Weyl --
-  // the same chooser as Mutes and Accent, so "3 of 8" means three evenly
-  // spread hits become doubles, and which three walks from pass to pass.
+  // WHICH hits flam is the shared nested queue from the downbeat -- the same
+  // chooser as Accent, so "3 of 8" means three evenly spread hits double.
   //
-  // WHERE the second attack lands is the Timing knob, and it is a centre, not
-  // a position: a Weyl walk on the step spreads each flam a little either side
-  // of it, so no two flams in a bar are the same length. 0% is a tight grace
-  // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
-  // burst with the count drawn at random, which is a roll, not a flam.
-  const bool flam = ln.repeats > 0 &&
-      chosen(std::min(ln.repeats, k), k, ord, WEYL_A,
-             static_cast<int>(Stream::REPEATS) * LANES + lane, NOTE);
+  // WHERE the second attack lands is the Timing knob, exactly: 15% to 50% of
+  // the step. It was a centre that a Weyl walk spread +/-15%, so a flam at 50%
+  // split off-centre and the readout lied (Brian, 2026-12-10).
+  // Flam starts on the downbeat like Accent, so flams land on strong hits.
+  const bool flam = seabed::nestedTake(shareOf(ln.repeats, k), k, ord, 0,
+                                       [](int) { return true; });
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and
     // never past it: past half, the second attack is nearer the NEXT step than
     // its own. The floor is in milliseconds, not step fractions -- 6% of a
     // 1/16 at 120 was 7ms, which the ear hears as one thick hit, not a flam.
+    // A share of the STEP, 15% to 50%, whatever the tempo, so the readout is
+    // the truth (Brian, 2026-12-10). It had an 18 ms floor, which read as "0%".
+    // 15% is 18.75 ms at 120 BPM on a 1/16 lane.
     const double half  = 0.5 * stepSamples;
-    const double floor = std::min(half, 0.018 * sampleRate);        // 18 ms
+    const double floor = FLAM_MIN * stepSamples;
     const double t     = ln.flamTime / 100.0;
-    const double centre = floor + (half - floor) * t;
-    const double w = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::FLAM_TIME) * LANES + lane, pos)) * 2.0 - 1.0;
-    split = std::clamp(centre * (1.0 + 0.15 * w), floor, half) / stepSamples;
+    split = std::clamp(floor + (half - floor) * t, floor, half) / stepSamples;
   }
   const int reps = flam ? 2 : 1;
 #ifdef SHOAL_TRACE
@@ -238,40 +234,110 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const double gate = flam ? std::max(1.0, split * stepSamples * 0.9)
                            : std::max(1.0, stepSamples * 0.5);
 
+  // Humanize moves the whole HIT late, both attacks of a flam together. It used
+  // to move only the first, so a late enough first attack landed after the
+  // second: the pair played backwards, and the second's note-off for the
+  // first came before the first had started (found by the fuzz test).
+  int32_t late = 0;
+  if (ln.humanize > 0) {
+    // Low-discrepancy jitter, never negative: a note may only ever be late,
+    // because early would mean scheduling before the block it belongs to.
+    const double h = weyl01(WEYL_B, weylIndex(
+        static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
+    late = static_cast<int32_t>(
+        std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
+  }
   for (int r = 0; r < reps; r++) {
-    int32_t at = offset + (r == 0 ? 0 :
+    const int32_t at = offset + late + (r == 0 ? 0 :
         static_cast<int32_t>(std::lround(split * stepSamples)));
-    if (r == 0 && ln.humanize > 0) {
-      // Low-discrepancy jitter, never negative: a note may only ever be late,
-      // because early would mean scheduling before the block it belongs to.
-      const double h = weyl01(WEYL_B, weylIndex(
-          static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
-      at += static_cast<int32_t>(
-          std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
-    }
+    if (r == 0) retireLane(lane, at, out);
     if (r > 0 || s.noteId >= 0) closeLane(lane, at, out);
 
     // Accent first, then Random spreads around whatever that gave. Swell's
     // Random Velocity, brought over whole: evenly spread rather than hashed, so
     // the amount you dial is the range you actually hear used instead of a
-    // range the draws happen to clump in.
+    // range the draws happen to clump in. Keyed on the HIT (pos), not the
+    // attack, so both halves of a flam share one velocity.
     int vel = hard  ? ln.velocity + 30
             : ghost ? std::max(1, static_cast<int>(std::lround(ln.velocity * 0.35)))
             :         ln.velocity;
     if (ln.randVel > 0) {
       const double w = weyl01(WEYL_A, weylIndex(
-          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos + r)) * 2.0 - 1.0;
+          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos)) * 2.0 - 1.0;
       vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
     }
     const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
     s.remaining = static_cast<double>(at - offset) + gate;   // from the attack, which may be late
-    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true });
+    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true, static_cast<int8_t>(lane) });
+  }
+}
+
+// A lane fires again before its last hit has played out: a flam's second
+// attack or a humanized note still scheduled past this one (fast Speed, a
+// Length or Speed change mid-step). Whatever of that hit lies AFTER the new
+// attack must not happen: its note-offs come now, its note-ons never. A
+// dropped note-on was the lane's note, so forget it, or the new attack would
+// close a note that never started while the one sounding hung. Found by the
+// fuzz test.
+void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out) {
+  LaneState& s = st[lane];
+  // Note-ons first: each one dropped never sounded, so its note-off (if one is
+  // scheduled too) must go with it. A lane has at most a flam's worth.
+  int32_t gone[8]; int nGone = 0;
+  auto isGone = [&](int32_t id) {
+    for (int g = 0; g < nGone; g++) if (gone[g] == id) return true;
+    return false;
+  };
+  auto drop = [&](const Note& n) {
+    if (n.noteId == s.noteId) { s.noteId = -1; s.remaining = 0.0; }
+    if (nGone < 8) gone[nGone++] = n.noteId;
+  };
+  // Pending notes are already counted from the start of the NEXT block.
+  auto later = [&](const Note& n, bool pend) {
+    return n.lane == lane && n.sampleOffset + (pend ? curFrames : 0) > at;
+  };
+  for (size_t i = 0; i < out.size();)
+    if (out[i].on && later(out[i], false)) { drop(out[i]); out[i] = out.back(); out.pop_back(); }
+    else i++;
+  for (size_t i = 0; i < pending.size();)
+    if (pending[i].on && later(pending[i], true)) { drop(pending[i]); pending[i] = pending.back(); pending.pop_back(); }
+    else i++;
+  // Then the note-offs: with their note-on gone, gone too; else they come now.
+  for (size_t i = 0; i < out.size();) {
+    Note& n = out[i];
+    if (n.on || n.lane != lane) { i++; continue; }
+    if (isGone(n.noteId)) { out[i] = out.back(); out.pop_back(); continue; }
+    if (n.sampleOffset > at) n.sampleOffset = at;
+    i++;
+  }
+  for (size_t i = 0; i < pending.size();) {
+    Note n = pending[i];
+    if (n.on || n.lane != lane) { i++; continue; }
+    if (!isGone(n.noteId)) { n.sampleOffset = at; out.push_back(n); }
+    pending[i] = pending.back(); pending.pop_back();
   }
 }
 
 void Engine::allNotesOff(std::vector<Note>& out) {
+  // Notes scheduled for a later block first. A pending note-off closes a note
+  // that IS sounding (a flam's first attack, cut by its second): send it now.
+  // A pending note-on never sounded: drop it, and forget it as the lane's
+  // note, or closeLane would send an off for a note that never started while
+  // the one actually sounding hung forever. The fuzz test found this: a
+  // transport jump or stop just before a flam's second attack left a note on.
+  for (const Note& n : pending) {
+    if (n.on) {
+      for (int L = 0; L < LANES; L++)
+        if (st[L].noteId == n.noteId) { st[L].noteId = -1; st[L].remaining = 0.0; }
+      continue;
+    }
+    bool started = true;                  // its note-on is not still waiting
+    for (const Note& m : pending) if (m.on && m.noteId == n.noteId) started = false;
+    if (started) { Note now = n; now.sampleOffset = 0; out.push_back(now); }
+  }
+  pending.clear();
   for (int L = 0; L < LANES; L++) closeLane(L, 0, out);
 }
 
@@ -279,6 +345,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
                      bool haveBeats, std::vector<Note>& out, bool loop,
                      double loopStart, double loopEnd) {
   if (tempo <= 0.0) tempo = 120.0;
+  curFrames = static_cast<int32_t>(frames);
   const double bps = tempo / 60.0 / sampleRate;         // beats per sample
   const double gridBeats = std::max(1e-6,
       static_cast<double>(globalRate) * static_cast<double>(divisionF));
@@ -287,10 +354,8 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   // A jump in the timeline -- RTZ, a relocate, a loop wrap -- makes every
   // scheduled note a note from somewhere else. Drop them and close what
   // sounds; the new position fires its own.
-  if (haveLast && std::fabs(songBeats - lastBeats) > gridBeats) {
-    pending.clear();
-    allNotesOff(out);
-  }
+  if (haveLast && std::fabs(songBeats - lastBeats) > gridBeats)
+    allNotesOff(out);          // drops what was scheduled, closes what sounds
   // Notes held from earlier blocks: emit the ones that fall in this block,
   // move the rest one block closer.
   for (size_t i = 0; i < pending.size();) {
@@ -317,16 +382,13 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
     return (wrapping && x >= loopEnd) ? x - loopLen : x;
   };
 
-  // Realign folds the timeline before any index is taken from it, so every
-  // lane comes back to the top together every N bars however fast it runs.
-  // Free (0) leaves the timeline alone, and a x2 lane keeps walking.
-  const double span = realign > 0
-      ? static_cast<double>(realign) * seqLength * gridBeats : 0.0;
-
+  // No Realign. It folded the timeline every N loops so lanes at unrelated
+  // Rates came back together. Speed is /2, x1 or x2 now, so they meet every
+  // two main loops on their own, and the fold only did harm: at one loop a /2
+  // lane never reached the second half of its figure, and at any setting it
+  // quietly restarted Motion's walk.
   for (uint32_t i = 0; i < frames; i++) {
-    double beats = host(b0 + i * bps);
-    if (span > 0.0) beats = std::fmod(beats, span);
-    if (beats < 0.0) beats += (span > 0.0 ? span : 0.0);
+    const double beats = host(b0 + i * bps);
 
     for (int L = 0; L < LANES; L++) {
       if (st[L].noteId >= 0) {

@@ -51,8 +51,8 @@ int main(int argc, char** argv){
 
   /* ---- 1. the holes are evenly spaced ----------------------------------- */
   /* With Steps at full every column is a hit, so a muted column IS a muted hit
-     and the spacing is directly readable. Euclidean means the gaps between
-     consecutive holes differ by at most one -- that is the whole definition. */
+     and the spacing is directly readable. Mutes is NESTED (seabed::nestedPlace), so
+     no gap between holes is more than twice another. */
   {
     int ragged = 0; char worst[64] = "none";
     for (int m = 1; m <= 20; m++){
@@ -67,7 +67,7 @@ int main(int argc, char** argv){
         if (d < lo) lo = d;
         if (d > hi) hi = d;
       }
-      if (hi - lo > 1){ ragged++; snprintf(worst, sizeof worst,
+      if (hi > 2 * lo){ ragged++; snprintf(worst, sizeof worst,
           "%d holes, gaps %d..%d (n=%d)", h, lo, hi, n); }
     }
     hz_checkf(ragged == 0, "the mutes are spread evenly, not clumped",
@@ -94,7 +94,7 @@ int main(int argc, char** argv){
     int most = sounded(path, 1.0, 1.0, 0, g2);
     hz_checkf(full == COLS, "Mutes at zero leaves every step sounding",
               "%d of %d", full, COLS);
-    hz_checkf(most >= 1, "Mutes at full still leaves a note standing",
+    hz_checkf(most == full / 2, "Mutes at full (50%) rests exactly half the hits",
               "%d note(s)", most);
     hz_checkf(most < full, "Mutes at full has actually removed notes",
               "%d of %d remain", most, full);
@@ -112,6 +112,20 @@ int main(int argc, char** argv){
     }
     hz_checkf(reversals == 0, "turning Mutes up never brings notes back",
               "%d reversals", reversals);
+  }
+
+  /* ---- 4b. nested -------------------------------------------------------- */
+  /* Every rest at m is still a rest at m+1: more Mutes only adds rests, the
+     ones you have never move (Brian, 2026-12-10). */
+  {
+    int moved = 0, prevg[COLS]; for (int c = 0; c < COLS; c++) prevg[c] = 1;
+    for (int m = 0; m <= 31; m++){
+      sounded(path, 1.0, (double)m / 31.0, 0, g);
+      for (int c = 0; c < COLS; c++) if (!prevg[c] && g[c]) { moved++; break; }
+      for (int c = 0; c < COLS; c++) prevg[c] = g[c];
+    }
+    hz_checkf(moved == 0, "more Mutes keeps every rest it already had",
+              "%d steps moved a rest", moved);
   }
 
   /* ---- 5. Mutes never touches the Anchor --------------------------------- */

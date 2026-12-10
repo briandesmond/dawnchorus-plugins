@@ -72,14 +72,14 @@ int main(int argc, char** argv){
      percentage, a note value, a name -- so a readout that is only digits and a
      dot is a parameter that fell through to the default case. Pattern, Wave,
      Velocity, Seed and Sequence Length are plain numbers by design -- they
-     name a slot or a MIDI value -- and Length and Swing are genuinely
-     numeric. */
+     name a slot or a MIDI value -- and Length is genuinely numeric. Octaves
+     reads 0, 1, 2 by request (Brian, 2026-12-10). */
   {
     int bare = 0; char who[128] = "";
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
       if (inf.id == 0  || inf.id == 2  || inf.id == 5 || inf.id == 7 ||
-          inf.id == 15 || inf.id == 16 || inf.id == 22)
+          inf.id == 9  || inf.id == 15 || inf.id == 16 || inf.id == 22)
         continue;                                  /* numeric on purpose */
       char buf[128];
       const double mid = (inf.min_value + inf.max_value) * 0.5;
@@ -147,8 +147,10 @@ int main(int argc, char** argv){
       { 20, "Off",      "Off"      },   /* Rotate: 0, not the minimum */
       { 20, "Back",     "Back"     },
       {  0, "12",       "12"       },   /* Pattern is one-based on screen */
-      {  9, "+/-1 oct", "+/-1 oct" },   /* Octaves    */
-      { 21, "2 grids",  "2 grids"  },   /* Cycle      */
+      {  9, "1",        "1"        },   /* Octaves    */
+      { 10, "25%",      "25%"      },   /* Spread: full is 50% */
+      { 16, "60%",      "60%"      },   /* Swing      */
+      { 21, "2 loops",  "2 loops"  },   /* Cycle      */
       { 24, "Light",    "Light"    },   /* Appearance is a three-way now */
       { 24, "Dark",     "Dark"     },
       { 24, "System",   "System"   },
@@ -179,21 +181,22 @@ int main(int argc, char** argv){
      preferences: Retrigger changes what happens when a chord arrives, Sync to
      Song whether the pattern belongs to the bar, Roll Each Loop whether chance
      is thrown again. Those are musical behaviour and worth a value per section.
-     The check runs both ways so neither half can drift. */
+     Seed is the other exception: hidden, so not offered either (see
+     plugin.cpp). The check runs both ways so neither half can drift. */
   {
     int wrongOff = 0, wrongOn = 0; char first[96] = "";
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
       const int autom = (inf.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
       const int modul = (inf.flags & CLAP_PARAM_IS_MODULATABLE) != 0;
-      if (inf.id == 24){                       /* Appearance */
+      if (inf.id == 24 || (inf.flags & CLAP_PARAM_IS_HIDDEN)){  /* Appearance, Seed */
         if (autom || modul) wrongOff++;
       } else if (!autom || !modul){
         wrongOn++;
         if (!first[0]) snprintf(first, sizeof first, "%s", inf.name);
       }
     }
-    hz_checkf(wrongOff == 0, "Appearance is not offered for automation",
+    hz_checkf(wrongOff == 0, "Appearance and the hidden parameters are not offered for automation",
               "%d flag(s) still set", wrongOff);
     hz_checkf(wrongOn == 0, "every other parameter still is",
               "%d missing%s%s", wrongOn, first[0] ? ": " : "", first);

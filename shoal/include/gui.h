@@ -23,6 +23,10 @@ constexpr uint32_t HEIGHT = 421;
 
 Gui* create(ShoalPlugin* owner);
 void destroy(Gui* g);
+// Closing the window parks the editor rather than destroying it, so reopening
+// does not build a new web view. resume() brings a parked one back.
+void park(Gui* g);
+void resume(Gui* g);
 bool setParent(Gui* g, void* parent);
 void setSize(Gui* g, uint32_t w, uint32_t h);
 void setGround(Gui* g, int r, int gr, int b);

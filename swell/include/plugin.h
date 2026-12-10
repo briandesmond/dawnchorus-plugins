@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 #include <clap/clap.h>
 #include "types.h"
@@ -146,8 +147,27 @@ public:
     return id < ParameterManager::TOTAL_PARAMS
              ? mirror[id].load(std::memory_order_relaxed) : 0.0;
   }
+  // What the page is told. The same as mirrorValue except Seed, which the page
+  // reads as the seed actually PLAYING: the parameter plus this instance's
+  // dice (see dice below), so the graph draws what sounds.
+  double pageValue(uint32_t id) const {
+    const double v = mirrorValue(id);
+    return id == static_cast<uint32_t>(ParamID::SEED) ? playingSeed(v) : v;
+  }
+  static constexpr int SEEDS = 8;
+  int playingSeed(double seedParam) const {
+    return (static_cast<int>(std::lround(seedParam)) + dice.load(std::memory_order_relaxed)) % SEEDS;
+  }
 
 private:
+  // Each new Swell throws its own dice (Brian, 2026-12-10): an offset 0..7
+  // added to Seed, picked in the constructor and saved with the project. It
+  // is NOT the Seed parameter itself, because a parameter must start at its
+  // declared default and two fresh instances must hold the same values (the
+  // CLAP contract; clap-validator checks both). Old projects and presets
+  // load with dice 0, so they play exactly as they did.
+  std::atomic<int> dice{0};
+
   [[maybe_unused]] const clap_host* host;
   clap_plugin plugin_info;
 
@@ -222,6 +242,9 @@ private:
   std::atomic<int> driftMirror{0};
   std::atomic<int> mtsMirror{0};
   Gui* guiHandle = nullptr;
+  // The editor from the last time the window was open, kept so reopening it
+  // does not build a new web view. See gui::park.
+  Gui* parkedGui = nullptr;
   // The window size, kept here rather than in the view: it has to survive the
   // window being closed and reopened, and it is what get_size answers with.
   uint32_t guiW = gui::WIDTH;
@@ -245,6 +268,26 @@ private:
   // every single callback -- cheap on an idle machine, and exactly the kind of
   // thing that turns into an occasional dropout under load.
   std::vector<Note> scratchNotes;
+
+  // The notes Swell has sent and not yet released, with the tuning it last
+  // gave each. An MTS-ESP master can change scale while notes are held, and
+  // its other clients retune those notes at once. Swell only set a note's
+  // tuning as the note started, so a held note (the Anchor most of all) kept
+  // the old scale. emitNotes() checks these every block and sends a fresh
+  // tuning expression to any that moved. Audio thread only; Swell is
+  // duophonic, so this is far more room than it needs.
+  struct Sounding {
+    int32_t noteId;
+    int16_t channel;
+    uint8_t key;
+    double semitones;  // the tuning expression last sent for it
+  };
+  std::array<Sounding, 32> sounding{};
+  size_t soundingCount = 0;
+  void retuneSounding(const clap_output_events* events, bool tuned);
+  double mtsOffset(uint8_t key);
+  void pushTuning(const clap_output_events* events, uint32_t time, int32_t noteId,
+                  int16_t channel, uint8_t key, double semitones);
 
   // Pushes every current parameter value into the engine.
   void syncAllParameters();

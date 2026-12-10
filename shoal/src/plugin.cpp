@@ -323,7 +323,8 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
 bool ShoalPlugin::stateSave(const clap_ostream* s, bool forPreset) const {
   if (!s) return false;
   const uint32_t appearance = globalId(Global::APPEARANCE);
-  std::string text = "Shoal State 1\n";
+  // 2: Mutes, Flam Count, Accent, Ghosts are shares (0..100%), not counts.
+  std::string text = "Shoal State 2\n";
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
     const auto& info = ParameterManager::getInfo(i);
     const double v = (forPreset && i == appearance) ? info.defaultValue : paramValue(i);
@@ -351,6 +352,7 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
   empty = text.empty();
   if (empty) return false;
   if (text.compare(0, 11, "Shoal State") != 0) return false;
+  const bool counts = text.compare(0, 13, "Shoal State 1") == 0;
 
   size_t pos = text.find('\n');
   while (pos != std::string::npos) {
@@ -369,6 +371,8 @@ bool ShoalPlugin::parseState(const clap_istream* s, Values& next, bool& empty) c
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
       if (id == ParameterManager::getInfo(i).id) { next[i] = v; break; }
   }
+  if (counts) ParameterManager::sharesFromCounts(next.data());
+  ParameterManager::emptyLanesMuted(next.data());
   return true;
 }
 
@@ -405,8 +409,28 @@ bool ShoalPlugin::stateLoad(const clap_istream* s) {
 }
 
 // --- gui ---------------------------------------------------------------------
-bool ShoalPlugin::guiCreate() { guiHandle = gui::create(this); return guiHandle != nullptr; }
-void ShoalPlugin::guiDestroy() { if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; } }
+bool ShoalPlugin::guiCreate() {
+  if (guiHandle) return true;
+  if (parkedGui) {
+    guiHandle = parkedGui;
+    parkedGui = nullptr;
+    gui::resume(guiHandle);
+    return true;
+  }
+  guiHandle = gui::create(this);
+  return guiHandle != nullptr;
+}
+// Parks rather than destroys: see gui::park. guiRelease frees it.
+void ShoalPlugin::guiDestroy() {
+  if (!guiHandle) return;
+  gui::park(guiHandle);
+  parkedGui = guiHandle;
+  guiHandle = nullptr;
+}
+void ShoalPlugin::guiRelease() {
+  if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; }
+  if (parkedGui) { gui::destroy(parkedGui); parkedGui = nullptr; }
+}
 bool ShoalPlugin::guiSetParent(void* parent) { return guiHandle && gui::setParent(guiHandle, parent); }
 void ShoalPlugin::guiSetSize(uint32_t w, uint32_t h) {
   if (!w || !h) return;
@@ -457,7 +481,6 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
     page->param_ids[0] = stableId(globalId(Global::RATE));
     page->param_ids[1] = stableId(globalId(Global::DIVISION));
     page->param_ids[2] = stableId(globalId(Global::LENGTH));
-    page->param_ids[3] = stableId(globalId(Global::REALIGN));
     return true;
   }
 

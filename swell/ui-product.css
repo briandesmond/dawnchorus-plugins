@@ -9,43 +9,9 @@
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
 
 
-  /* ---------- Light ----------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel. Only
-     the direction reverses.
-
-     The order is INVERTED, not carried over: what sits highest in the dark
-     theme sits lowest here. Panels are a shade below the desk and the sequence
-     well is the brightest surface in the window, so the grid reads as a lit
-     sheet with the panels resting around it rather than as a hole cut in them.
-
-     The accents are not the dark ones lightened. On a light ground the dark
-     orange and cyan are too pale to carry a note's identity, so each is taken
-     to the lightness that clears 3:1 against the deepest surface it is drawn
-     on -- the track well -- while holding its hue: 28, 189 and 150 degrees,
-     the same three as in the dark. */
-  /* Following the system is the default, so it is what an unstamped document
-     gets. An explicit choice below wins in either direction. */
-
-
-  /* ---------- the displays stay dark ----------
-     A light chassis with dark display windows, the way hardware does it: the
-     sequence and the two pattern pickers are screens set into the panel, not
-     more panel.
-
-     Done by redefining the tokens ON those containers rather than by writing a
-     second set of rules for everything inside them. Custom properties inherit,
-     so every note, thumbnail, grid line and label within simply resolves the
-     dark values it was designed against -- and the accents keep their bright
-     forms, which is what they were drawn for. Nothing inside needed changing.
-
-     --panel is redefined too, because the selected picker cell uses it to lift
-     itself off the well. */
-
-
   #pickers .phead{height:32px}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);text-transform:uppercase;
-    color:var(--ink-dim);font-weight:600;white-space:nowrap;
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap;
     display:flex;align-items:center;gap:6px}
   /* The voice mark sits with its name, not repeated down the graph gutter. */
   .hglyph{display:inline-flex;width:11px;height:11px;flex:none}
@@ -56,11 +22,11 @@
   /* a tiny arrow in the gap, pointing from each Random knob at the value it
      varies -- no arcs, just the mark between the two knobs */
   .link{position:absolute;width:8px;height:8px;pointer-events:none;
-    color:var(--ink-faint);opacity:.75}
+    color:var(--ink-faint-icon)}
 
   /* ---------- shared control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);text-transform:uppercase;
-    color:var(--ink-faint);font-weight:600;white-space:nowrap}
+    color:var(--ink-dim-text);font-weight:600;white-space:nowrap}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:flex-start}
   .knob{width:var(--knob);height:var(--knob);cursor:ns-resize;touch-action:none;display:block}
   /* Where modulation has taken the control. Drawn ON the value ring, at the
@@ -70,42 +36,26 @@
   .knob .marc{stroke:var(--mod);stroke-width:3;fill:none;stroke-linecap:round}
   .field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
   .divider{height:1px;background:var(--line-soft);margin:var(--gap) 0}
-  .hint{font-size:var(--label);color:var(--ink-faint);line-height:1.4;
+  .hint{text-transform:none;font-size:var(--label);color:var(--ink-dim-text);line-height:1.4;
     margin-top:auto;padding-top:6px}
   .seg button:last-child{border-radius:0 1px 1px 0}
   .seg button:first-child:last-child{border-radius:var(--radius-part)}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
-    cursor:pointer;display:block;color:var(--ink-faint)}
+    cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .panel.anchor .power[aria-pressed="true"]{color:var(--anchor)}
   .panel.move   .power[aria-pressed="true"]{color:var(--move)}
   .panel.off .pbody{opacity:.3}
   .panel.off .ptitle{color:var(--ink-faint)}
-  /* Sized to the longest line rather than to a round number. Fixed rather than
-     natural so the menu does not change width when the status text does. */
-  #gearmenu{position:absolute;right:0;top:20px;z-index:20;min-width:118px;
-    background:var(--panel);border:1px solid var(--line);
-    border-radius:var(--radius-panel);padding:8px;
-    display:flex;flex-direction:column;gap:8px;
-    box-shadow:0 8px 24px rgba(0,0,0,.6)}
-  /* Three groups, each a set of settings that belong together: what restarts
-     the pattern, what re-rolls chance, and tuning. */
-  #gearmenu .mgroup{display:flex;flex-direction:column;gap:8px}
-  /* The Off/On switch and the dice that does the same thing by hand, on one
-     line. margin-left:auto puts the dice at the far edge so it lines up with
-     the right-hand end of every other control in the menu. */
-  #gearmenu .segrow{display:flex;align-items:center;gap:8px}
-  #gearmenu .seg button{flex:none;min-width:30px;padding:4px 6px}
-  /* Two controls that answer one question, side by side on a line. */
-  #gearmenu .pair{display:flex;align-items:flex-end;gap:12px}
-  #gearmenu .pair .field{flex:0 0 auto}
-  /* The variant number sits between its arrows, not beside them. */
-  #gearmenu .stepper{display:flex;align-items:center;gap:6px}
-  #gearmenu .stepper .cval{min-width:9px;text-align:center}
+  /* The menu's frame, groups and spacing are seabed's (core.css), shared with
+     Shoal. Only what is Swell's own is here. */
+  /* Start's fourth state: Sync on with Retrigger off, set by a host. */
+  #gearmenu .seg button.mixed::after{content:"";display:inline-block;width:3px;height:3px;
+    border-radius:50%;background:currentColor;margin-left:4px;vertical-align:middle}
   /* The MTS-ESP readout is a status, not a label: a dot and a line of text on
      one baseline, so it reads as the panel reporting something rather than as
      a stray caption under the switch. */
@@ -116,7 +66,7 @@
      a single line. */
   #mts-status{display:flex;align-items:center;gap:6px;
     font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    text-transform:none;color:var(--ink-faint);margin-top:1px}
+    color:var(--ink-dim-text);margin-top:1px}
   #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
     background:currentColor}
 
@@ -145,9 +95,35 @@
      Matching that gutter on the right re-centres it -- with equal margins the
      midpoint lands on the panel's centre whatever the gutter's width. */
   #ruler{height:24px;position:relative;flex:none;margin:0 90px}
+  /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
+     Shoal's rule: the gutter shows where each row's figure SITS, and nothing
+     else -- so it holds one Shift per row, Waves high, mid and low and the
+     Anchor, and everything else is a panel's business.
+     Shoal's type, colour and caption. The column is set against the gutter's
+     right edge, with Shoal's 4px inset, so the four values and their caption
+     line up down one edge instead of floating in the strip. The caption
+     overlays the gutter on the ruler's line, as Shoal's does. */
+  .gh-r{position:absolute;right:var(--pad);top:18px;width:90px;
+    display:flex;gap:4px;padding:0 4px;justify-content:flex-end;
+    font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
+    color:var(--ink-dim-text);pointer-events:none}
+  .gh-r i{font-style:normal;text-align:right;flex:none;width:34px}
+  .lane{position:relative}
+  .lsig{position:absolute;right:0;top:0;bottom:0;width:90px;
+    display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 4px;
+    font-family:var(--mono);font-size:var(--value);
+    color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
+  .lsig > *{flex:none;text-align:right}
+  .lsig .q-rot{width:34px}
+  /* A gutter value you have changed reads bright, like every other value you
+     drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
+     defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
+     tokens pass AA. Shoal and Swell share this rule. */
+  .lsig .q{color:var(--ink)}
+  .lsig .q.zero{color:var(--ink-dim-text)}
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    color:var(--ink-faint);padding-left:3px;border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35}
+    color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;color:var(--ink-faint)}
   /* The Steps handle. The grip cap is the affordance -- something to take hold
      of, since a bare line reads as a divider. The line itself is a hairline and
      runs the full height of the graph, marking the edge of the pattern all the
@@ -190,7 +166,6 @@
     background-color:var(--sunk)}
   .lname{width:90px;gap:4px;flex:none;font-family:var(--mono);font-size:var(--label);
     color:var(--ink-faint);display:flex;align-items:center}
-  .lname span{opacity:.75}
   .lglyph{width:9px;height:9px;flex:none}
   /* Step grid across all 32 columns, stronger every 4. It reads through the
      half-transparent tail so the greyed steps still look like steps.
@@ -224,9 +199,8 @@
      not by an icon repeated on all six rows. */
   /* No opacity on the row: it dimmed the voice mark along with the text, and
      a 62%-opacity saturated colour on this ground goes muddy rather than quiet.
-     The text is muted on its own by `.lname span` below, so the mark can sit at
-     full strength -- it is 9px, and it is the thing that says which voice the
-     row belongs to. */
+     The text and the mark both sit at full strength now (Brian, 2026-12-10):
+     the only see-through text left is the ruler past the loop end. */
   /* The labels are a region, not text floating in the same ground as the grid:
      a darker strip flush to the panel edge, with a hairline against the track.
      The sequence then reads as labels AND timeline rather than as one
@@ -262,10 +236,13 @@
   /* Muted by Mutes: still there, plainly not sounding. Drawn rather than
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
-  .note.muted{background:none !important;background-image:none !important;
-    opacity:.34 !important}
-  .note.a.muted{border:1px dashed var(--anchor)}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important}
+  /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
+     the same floors renderSequence gives a quiet note. The dashes, not the
+     dimness, are what say "muted". */
+  .note.muted{background:none !important;background-image:none !important}
+  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
+  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+    opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.
      Holding it made a long note read as a lit REGION; decaying makes it read as
@@ -289,11 +266,7 @@
   /* The overlay carries the BORDER as well as the fill. A note is a faint tint
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
-     lost the whole effect. inset:-1px so it covers the note's own border.
-
-     The flare colours are tokens, so light mode gets its own: there a note
-     flares by going deeper and more saturated rather than brighter, because
-     brighter against a light ground is invisible. */
+     lost the whole effect. inset:-1px so it covers the note's own border. */
   .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
     /* No will-change: a standing compositor layer per note lagged Shoal's
        window; the animation promotes a layer only while it runs. */
@@ -326,7 +299,9 @@
      distance. The note pads by the bar's width on that side so the digits sit
      centred in the space left over rather than nudged off-centre by the bar. */
   .note.jumped{display:flex;align-items:center;justify-content:center;
-    font-family:var(--mono);font-size:var(--label);line-height:1;
+    /* A pixel under the label size (Brian, 2026-12-10, in two half-pixel
+       steps): what seats the digit inside the note. */
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
     overflow:hidden;white-space:nowrap;font-weight:600}
   /* the hatch is what says "Movement"; under a number it just makes it muddy */
   .note.m.jumped{color:var(--move);background-image:none;background:var(--move-soft)}
@@ -434,7 +409,7 @@
   /* An inset chip rather than bare text: the number sits over the thumbnail, and
      on the denser patterns bare text is unreadable against the bars. */
   .cnum{position:absolute;top:0;left:0;padding:2px 3px;font-family:var(--mono);
-    font-size:var(--label);line-height:1;color:var(--ink-faint);background:var(--sunk);
+    font-size:var(--label);line-height:1;color:var(--ink-dim-text);background:var(--sunk);
     border-bottom-right-radius:2px;pointer-events:none;opacity:0;
     transition:opacity .08s linear}
   .cell{position:relative}
@@ -443,7 +418,7 @@
   .move   .cell.sel .cnum{color:var(--move)}
   .banks{height:22px;flex:none;display:flex;align-items:center;gap:5px;
     margin-top:var(--gap)}
-  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim);
+  .bbtn{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     background:var(--inset);border:1px solid var(--line);border-radius:var(--radius-part);
     padding:3px 7px;
     cursor:pointer;line-height:1}
@@ -482,11 +457,11 @@
      the row exactly. The body padding is then the only margin,
      so every panel has the same one. The single-knob panels used to centre
      their knob inside a title-sized panel, which gave one of them 40px of air
-     either side against Voices' 11. A title that will not fit a panel this
+     either side against Notes' 11. A title that will not fit a panel this
      size is a title too long for the control it names. */
   /* panel = cell x n + 8n + 18. The +18 is padding, borders, and 4 spare so
      the leftover splits two-a-side and every margin comes out the same. */
-  #note{flex:0 0 274px}      /* Voices: 4, 56px cells  */
+  #note{flex:0 0 274px}      /* Notes: 4, 56px cells   */
   #variation{flex:0 0 146px} /* Range: 2               */
   #timing{flex:0 0 146px}    /* Feel: 2                */
   #wavepos{flex:0 0 146px}   /* Steps: 2               */

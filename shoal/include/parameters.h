@@ -12,7 +12,9 @@ enum class Global : uint32_t {
   RATE = 0,        // 1/8, 1/16, 1/32
   DIVISION,        // straight, triplet, dotted
   LENGTH,          // how many of the 32 steps the sequence runs
-  REALIGN,         // bars before free-running lanes are pulled back; 0 = free
+  // Retired. Kept so no later id moves and old projects still load, but the
+  // engine ignores it and hosts are told it is hidden. See Engine::process.
+  REALIGN,
   // Which theme. Not a musical parameter, but it belongs in state so the
   // window opens the way you left it, and Swell carries it the same way.
   APPEARANCE,      // 0 system, 1 light, 2 dark
@@ -99,6 +101,29 @@ struct ParamInfo {
   bool   isStepped;
 };
 
+// Mutes, Flam Count, Accent and Ghosts were COUNTS of hits until 2026-12-10;
+// they are percent knobs now, 0..50% of the hits each can take
+// (seabed::shareOf). This turns one lane's old counts into the percents that
+// give the same counts, capped at 50%. constexpr so the factory preset table
+// can stay written in counts.
+struct LaneShares { double mutes, flam, accent, ghosts; };
+constexpr int roundPct(double x) { return static_cast<int>(x + 0.5); }
+constexpr double pctOf(double c, int of) {
+  if (of <= 0) return 0.0;
+  const int p = roundPct(100.0 * (c < 0 ? 0 : (c > of ? of : c)) / of);
+  return p > 50 ? 50.0 : p;   // seabed::SHARE_MAX
+}
+constexpr LaneShares sharesFromCounts(double hits, double mutes, double flam,
+                                      double accent, double ghosts) {
+  const int k = static_cast<int>(hits + 0.5);
+  const int nMute = k <= 1 ? 0 : static_cast<int>(mutes > k - 1 ? k - 1 : (mutes < 0 ? 0 : mutes));
+  // Accent, Flam and Ghosts are shares of ALL the hits (not the playing
+  // ones) since Mutes stopped re-ranking them (2026-12-10).
+  const int nAcc = static_cast<int>(accent > k ? k : (accent < 0 ? 0 : accent));
+  return { pctOf(nMute, k), pctOf(flam, k), pctOf(nAcc, k),
+           pctOf(ghosts, k - nAcc) };
+}
+
 class ParameterManager {
 public:
   static constexpr int TOTAL_PARAMS =
@@ -113,6 +138,9 @@ public:
   // laneN.rate was a 5-step time ladder (x1/4 .. x4); it is laneN.speed now,
   // three steps, and the two ends fold onto the nearest that still exists.
   static int legacyKey(const char* key, double& v);
+  // A whole state (indexed values) from before shares: every lane converted.
+  static void sharesFromCounts(double* values);
+  static void emptyLanesMuted(double* values);   // hits 0 -> 1 hit, muted
 
 private:
   static void initialize();

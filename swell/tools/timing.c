@@ -64,7 +64,7 @@ int main(int argc, char** argv){
 
   /* ---- 1. steps land on the grid ---------------------------------------- */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.0);
   hz_note_on(60);
   hz_run_steps(24, R);
   {
@@ -78,7 +78,7 @@ int main(int argc, char** argv){
 
   /* ---- 2. Swing delays every second step, and only every second step ----- */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.75);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.5);
   hz_note_on(60);
   hz_run_steps(24, R);
   {
@@ -93,7 +93,7 @@ int main(int argc, char** argv){
               "%d of %d even steps moved", evenOff, even);
     hz_checkf(odd > 0 && oddOn == 0, "swing delays the offbeats",
               "%d of %d odd steps stayed put", oddOn, odd);
-    /* Shuffle 0.75 is a quarter of a step of delay. */
+    /* Swing 50% is a quarter of a step of delay (100% is half a step). */
     double expect = gridPhase + 0.25 * SPS;
     hz_checkf(odd > 0 && fabs(oddPhase - expect) < 2.0, "the delay is the amount asked for",
               "offbeat at %.0f, expected %.0f", oddPhase, expect);
@@ -103,7 +103,7 @@ int main(int argc, char** argv){
   /* An early nudge would put a note ahead of the beat the host is counting,
      which reads as sloppy rather than human. */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 1.0); hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 1.0); hz_param(HZ_SWING, 0.0);
   hz_note_on(60);
   hz_run_steps(40, R);
   {
@@ -166,5 +166,43 @@ int main(int argc, char** argv){
   }
 
   hz_shutdown();
+  /* ---- Swing moves starts, not on-beat lengths --------------------------- */
+  /* Brian, 2026-12-10: at Swing 100% some mid notes got longer. A note's
+     length is capped on the GRID at the gap to its line's next note, so a
+     swung neighbour cannot stretch it. Only a swung offbeat before an on-beat
+     note gets shorter (it must end where that note starts). */
+  {
+    double lenOf[2][32];
+    for (int pass = 0; pass < 2; pass++){
+      fresh(path);
+      hz_param(HZ_STEPS, 32); hz_param(HZ_SHAPE, 0); hz_param(HZ_WAVE_STEPS, 24 / 32.0);
+      hz_param(HZ_RAND_LENGTH, 0.15); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_ANCHOR_ON, 0.0);
+      hz_param(HZ_SWING, pass ? 1.0 : 0.0);
+      hz_note_on(60); hz_note_on(64); hz_note_on(67);
+      hz_run_steps(40, 0.125);
+      const double sps = hz_sps(0.125);
+      for (int c = 0; c < 32; c++) lenOf[pass][c] = -1;
+      for (int i = 0; i < hz_nev; i++){
+        if (!hz_ev[i].on) continue;
+        const long st = (long)(hz_ev[i].at / sps + 0.01);
+        if (st < 0 || st >= 32) continue;
+        for (int j = i + 1; j < hz_nev; j++)
+          if (!hz_ev[j].on && hz_ev[j].key == hz_ev[i].key){
+            lenOf[pass][st] = (hz_ev[j].at - hz_ev[i].at) / sps; break; }
+      }
+    }
+    int changed = 0, onbeats = 0; char first[64] = "none";
+    for (int c = 0; c < 32; c += 2){
+      if (lenOf[0][c] < 0) continue;
+      onbeats++;
+      if (fabs(lenOf[0][c] - lenOf[1][c]) > 0.01){
+        if (!changed) snprintf(first, sizeof first, "step %d: %.2f -> %.2f", c, lenOf[0][c], lenOf[1][c]);
+        changed++;
+      }
+    }
+    hz_checkf(onbeats > 0 && changed == 0, "Swing leaves every on-beat note's length alone",
+              "%d of %d changed (%s)", changed, onbeats, first);
+  }
+
   return hz_report();
 }

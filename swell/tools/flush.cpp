@@ -28,6 +28,8 @@
 namespace Arpeggio { namespace gui {
 Gui* create(SwellPlugin*) { return nullptr; }
 void destroy(Gui*) {}
+void park(Gui*) {}
+void resume(Gui*) {}
 bool setParent(Gui*, void*) { return false; }
 void setSize(Gui*, uint32_t, uint32_t) {}
 void setGround(Gui*, int, int, int) {}

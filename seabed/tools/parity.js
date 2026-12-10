@@ -33,4 +33,23 @@ for (let k = 2; k <= 16; k++)
           row += Seabed.chosen(n, k, ord, Seabed.WEYL_A, stream, loop) ? "1" : "0";
         out.push(`chosen ${n} ${k} ${stream} ${loop} = ${row}`);
       }
+for (let k = 1; k <= 32; k++) {
+  let row = `nestedPlace ${k} =`;
+  for (let p = 0; p < k; p++) row += ` ${Seabed.nestedPlace(p, k)}`;
+  out.push(row);
+}
+for (let pct = 0; pct <= 60; pct += 3) {
+  let row = `share ${pct} =`;
+  for (let n = 0; n <= 32; n++) row += ` ${Seabed.shareOf(pct, n)}`;
+  out.push(row);
+}
+for (let k = 1; k <= 20; k++)
+  for (let n = 0; n <= k; n++) {
+    let row = `muted/take ${n} ${k} =`;
+    for (let o = 0; o < k; o++)
+      row += ` ${Seabed.nestedMuted(n, k, o) ? 1 : 0}${Seabed.nestedTake(n, k, o, Math.floor(k / 3), x => x % 3 !== 1) ? 1 : 0}`;
+    row += ' ';
+    for (let o = 0; o < k; o++) row += Seabed.nestedTakeBack(n, k, o, x => x % 4 !== 2) ? 1 : 0;
+    out.push(row);
+  }
 process.stdout.write(out.join("\n") + "\n");

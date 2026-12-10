@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cstdlib>
+#include <random>
 #include "plugin.h"
 #include "seabed/window.h"
 #include "presets.h"
@@ -21,10 +24,26 @@ SwellPlugin::SwellPlugin(const clap_host* h)
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
     paramValues[static_cast<size_t>(i)] = info.defaultValue;
   }
+  // Each new Swell throws its own dice (Brian, 2026-12-10): one of eight seed
+  // offsets, picked here and saved with the project (see `dice` in plugin.h),
+  // so two instances on two tracks vary differently and a reopened song plays
+  // what it played. Evolve is off the interface for the same reason -- a new
+  // variation every loop is not the spirit of the plugin. SWELL_TEST_SEED pins
+  // it for the test harnesses, which were all written against seed 0.
+  {
+    const char* pinned = std::getenv("SWELL_TEST_SEED");
+    int d;
+    if (pinned && *pinned) d = std::atoi(pinned);
+    else { std::random_device rd; d = static_cast<int>(rd() % SEEDS); }
+    dice.store(((d % SEEDS) + SEEDS) % SEEDS, std::memory_order_relaxed);
+  }
 }
 
 SwellPlugin::~SwellPlugin() {
-  guiDestroy();
+  // The host closed the window (or will not now): this is where the web view
+  // actually goes, parked or not.
+  if (guiHandle) { gui::destroy(guiHandle); guiHandle = nullptr; }
+  if (parkedGui) { gui::destroy(parkedGui); parkedGui = nullptr; }
   mtsClient.deinitialize();
 }
 
@@ -54,13 +73,21 @@ bool SwellPlugin::init() {
 
 bool SwellPlugin::guiCreate() {
   if (guiHandle) return true;
+  if (parkedGui) {
+    guiHandle = parkedGui;
+    parkedGui = nullptr;
+    gui::resume(guiHandle);
+    return true;
+  }
   guiHandle = gui::create(this);
   return guiHandle != nullptr;
 }
 
+// Parks rather than destroys: see gui::park. The destructor frees it.
 void SwellPlugin::guiDestroy() {
   if (!guiHandle) return;
-  gui::destroy(guiHandle);
+  gui::park(guiHandle);
+  parkedGui = guiHandle;
   guiHandle = nullptr;
 }
 
@@ -366,6 +393,7 @@ void SwellPlugin::deactivate() {
   // Nothing can be emitted from here, so this only clears our own state --
   // see Arpeggiator::panic().
   arpeggiator.panic();
+  soundingCount = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -406,6 +434,26 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // again. Those are musical behaviour and worth a different value per section.
   if (static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+  }
+  // Seed is off the interface: it only picks where one even figure starts, so
+  // it never changes how random anything sounds. It still works -- saved
+  // projects and presets keep their value, and a duplicated instance still
+  // moves to the next one so the copy is not a clone -- but a host has no
+  // reason to offer it.
+  // Wave Octave and Wave Root are off the interface for the same reason: the
+  // product plays the Waves in the octave held, without the root. The engine
+  // still honours them, and a saved value still loads.
+  // Randoms (Repeat/Evolve) too, since 2026-12-10: each new Swell picks its own
+  // seed instead; a saved Evolve still plays.
+  // Appearance too, since the light theme was removed (2026-12-09): the window
+  // is always dark, so the value does nothing, but a saved one still loads.
+  if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::REROLL_PER_LOOP ||
+      static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
+      static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
+      static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
+    info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+    info->flags |= CLAP_PARAM_IS_HIDDEN;
   }
 
   return true;
@@ -514,9 +562,12 @@ void SwellPlugin::syncAllParameters() {
   const auto velocity   = static_cast<uint8_t>(std::clamp<long>(
       std::lround(p(ParamID::VELOCITY)), 1, 127));
   // Movement's base register. This used to be the Spread knob; that knob now
-  // sets the octave RANGE, so the base is pinned at +1 -- which is where the
-  // default patch already sat, so nothing anyone has built changes pitch.
-  constexpr int8_t movementBaseOctave = 1;
+  // sets the octave RANGE, so the base became its own control, Wave Octave.
+  // It defaults to 0: the Waves play in the octave you hold. Until 2026-12-09
+  // the base was pinned at +1, so a project saved before then that has no
+  // movement.octave line plays its Waves an octave lower than it did.
+  const auto movementBaseOctave = static_cast<int8_t>(
+      std::lround(p(ParamID::WAVE_OCTAVE)));
 
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
@@ -528,7 +579,8 @@ void SwellPlugin::syncAllParameters() {
     p(ParamID::MOVEMENT_ON) > 0.5,
     static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
     static_cast<float>(p(ParamID::MUTES)),
-    noteLength, velocity, movementBaseOctave);
+    noteLength, velocity, movementBaseOctave,
+    p(ParamID::WAVE_ROOT) > 0.5);
 
   arpeggiator.updateRandomParams(
     static_cast<float>(p(ParamID::RAND_LENGTH)),
@@ -538,11 +590,17 @@ void SwellPlugin::syncAllParameters() {
     static_cast<int>(std::lround(p(ParamID::SPREAD))),
     p(ParamID::REROLL_PER_LOOP) > 0.5);
 
-  arpeggiator.setChanceSeed(static_cast<int>(std::lround(p(ParamID::SEED))));
+  arpeggiator.setChanceSeed(playingSeed(p(ParamID::SEED)));
 
   arpeggiator.updateDriftParams(
     static_cast<int>(std::lround(p(ParamID::WAVE_DRIFT))),
     static_cast<int>(std::lround(p(ParamID::WAVE_CYCLE))));
+
+  arpeggiator.updateShiftParams(
+    static_cast<int>(std::lround(p(ParamID::SHIFT_HIGH))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_MID))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_LOW))),
+    static_cast<int>(std::lround(p(ParamID::SHIFT_ANCHOR))));
 
   // Division scales the base rate: triplets shorten the step, dotted lengthen it.
   const auto division = static_cast<Division>(
@@ -704,16 +762,16 @@ const RemotePage REMOTE_PAGES[] = {
       (clap_id)ParamID::MOVEMENT_SHAPE, (clap_id)ParamID::MOVEMENT_ON,
       (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
       (clap_id)ParamID::WAVE_DRIFT,     (clap_id)ParamID::WAVE_CYCLE } },
-  { "Swell", "Voices",
+  { "Swell", "Notes",
     { (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
       (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
       (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,
       (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
   { "Swell", "Sequence",
     { (clap_id)ParamID::RATE,    (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,   (clap_id)ParamID::SEED,
-      (clap_id)ParamID::REROLL_PER_LOOP, (clap_id)ParamID::RETRIG,
-      (clap_id)ParamID::SYNC_TO_SONG,    (clap_id)ParamID::MTS_ENABLE } },
+      (clap_id)ParamID::STEPS,   (clap_id)ParamID::REROLL_PER_LOOP,
+      (clap_id)ParamID::RETRIG,  (clap_id)ParamID::SYNC_TO_SONG,
+      (clap_id)ParamID::MTS_ENABLE, CLAP_INVALID_ID } },
 };
 constexpr uint32_t REMOTE_PAGE_COUNT =
     static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));
@@ -789,6 +847,7 @@ bool SwellPlugin::loadPresetByKey(const char* loadKey) {
   if (!Presets::apply(static_cast<uint32_t>(idx), next.data(), next.size()))
     return false;
   // A preset sets values; it does not carry anyone's modulation with it.
+  dice.store(0, std::memory_order_relaxed);   // a preset plays as it was made
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
@@ -808,6 +867,7 @@ bool SwellPlugin::loadPresetFile(const char* path) {
     hostLog(CLAP_LOG_WARNING, msg);
     return false;
   }
+  dice.store(0, std::memory_order_relaxed);   // a preset plays as it was made
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
@@ -835,6 +895,48 @@ bool SwellPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
   return true;
 }
 
+// Semitones away from the host's 12-TET reading of the key, as the master
+// tunes it right now. 0 when the master leaves the key alone.
+double SwellPlugin::mtsOffset(uint8_t key) {
+  const double target = mtsClient.getNoteFrequency(key);
+  const double standard = midiNoteToFrequency(key);
+  if (target <= 0.0 || standard <= 0.0) return 0.0;
+  const double semis = 12.0 * std::log2(target / standard);
+  return std::fabs(semis) > 0.0001 ? semis : 0.0;
+}
+
+void SwellPlugin::pushTuning(const clap_output_events* events, uint32_t time,
+                             int32_t noteId, int16_t channel, uint8_t key,
+                             double semitones) {
+  clap_event_note_expression exp;
+  memset(&exp, 0, sizeof(exp));
+  exp.header.size = sizeof(exp);
+  exp.header.type = CLAP_EVENT_NOTE_EXPRESSION;
+  exp.header.time = time;
+  exp.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+  exp.header.flags = 0;
+  exp.expression_id = CLAP_NOTE_EXPRESSION_TUNING;
+  exp.note_id = noteId;
+  exp.port_index = 0;
+  exp.channel = channel;
+  exp.key = key;
+  exp.value = semitones;  // the tuning expression is in semitones
+  events->try_push(events, &exp.header);
+}
+
+// Notes already sounding follow the master too: a new scale, or MTS-ESP
+// switched off or the master gone, moves them at the start of this block.
+// Sent before any of this block's notes, so the events stay in time order.
+void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
+  for (size_t i = 0; i < soundingCount; i++) {
+    Sounding& s = sounding[i];
+    const double want = tuned ? mtsOffset(s.key) : 0.0;
+    if (std::fabs(want - s.semitones) < 0.0001) continue;  // a 1/100 cent
+    pushTuning(events, 0, s.noteId, s.channel, s.key, want);
+    s.semitones = want;
+  }
+}
+
 void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
   std::vector<Note>& outputNotes = scratchNotes;
   arpeggiator.process(outputNotes, sampleCount);
@@ -842,6 +944,8 @@ void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCou
   const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
                   && mtsClient.isConnected();
   mtsMirror.store(tuned ? 1 : 0, std::memory_order_relaxed);
+
+  retuneSounding(events, tuned);
 
   for (const auto& note : outputNotes) {
     if (note.on && tuned && mtsClient.shouldFilterNote(note.key)) {
@@ -865,31 +969,35 @@ void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCou
       continue;
     }
 
-    // MTS-ESP retuning rides along as a per-note tuning expression, expressed
-    // in cents away from the host's 12-TET interpretation of the key.
-    if (note.on && tuned) {
-      const double target = mtsClient.getNoteFrequency(note.key);
-      const double standard = midiNoteToFrequency(note.key);
-      if (target > 0.0 && standard > 0.0) {
-        const double cents = 1200.0 * std::log2(target / standard);
-        if (std::fabs(cents) > 0.01) {
-          clap_event_note_expression exp;
-          memset(&exp, 0, sizeof(exp));
-          exp.header.size = sizeof(exp);
-          exp.header.type = CLAP_EVENT_NOTE_EXPRESSION;
-          exp.header.time = static_cast<uint32_t>(note.sampleOffset);
-          exp.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-          exp.header.flags = 0;
-          exp.expression_id = CLAP_NOTE_EXPRESSION_TUNING;
-          exp.note_id = note.noteId;
-          exp.port_index = 0;
-          exp.channel = note.channel;
-          exp.key = note.key;
-          exp.value = cents / 100.0;  // tuning expression is in semitones
-          events->try_push(events, &exp.header);
+    if (!note.on) {
+      // Matched the way a host matches a note-off: by id when both have one,
+      // otherwise by key and channel.
+      for (size_t i = 0; i < soundingCount; i++) {
+        const Sounding& s = sounding[i];
+        const bool same = (note.noteId >= 0 && s.noteId >= 0)
+            ? s.noteId == note.noteId
+            : (s.key == note.key && s.channel == note.channel);
+        if (same) {
+          sounding[i] = sounding[--soundingCount];
+          break;
         }
       }
+      continue;
     }
+
+    // MTS-ESP retuning rides along as a per-note tuning expression, in
+    // semitones away from the host's 12-TET interpretation of the key.
+    const double semis = tuned ? mtsOffset(note.key) : 0.0;
+    if (semis != 0.0) {
+      pushTuning(events, static_cast<uint32_t>(note.sampleOffset), note.noteId,
+                 note.channel, note.key, semis);
+    }
+    if (soundingCount == sounding.size()) {
+      // Cannot happen with two voices; if it ever does, forget the oldest.
+      for (size_t i = 1; i < soundingCount; i++) sounding[i - 1] = sounding[i];
+      --soundingCount;
+    }
+    sounding[soundingCount++] = { note.noteId, note.channel, note.key, semis };
   }
 }
 
@@ -918,6 +1026,8 @@ namespace {
 // because a host reads a false from stateLoad as the plugin itself being
 // broken, and refuses to instantiate it at all.
 constexpr char STATE_HEADER[] = "Swell State";
+// The dice (plugin.h) ride along in the state under their own key.
+constexpr char DICE_KEY[] = "instance.dice";
 constexpr int STATE_VERSION = 2;
 
 // The previous format, read so projects saved before the change keep their
@@ -974,6 +1084,12 @@ bool SwellPlugin::stateSave(const clap_ostream* stream) {
     text += seabed::formatNumber(values[i]);
     text += '\n';
   }
+  // Not a parameter (see `dice`), so not in the loop. Older builds skip a key
+  // they do not know.
+  text += DICE_KEY;
+  text += ' ';
+  text += std::to_string(dice.load(std::memory_order_relaxed));
+  text += '\n';
 
   const char* p = text.data();
   uint64_t left = text.size();
@@ -984,6 +1100,14 @@ bool SwellPlugin::stateSave(const clap_ostream* stream) {
     left -= static_cast<uint64_t>(n);
   }
   return true;
+}
+
+// A value saved under a key that has since changed meaning, rewritten to the
+// key and scale it has now. "global.shuffle" was Swing as 0.5..0.75 (a delay
+// of value - 0.5 steps); "global.swing" is 0..1 for up to half a step.
+static const char* currentKey(const char* key, double& v) {
+  if (strcmp(key, "global.shuffle") == 0) { v = (v - 0.5) * 2.0; return "global.swing"; }
+  return key;
 }
 
 bool SwellPlugin::stateLoad(const clap_istream* stream) {
@@ -1033,6 +1157,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   Values next;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     next[i] = ParameterManager::getInfo(i).defaultValue;
+  // A project saved before the dice existed carries its seed in Seed alone:
+  // dice 0 plays it exactly as saved.
+  int loadedDice = 0;
 
   uint32_t magic = 0;
   if (data.size() >= sizeof magic) memcpy(&magic, data.data(), sizeof magic);
@@ -1050,8 +1177,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
     for (uint32_t k = 0; k < known; k++) {
       double v = 0.0;
       memcpy(&v, data.data() + 8 + k * sizeof(double), sizeof v);
+      const char* key = currentKey(LEGACY_SQL4_IDS[k], v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-        if (strcmp(ParameterManager::getInfo(i).id, LEGACY_SQL4_IDS[k]) == 0) {
+        if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
           next[i] = clampTo(i, v);
           break;
         }
@@ -1072,8 +1200,13 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
       line[sp] = 0;
       double v = 0.0;
       if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
+      if (strcmp(line.c_str(), DICE_KEY) == 0) {
+        loadedDice = ((static_cast<int>(std::lround(v)) % SEEDS) + SEEDS) % SEEDS;
+        continue;
+      }
+      const char* key = currentKey(line.c_str(), v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-        if (strcmp(ParameterManager::getInfo(i).id, line.c_str()) == 0) {
+        if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
           next[i] = clampTo(i, v);
           break;
         }
@@ -1085,6 +1218,7 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
        next[(size_t)ParamID::RATE],
        next[(size_t)ParamID::SEED],
        next[(size_t)ParamID::STEPS]);
+  dice.store(loadedDice, std::memory_order_relaxed);
   applyFromMain(next, false);
   // Tell the host every value just moved. Without this a host opening a project
   // keeps showing the values it had before the load -- clap-validator reports it

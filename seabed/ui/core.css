@@ -15,6 +15,14 @@
     --ground:#0C0A0E; --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
     --line:#28212E; --line-soft:#1E1823;
     --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
+    /* WCAG 2.2 AA. --ink-dim and --ink-faint stay as they were for what is
+       exempt (disabled controls, the loop handle, hover rings); text and icons
+       take these. Each is its parent moved along the line from the hardest
+       ground it sits on until it just reaches 4.5:1 (text) or 3:1 (icons) --
+       no brighter. Faint text and dim text both landed on 4.5:1 against
+       --panel, a step apart, so they are one token: the dimmer of the two.
+       seabed/tools/contrast.py derives and checks them. */
+    --ink-dim-text:#837C8B; --ink-faint-icon:#645D69;
 
     --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
     --anchor-lit:rgb(255,254,117); --anchor-lit-soft:rgba(255,236,150,.10);
@@ -23,6 +31,13 @@
     --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
     --move-lit:rgb(107,255,255);  --move-lit-soft:rgba(150,245,255,.10);
     --move-glow:rgba(107,255,255,.50);
+
+    /* What shapes BOTH voices (Swell's Voices and Feel: Velocity, Length,
+       their Randoms, Swing, Humanize). Violet, set apart from --move by
+       LIGHTNESS, since for red-green colour blindness violet and blue differ
+       mostly in that: deuteranope dE 30 from --move (a redder, paler violet
+       scored 14). 5.8:1 on --panel, well over 3:1 for a knob arc. */
+    --both:#A47CF2;
 
     --on:#EDE9F0; --on-bg:#332C39;
 
@@ -53,7 +68,10 @@
 
     --mod:#45C484;
 
-    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    /* SF Pro for everything (Brian, 2026-12-10): numbers used to be SF Mono.
+       --mono is kept as the token values use, so they can part again in one
+       place; tabular figures (on body) keep a changing number from jittering. */
+    --mono:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 
     --gap:8px; --pad:10px; --knob:30px; --row:24px;
@@ -66,6 +84,14 @@
   *{box-sizing:border-box;margin:0;padding:0;
     -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
   html,body{height:100%;overflow:hidden}
+  /* Everything in capitals (Brian, 2026-12-10): labels already were, and the
+     few lowercase words left (row names, Off, loops, Straight) made the
+     window read as two systems. */
+  body{font-variant-numeric:tabular-nums;text-transform:uppercase}
+  button,select,input,option{text-transform:inherit}   /* the UA resets them */
+  .cval .vnum{display:inline-grid;justify-items:end}
+  .cval .vnum > *{grid-area:1/1}
+  .cval .vghost{visibility:hidden}
   body{background:var(--ground);color:var(--ink);font-family:var(--sans);
     padding:0}
   /* The stage is what fit() measures; #plugin is positioned inside it. */
@@ -102,9 +128,19 @@
      rather than as depth. */
   .phead{display:flex;align-items:center;gap:12px;padding:0 var(--pad);
     height:var(--row);flex:none;border-bottom:1px solid var(--line-soft)}
-  #seq .phead{height:32px}
+  /* A little more air between Rate and Division than the usual header gap
+     (Brian, 2026-12-10). */
+  #seq .phead{height:32px;gap:18px}
+  /* Every option in a header group is the same width: the widest one, bold,
+     since the selected option is bold. A grid of 1fr columns sizes them all to
+     the widest; the hidden bold copy (::after, from data-label) reserves the
+     bold width so nothing shifts when the selection moves (Brian, 2026-12-10). */
+  #seq .field.h .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+  #seq .field.h .seg button{display:inline-flex;flex-direction:column;align-items:center}
+  #seq .field.h .seg button::after{content:attr(data-label);font-weight:600;
+    height:0;overflow:hidden;visibility:hidden;pointer-events:none}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap;display:flex;align-items:center;gap:6px}
   .pbody{flex:1;min-height:0;padding:var(--gap) var(--pad);
     display:flex;flex-direction:column;position:relative}
@@ -137,14 +173,15 @@
 
   /* ---------- control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);
-    text-transform:uppercase;color:var(--ink-faint);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   .cval{font-family:var(--mono);font-size:var(--value);color:var(--ink);
     font-variant-numeric:tabular-nums}
 
   .ctl{display:flex;flex-direction:column;align-items:center;gap:4px;
     width:56px;flex:none}
-  .ctl.inert .cval{color:var(--ink-faint)}
+  /* Disabled: WCAG exempts it, so it keeps the old faint value. */
+  .ctl.inert .clabel,.ctl.inert .cval{color:var(--ink-faint)}
   .ctl.inert .knob .arc,.ctl.inert .knob .ind{opacity:.35}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:center}
   /* No dish, no bevel, no cast. A knob here is a ring and an indicator, and
@@ -169,26 +206,28 @@
     border-radius:var(--radius-part)}
   .seg button:first-child{border-radius:var(--radius-part) 0 0 var(--radius-part)}
   .seg button:last-child{border-radius:0 1px 1px 0}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     appearance:none;-webkit-appearance:none;
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;
     cursor:pointer;white-space:nowrap;border-right:1px solid var(--line-soft);
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  /* Selected reads in the value ink, bold, on the raised fill: the weight and
+     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
-    padding:0;cursor:pointer;display:block;color:var(--ink-faint)}
+    padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .power:hover{opacity:.75}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping
      this walks every chance and drift decision forward deterministically —
      which is the whole claim, and it should be operable. */
   .stepper{display:flex;align-items:center;gap:5px}
-  .stepper button{background:none;border:none;color:var(--ink-dim);
+  .stepper button{background:none;border:none;color:var(--ink-dim-text);
     cursor:pointer;font-family:var(--mono);font-size:var(--label);
     padding:2px 3px;line-height:1}
   .stepper button:hover{color:var(--ink)}
@@ -203,7 +242,7 @@
 
   /* ---------- settings menu ---------- */
   #gearwrap{position:relative;flex:none}
-  #gear{color:var(--ink-faint)}
+  #gear{color:var(--ink-faint-icon)}
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
   #gearmenu{position:absolute;right:0;top:20px;z-index:20;width:206px;
@@ -217,13 +256,17 @@
   /* Group headings are categories, exactly like the panel titles below, so
      they take that style rather than one of their own. */
   #gearmenu .mtitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   /* width:max-content, not align-self. The seg sits inside a plain block, and
      align-self does nothing to a non-flex-item -- so it stretched to the menu
      while its buttons kept their own widths, leaving an empty cell on the end
      that looked like a fifth option. */
   #gearmenu .seg{width:max-content}
+  /* Same for the Size box: a flex column stretches its children, and the box
+     ran the width of the menu with its caret stranded at the far edge. */
+  #gearmenu .field{align-items:flex-start}
+  #gearmenu .mgroup .field + .field{margin-top:4px}
   /* SEABED CLASSES ARE PREFIXED sb-. A checkmark here was once class="tick",
      and Shoal's ruler already defines .tick as an absolutely-positioned beat
      mark -- so it escaped its row and pinned itself to the menu corner. Shared
@@ -233,14 +276,16 @@
      A dropdown, styled to belong: appearance cleared (a native <select> keeps
      its platform chrome otherwise, the same trap the lane buttons hit), with
      the caret drawn as a border triangle rather than an image. */
-  /* 12px, not the interface's 10px value size. This popup is drawn by the OS
-     OUTSIDE the page, so it does not scale with the plugin -- 10px there is
-     10 real pixels however large the window is, which is too small to read. */
+  /* The box reads at the value size, like every other value (Brian,
+     2026-12-10). Its options stay 12px: the popup is drawn by the OS OUTSIDE
+     the page and does not scale with the plugin, so 10px there would be 10
+     real pixels however large the window is. */
   .sb-select{appearance:none;-webkit-appearance:none;
-    font-family:var(--mono);font-size:12px;color:var(--ink);
+    font-family:var(--mono);font-size:var(--value);color:var(--ink);
     background:var(--inset);border:1px solid var(--line);
     border-radius:var(--radius-part);padding:3px 20px 3px 7px;
     cursor:pointer;width:max-content}
+  .sb-select option{font-size:12px}
   .sb-select:hover{color:var(--on);border-color:var(--ink-faint)}
   .sb-select:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   .sb-selectwrap{position:relative;display:inline-flex;align-items:center}
@@ -250,13 +295,14 @@
   /* A line of explanation under a control whose name cannot carry it on its
      own. Sized to the menu rather than to the text, so the menu keeps one
      width whatever it says. */
-  #gearmenu .mhint{font-size:var(--label);color:var(--ink-faint);line-height:1.45;
+  #gearmenu .mhint{text-transform:none;   /* sentences stay in sentence case (Brian) */
+    font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
   /* What is running, for a bug report. Last, ruled off like a group, and
      faint: it is read once in a while, never set. */
   #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
-    font-family:var(--mono);font-size:var(--label);color:var(--ink-faint);
+    font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     white-space:nowrap}
 
   
@@ -280,133 +326,9 @@
     @keyframes sb-flare-b{ from{opacity:var(--lit,1)} to{opacity:0} }
   }
 
-  /* ---------- Light ----------------------------------------------------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel --
-     only the direction reverses. The order is INVERTED rather than carried
-     over, and the accents are not the dark ones lightened: on a light ground
-     each is taken to the lightness that clears 3:1 against the deepest
-     surface it is drawn on, while holding its hue.
-
-     A light chassis keeps DARK DISPLAYS, the way hardware does it: a sequence
-     or a pattern bank is a screen set into the panel, not more panel. That is
-     done by redefining the tokens on the container, because custom properties
-     inherit -- everything inside simply resolves the dark values it was drawn
-     against, and no rule inside needs to know a theme exists.
-
-     All of this lived in Swell. It is here because Shoal had no light theme at
-     all, and inventing a second one would have given the pair two palettes.
-     The display rule is keyed on .sb-display rather than Swell's two ids,
-     which is the only change it needed to serve both. */
-  :root[data-theme="light"]{
-    --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-    --line:#C7C3CB; --line-soft:#D1CDD4;
-    --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-    --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-    --move:#117688;  --move-soft:rgba(17,118,136,.14);
-    /* Deeper and hotter, not brighter: against a light ground a flare reads by
-       saturating, the same inversion the rest of this palette uses. */
-    --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-    --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-    --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-    --mod:#1D7C4C;
-    /* Unchanged from dark on purpose. The playhead only ever sits inside a
-       .sb-display, which stays a dark screen under a light chassis -- a value
-       lightened for the light theme would be a light wash on a dark ground. */
-    --playhead:rgba(228,237,246,.016);
-    --on:#251F2A; --on-bg:#D4CFD9;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]){
-      --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-      --line:#C7C3CB; --line-soft:#D1CDD4;
-      --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-      --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-      --move:#117688;  --move-soft:rgba(17,118,136,.14);
-      --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-      --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-      --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-      --mod:#1D7C4C;
-      /* Unchanged from dark: the playhead only ever sits inside a .sb-display,
-         which stays a dark screen under a light chassis. */
-      --playhead:rgba(228,237,246,.016);
-      --on:#251F2A; --on-bg:#D4CFD9;
-    }
-  }
-
-  :root[data-theme="light"] .sb-display{
-    /* --ground too. A screen is a dark object all the way down, and anything
-       inside it that reaches for the WINDOW's ground -- Shoal's greyed tail
-       past the length handle does exactly that -- would otherwise paint the
-       light chassis colour in the middle of a dark grid. */
-    --ground:#0C0A0E;
-    --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-    --line:#28212E; --line-soft:#1E1823;
-    --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-    --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-    --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-    --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]) .sb-display{
-      --ground:#0C0A0E;
-      --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-      --line:#28212E; --line-soft:#1E1823;
-      --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-      --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-      --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-      --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-    }
-  }
+  /* ---------- Light: removed for now ------------------------------------
+     There is one theme, dark. The light theme (a light chassis with dark
+     .sb-display screens set into it) was taken out on 2026-12-09 rather than
+     brought to WCAG AA alongside the dark one; it is in git history, before
+     the commit that removed it, if it comes back. The Appearance parameter
+     is kept, hidden, so saved projects and preferences still load. */

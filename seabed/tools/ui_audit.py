@@ -119,8 +119,10 @@ def audit(root, peer=None):
     # ---- 2. themes ------------------------------------------------------
     base = tokens_in(root_block(css))
     themes = theme_blocks(css)
-    check(bool(themes), "the interface has more than one theme",
-          ", ".join(sorted(themes)) or "DARK ONLY")
+    # One theme, dark, since the light theme was removed on 2026-12-09. Any
+    # theme block that comes back must still define every colour.
+    check(not themes, "one theme: dark (the light theme was removed)",
+          ", ".join(sorted(themes)) or "dark only")
     colour_like = {k for k, v in base.items()
                    if re.match(r"^\s*(#|rgb)", v)}
     for tname, block in sorted(themes.items()):
@@ -187,8 +189,8 @@ def audit(root, peer=None):
 
     # ---- 6c. velocity ---------------------------------------------------
     # A quiet step has to look quiet standing still, not only when it fires.
-    vel = re.search(r"opacity:\s*calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
-    velv = re.search(r"opacity\s*=\s*\(0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
+    vel = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
+    velv = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
     check(bool(vel) or bool(velv), "velocity changes how a step is drawn at rest",
           "css" if vel else ("js" if velv else "NOT DRAWN"))
 
@@ -220,11 +222,18 @@ def audit(root, peer=None):
     # A product with a per-lane comparison gutter has a rule about what may go
     # in it: what the figure IS, not what happens to it. The rule is written
     # beside .lsig in the stylesheet; this is what stops it drifting.
-    if ".lsig" in css:
+    if ".lsig" in css and "mkDrag(" in js:
         want = ["ROTATE", "SPEED"]   # Shift and Speed; LP keeps the ROTATE name
         got = re.findall(r"mkDrag\(\s*\"[^\"]*\",\s*LP\.(\w+)", js)
         check(got == want, "the lane gutter carries exactly what moves the figure, and no counts",
               f"{got}")
+    elif ".lsig" in css:
+        # Swell: one Shift per row of the graph, and nothing else.
+        got = re.findall(r'className = "lsig"', js)
+        ids = re.findall(r"shiftReadout\((P\.\w+|ROW_SHIFT\[)", js)
+        check(len(got) == 1 and "P.SHIFT_ANCHOR" in js and len(ids) == 2,
+              "the gutter carries each row's Shift and nothing else", f"{len(got)} builder(s), {ids}")
+    if ".lsig" in css:
         check("WHAT BELONGS IN THE RIGHT GUTTER" in css,
               "and the rule for it is written down beside the styles")
 
@@ -253,6 +262,23 @@ def audit(root, peer=None):
           "the chassis size is declared as tokens")
 
     # ---- 8. parity ------------------------------------------------------
+    # The bottom row reads Steps, the note panels, Motion, then Feel, in both
+    # products (Brian, 2026-12-10): Rotate carries each note's own settings,
+    # so it acts on finished notes and comes after them.
+    titles = [re.sub(r"<[^>]+>", "", t).strip()
+              for t in re.findall(r'class="ptitle">(.*?)</div>', load(root)[0])]
+    row = titles[-5:]
+    want = {"swell": ["Steps", "Notes", "Range", "Motion", "Feel"],
+            "shoal": ["Steps", "Dynamics", "Flam", "Motion", "Feel"]}.get(name)
+    check(row == want if want else (row[:1] == ["Steps"] and row[-2:] == ["Motion", "Feel"]),
+          "bottom row reads Steps, note panels, Motion, Feel", " ".join(row))
+
+    # The top panel has no title; its header opens on Rate (Brian, 2026-12-10).
+    head = re.search(r'id="seq"[^>]*>\s*<div class="phead">\s*(<div class="[^"]+">)', load(root)[0])
+    check(bool(head) and "ptitle" not in head.group(1),
+          "the top panel has no title; its header opens on Rate",
+          head.group(1) if head else "no #seq header")
+
     if peer:
         pname = pathlib.Path(peer).name
         _, pcss, pjs = load(peer)
@@ -270,12 +296,14 @@ def audit(root, peer=None):
         check(len(set(both)) <= 1, f"the size dropdown matches {pname}",
               f"{set(both)}")
 
+        # (Each may floor it for 3:1 contrast -- max(floor, curve) -- and the
+        # floors differ by ground; the curve itself must still match.)
         # Velocity must map to brightness the SAME way in both, or a step at
         # 64 means two different things depending which plugin you are in.
         def velcurve(c, j):
-            m = re.search(r"opacity:\s*calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
+            m = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
             if m: return (m.group(1), m.group(2))
-            m = re.search(r"opacity\s*=\s*\(0\.(\d+)\s*\+\s*0\.(\d+)", j)
+            m = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0\.(\d+)\s*\+\s*0\.(\d+)", j)
             return (m.group(1), m.group(2)) if m else None
         a, b = velcurve(css, js), velcurve(pcss, pjs)
         check(a is not None and a == b, f"the velocity curve matches {pname}",

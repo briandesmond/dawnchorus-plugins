@@ -12,9 +12,10 @@ static const char* DIVISION_NAMES[]    = {"Straight", "Triplet", "Dotted"};
 // Hoisted so valueToString and stringToValue read from the SAME table. When
 // they were separate lists, text a host round-tripped came back as something
 // else -- see stringToValue.
-static const char* RANGE_NAMES[]       = {"Normal", "+/-1 oct", "+/-2 oct"};
-static const char* CYCLE_NAMES[]       = {"1/4 grid", "1/2 grid", "1 grid",
-                                          "2 grids", "3 grids", "4 grids"};
+static const char* RANGE_NAMES[]       = {"0", "1", "2"};   // octaves, bare (Brian, 2026-12-10)
+// "loop" as Shoal says it: one pass of the 32-step grid (not of Length).
+static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
+                                          "2 loops", "3 loops", "4 loops"};
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
 
@@ -43,7 +44,7 @@ void ParameterManager::initializeParams() {
 
   set(ParamID::MOVEMENT_SHAPE,        "movement.shape",       "Wave",          "Waves",     0.0,  0.0,  47.0, true);
   set(ParamID::MOVEMENT_ON,           "movement.on",          "Waves On",      "Waves",     1.0,  0.0,   1.0, true);
-  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",     1.0,  0.1,   1.0, false);
+  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",     1.0,  1.0 / 32, 1.0, false);   // 1 of 32 up (Brian, 2026-12-10; was 0.1, 3 hits)
   set(ParamID::WAVE_DRIFT,            "movement.drift",       "Rotate",        "Motion",    0.0, -1.0,   1.0, true);
   // Eight, not sixty-four. This stopped being a seed when the chance controls
   // stopped being scatterings: it is a ROTATION now, and 64 of those was both
@@ -52,23 +53,32 @@ void ParameterManager::initializeParams() {
   // far enough from each other to tell apart and few enough to remember which
   // one you liked.
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
+  set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
+  set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
+  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "Shift High",    "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Shift Mid",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Shift Low",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
-  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
-  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Voices",      0.0,  0.0,   1.0, false);
-  set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Voices",    100.0,   1.0, 127.0, true);
-  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Voices",     0.0,  0.0,   1.0, false);
+  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Notes",    1.0,  0.25,  4.0, false);
+  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0,   1.0, false);
+  set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Notes",    100.0,   1.0, 127.0, true);
+  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0,   1.0, false);
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
   set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);
 
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
-  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   1.0, false);
+  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
 
   set(ParamID::RATE,                  "global.rate",          "Rate",          "Sequence",    0.125, 0.015625, 1.0, false);
   set(ParamID::DIVISION,              "global.division",      "Division",      "Sequence",     0.0,  0.0,   2.0, true);
   set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Sequence", 16.0,  4.0,  32.0, true);
-  set(ParamID::SHUFFLE,               "global.shuffle",       "Swing",         "Feel",     0.5,  0.5,  0.75, false);
+  // Swing, 0..100%, the same as Shoal's: full delays every second step by half
+  // a step. Was "global.shuffle", 0.5..0.75 (a quarter step at most), shown as
+  // 0.50..0.75; old states are converted on load (Brian, 2026-12-10).
+  set(ParamID::SHUFFLE,               "global.swing",         "Swing",         "Feel",     0.0,  0.0,  1.0,  false);
   set(ParamID::RETRIG,                "global.retrig",        "Retrigger",     "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::SYNC_TO_SONG,          "global.syncSong",      "Sync to Song",  "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::MTS_ENABLE,            "global.mtsEsp",        "MTS-ESP",       "Settings",  1.0,  0.0,   1.0, true);
@@ -76,7 +86,10 @@ void ParameterManager::initializeParams() {
   // rotates. Named "Rotate Seed" rather than the interface's plain "Rotate"
   // because Motion already has a Rotate, and two of them in a host's automation
   // list is a coin toss over which one you are reaching for.
-  set(ParamID::REROLL_PER_LOOP,       "global.rerollPerLoop", "Rotate Seed",   "Settings", 0.0, 0.0, 1.0, true);
+  // Shown as Randoms: Repeat or Evolve. Repeat plays the same arrangement of
+  // every Random every loop; Evolve moves to the next one each loop. That is
+  // the part of the old Seed pair you can hear, so it is the part on show.
+  set(ParamID::REROLL_PER_LOOP,       "global.rerollPerLoop", "Randoms",       "Settings", 0.0, 0.0, 1.0, true);
   // Dark, not System. This is a plugin window sitting inside a dark host on a
   // dark timeline; following the machine meant a light interface arriving in
   // the middle of one because the Mac was set to light. System is still there
@@ -148,21 +161,38 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       snprintf(out, outSize, "%s",
                APPEARANCE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 2)]);
       return;
+    case ParamID::REROLL_PER_LOOP:
+      snprintf(out, outSize, "%s", value > 0.5 ? "Evolve" : "Repeat");
+      return;
+    case ParamID::WAVE_OCTAVE:
+      // Spelled out, because a bare "0" in a host's list reads as a number
+      // with no unit, and this is a register, not an amount.
+      snprintf(out, outSize, "%s", value > 0.5 ? "+1 oct" : "0 oct");
+      return;
+    case ParamID::SHIFT_HIGH: case ParamID::SHIFT_MID:
+    case ParamID::SHIFT_LOW:  case ParamID::SHIFT_ANCHOR: {
+      // Signed, with a unit: "+3 steps" says which way and how far, where a
+      // bare 3 in a host's list could be anything.
+      const int v = static_cast<int>(std::lround(value));
+      snprintf(out, outSize, "%+d %s", v, (v == 1 || v == -1) ? "step" : "steps");
+      if (v == 0) snprintf(out, outSize, "0 steps");
+      return;
+    }
     case ParamID::RETRIG:
     case ParamID::SYNC_TO_SONG:
     case ParamID::MTS_ENABLE:
-    case ParamID::REROLL_PER_LOOP:
     case ParamID::ANCHOR_ON:
     case ParamID::MOVEMENT_ON:
+    case ParamID::WAVE_ROOT:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
-    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
-    case ParamID::HUMANIZE:
+    // Spread reads as the share of the notes thrown: full is half of them.
     case ParamID::RAND_OCTAVE:
-    // A host's generic panel formats one parameter knowing nothing of any
-    // other, so it cannot say "4 of 16" -- Hits is a separate control. A
-    // percentage of the hits is the honest thing to show there. Swell's own
-    // readout does the arithmetic and shows the count.
+      snprintf(out, outSize, "%.0f%%", value * 50.0);
+      return;
+    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
+    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
+    // Mutes: the percent of the hits, 0..50%, the same in the editor.
     case ParamID::MUTES:
       snprintf(out, outSize, "%.0f%%", value * 100.0);
       return;
@@ -245,14 +275,21 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
     case ParamID::SEED:
       if (number(1.0, -1.0, nullptr)) return true;
       break;
+    case ParamID::RAND_OCTAVE:
+      if (number(0.02, 0.0, nullptr)) return true;
+      break;
     case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
-    case ParamID::HUMANIZE:     case ParamID::RAND_OCTAVE:
+    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
     case ParamID::MUTES:
       if (number(0.01, 0.0, nullptr)) return true;
       break;
     default: break;
   }
 
+  if (id == ParamID::REROLL_PER_LOOP) {
+    if (strcasecmp(str, "evolve") == 0) { outValue = 1.0; return true; }
+    if (strcasecmp(str, "repeat") == 0) { outValue = 0.0; return true; }
+  }
   if (strcasecmp(str, "on") == 0)  { outValue = info.maxValue; return true; }
   if (strcasecmp(str, "off") == 0) { outValue = info.minValue; return true; }
 

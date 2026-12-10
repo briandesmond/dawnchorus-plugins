@@ -63,6 +63,13 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   const bool appearance = (index == globalId(Global::APPEARANCE));
   info->flags = (appearance ? CLAP_PARAM_IS_READONLY : CLAP_PARAM_IS_AUTOMATABLE)
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
+  // And hidden: the light theme was removed (2026-12-09), so the window is
+  // always dark. The parameter stays so ids and saved preferences hold.
+  if (appearance) info->flags |= CLAP_PARAM_IS_HIDDEN;
+  // Realign is retired: still listed, so its id and every id after it stay
+  // put and old projects load, but hidden, because it no longer does anything.
+  if (index == globalId(Global::REALIGN))
+    info->flags = CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_STEPPED;
   info->min_value = p.minValue;
   info->max_value = p.maxValue;
   info->default_value = p.defaultValue;
@@ -190,12 +197,10 @@ bool gui_get_resize_hints(const clap_plugin*, clap_gui_resize_hints_t* h) {
   h->aspect_ratio_height = gui::HEIGHT;
   return true;
 }
-bool gui_adjust_size(const clap_plugin* plugin, uint32_t* w, uint32_t* h) {
-  // The floor, the ceiling, the aspect lock and the which-edge-moved rule are
-  // all seabed's, so both products answer "how big can I be" the same way.
-  uint32_t cw = gui::WIDTH, ch = gui::HEIGHT;
-  if (auto* p = self(plugin)) p->guiGetSize(&cw, &ch);
-  seabed::adjustToDesign(gui::WIDTH, gui::HEIGHT, cw, ch, w, h);
+bool gui_adjust_size(const clap_plugin*, uint32_t* w, uint32_t* h) {
+  // The floor, the ceiling and the aspect lock are all seabed's, so both
+  // products answer "how big can I be" the same way.
+  seabed::adjustToDesign(gui::WIDTH, gui::HEIGHT, w, h);
   return true;
 }
 bool gui_set_size(const clap_plugin* p, uint32_t w, uint32_t h) {
@@ -218,7 +223,7 @@ const clap_plugin_gui_t GUI_EXT = {
 
 // --- lifecycle ---------------------------------------------------------------
 bool plugin_init(const clap_plugin* p) { return self(p)->init(); }
-void plugin_destroy(const clap_plugin* p) { delete self(p); delete p; }
+void plugin_destroy(const clap_plugin* p) { self(p)->guiRelease(); delete self(p); delete p; }
 bool plugin_activate(const clap_plugin* p, double sr, uint32_t, uint32_t) {
   self(p)->activate(sr); return true;
 }

@@ -76,33 +76,78 @@ int main(int argc, char** argv){
   hz_checkf(w == 3840 && hh == 1916, "and nothing gets above the ceiling",
             "96000x52000 became %ux%u", w, hh);
 
-  /* The edge under the mouse is the one that moved furthest from the size we
-   * are at now, and it is the one that decides. Both directions, because
-   * taking the larger ratio instead let the untouched dimension hold the
-   * window open against an edge dragged inward. */
-  w = 960; hh = 900;
-  g->adjust_size(hz_plugin, &w, &hh);
-  hz_checkf(hh >= 900 && w > 960, "dragging the bottom edge takes the width with it",
-            "960x900 became %ux%u", w, hh);
+  /* A host drives a drag as a loop: the pointer proposes a size, adjust_size
+   * answers, set_size takes the answer, and the next proposal starts from the
+   * window as it now is. drag() plays that loop for one step. */
+#define DRAG(pw, ph, cw, ch) do { uint32_t _w = (pw), _h = (ph);              \
+    g->adjust_size(hz_plugin, &_w, &_h); g->set_size(hz_plugin, _w, _h);      \
+    (cw) = _w; (ch) = _h; } while (0)
 
-  w = 1600; hh = 479;
-  g->adjust_size(hz_plugin, &w, &hh);
-  hz_checkf(w >= 1560 && hh > 479, "and dragging the right edge takes the height",
-            "1600x479 became %ux%u", w, hh);
-
-  /* The one that matters for how a drag FEELS: a small move of the mouse is a
-   * small move of the window. The old sixteenth snapping answered a 1px drag
-   * with either 0 or 60. */
-  int stuck = 0, lurched = 0;
-  for (uint32_t rw = 1000; rw <= 2000; rw += 1){
-    uint32_t aw = rw, ah = 479;   /* the current height: only the width moves */
-    g->adjust_size(hz_plugin, &aw, &ah);
-    const double off = fabs((double)aw - rw);
-    if (off > 1.0) { if (aw == 960) stuck++; else lurched++; }
+  /* Dragging one edge: the host passes the other dimension at the window's
+   * current size. The window has to follow that edge, out and back in. */
+  {
+    uint32_t cw = 960, ch = 479;
+    for (int i = 0; i < 40; i++) DRAG(cw, 900, cw, ch);
+    hz_checkf(ch >= 898 && ch <= 902 && cw > 960,
+              "dragging the bottom edge down takes the width with it",
+              "ended at %ux%u", cw, ch);
+    for (int i = 0; i < 40; i++) DRAG(cw, 600, cw, ch);
+    hz_checkf(ch >= 598 && ch <= 602,
+              "and dragging it back up shrinks the window again",
+              "ended at %ux%u", cw, ch);
+    for (int i = 0; i < 40; i++) DRAG(1600, ch, cw, ch);
+    hz_checkf(cw >= 1598 && cw <= 1602 && ch > 479,
+              "and dragging the right edge takes the height",
+              "ended at %ux%u", cw, ch);
+    for (int i = 0; i < 40; i++) DRAG(1100, ch, cw, ch);
+    hz_checkf(cw >= 1098 && cw <= 1102,
+              "and dragging it back in shrinks the window",
+              "ended at %ux%u", cw, ch);
   }
-  hz_checkf(stuck == 0 && lurched == 0,
-            "a one-pixel drag moves the window one pixel, at every width",
-            "%d stuck, %d lurched", stuck, lurched);
+
+  /* The flicker. A corner drag where the pointer is off the 960:479 diagonal,
+   * which is nearly every corner drag. The old rule followed whichever edge
+   * had moved furthest from the CURRENT size, so the window jumped between two
+   * sizes on every mouse event. The pointer moves steadily outward here, so
+   * the window must grow steadily: never shrink, never jump. */
+  {
+    uint32_t cw = 960, ch = 479, pw = cw, reversals = 0, biggest = 0;
+    for (int i = 0; i < 300; i++){
+      pw = cw;
+      DRAG(1000 + 3 * i, 560 + 3 * i, cw, ch);
+      if (i > 0 && cw < pw) reversals++;
+      if (i > 0 && cw - pw > biggest && cw > pw) biggest = cw - pw;
+    }
+    hz_checkf(reversals == 0 && biggest <= 8,
+              "a corner drag off the diagonal grows smoothly, never back and forth",
+              "%u reversals, largest step %upx", reversals, biggest);
+  }
+
+  /* The same pointer always gives the same window, whatever size it is at. */
+  {
+    uint32_t a = 1500, b = 900, c = 1500, d = 900;
+    g->set_size(hz_plugin, 960, 479);  g->adjust_size(hz_plugin, &a, &b);
+    g->set_size(hz_plugin, 2400, 1198); g->adjust_size(hz_plugin, &c, &d);
+    hz_checkf(a == c && b == d, "the answer depends on the request, not the window",
+              "%ux%u from 960x479, %ux%u from 2400x1198", a, b, c, d);
+  }
+
+  /* How a drag FEELS: a small move of the mouse is a small move of the window.
+   * The old sixteenth snapping answered a 1px drag with either 0 or 60. */
+  {
+    uint32_t cw = 1000, ch = 499, prev = cw, worst = 0;
+    g->set_size(hz_plugin, cw, ch);
+    for (uint32_t rw = 1000; rw <= 2000; rw += 1){
+      prev = cw;
+      DRAG(rw, ch, cw, ch);
+      const uint32_t step = cw > prev ? cw - prev : prev - cw;
+      if (step > worst) worst = step;
+    }
+    hz_checkf(worst <= 2 && cw >= 1990,
+              "a one-pixel drag moves the window about a pixel, at every width",
+              "largest step %upx, ended at %u", worst, cw);
+  }
+#undef DRAG
 
   /* Whatever is asked for, the result is still on the diagonal. */
   int offShape = 0;

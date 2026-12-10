@@ -20,7 +20,8 @@ const STREAM = { ACCENT:1, DRIFT:2, REPEATS:3, FLAM_TIME:4, RAND_VEL:5, HUMANIZE
    the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
    src/parameters.cpp. */
 const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
-const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
+const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 1];
+const DEFAULT_MUTE = [ 0, 0, 0, 0, 0, 0, 0, 1];   /* the ride starts silent */
 const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
 const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 
@@ -28,11 +29,11 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:1  },   /* 0  mute     */
   {def:0,   lo:0,  hi:1  },   /* 1  solo     */
   {def:36, lo:0,  hi:127},   /* 2  note     */
-  {def:8,   lo:0,  hi:32 },   /* 3  hits     */
-  {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
+  {def:8,   lo:1,  hi:32 },   /* 3  hits: 1 up; an empty lane is a muted one */
+  {def:0,   lo:0,  hi:50},   /* 4  mutes: % of the hits, 0..50 */
   {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
-  {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
-  {def:0,   lo:0,  hi:32 },   /* 7  accent   */
+  {def:0,   lo:0,  hi:50},   /* 6  repeats: % of the hits that play, 0..50 */
+  {def:0,   lo:0,  hi:50},   /* 7  accent: % of the hits that play, 0..50 */
   {def:1,   lo:0,  hi:2  },   /* 8  speed: /2, x1, x2 */
   {def:100, lo:1,  hi:127},   /* 9  velocity */
   {def:0,   lo:0,  hi:100},   /* 10 randvel  */
@@ -41,7 +42,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
-  {def:0,  lo:0, hi:32},   /* 16 ghosts */
+  {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
@@ -63,6 +64,7 @@ for (let L = 0; L < LANES; L++)
     let def = s.def;
     if (p === LP.NOTE)   def = DEFAULT_NOTE[L];
     if (p === LP.HITS)   def = DEFAULT_HITS[L];
+    if (p === LP.MUTE)   def = DEFAULT_MUTE[L];
     if (p === LP.ROTATE) def = DEFAULT_ROT[L];
     PARAMS.push({min:s.lo, max:s.hi, def});
   });
@@ -154,7 +156,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack, shareOf } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -186,8 +188,8 @@ function driftPhaseKey(step, loop){
   for (let li = 0; li < LANES; li++){
     const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
     const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
     const LEN = Math.round(state[G.LENGTH]);
+    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
     key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
   }
@@ -234,7 +236,7 @@ function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = o;
+    b.type = "button"; b.textContent = o; b.dataset.label = o;
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });
@@ -256,7 +258,6 @@ let sizeCtl = null;
    because they choose among the hits. A count past k does nothing, so it is
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
-const ofHits = v => `${Math.round(v)}`;  // the row is 32; only Hits says 'of 32'
 
 const NS = "http://www.w3.org/2000/svg";
 const { A0, A1, arcPath } = Seabed;
@@ -326,7 +327,8 @@ function makeKnob(host, label, which, tint, fmt, inert){
     }
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(v);
+    { const a = fmt(p.min), b = fmt(p.max);
+      Seabed.showValue(val, fmt(v), a.length > b.length ? a : b); }
     wrap.classList.toggle("inert", inert ? inert() : false);
     svg.setAttribute("aria-valuemin", p.min);
     svg.setAttribute("aria-valuemax", p.max);
@@ -368,10 +370,12 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
-makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
-applyAppearance(state[G.APPEARANCE]);
-onChange(G.APPEARANCE, applyAppearance);
+/* Settings: only Interface. Shoal always follows the song and has no tuning,
+   so it has no Playback or Tuning section. Realign used to sit here; see
+   Global::REALIGN in parameters.h for why it went. */
+const setInterface = Seabed.settingsGroup("Interface Size");
+const setSize = Seabed.settingsField(setInterface, null);
+applyAppearance();
 
 /* ===== Panels ===== */
 const INK = "var(--ink)", ACC = "var(--anchor)";
@@ -391,28 +395,33 @@ const pct = v => v + "%";
    moves. Repeats was never a phase control, and Phase held nothing else. */
 makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
          v => v + " of 32");
-makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
+/* Mutes, Accent, Ghosts and Flam read the percent you set, 0..50% of the
+   hits each can take (seabed::shareOf), as Swell's Mutes. */
+makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, pct,
+         () => selCounts().k < 2);
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
 makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link: "dyn"}, ACC, String);
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, ofHits,
+makeKnob(document.getElementById("c-dyn"), "Accents", {lane: LP.ACCENT, link: "dyn"}, ACC, pct,
+         () => selCounts().playing === 0);
+makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, pct,
   /* Accent takes its hits first and Ghosts takes from what is left, so with
-     Accent at or above Hits there is nothing to ghost. Greyed, the way Cycle
-     greys when Rotate is Off, rather than a knob that silently does nothing. */
-  () => Math.round(state[lp(sel,LP.ACCENT)]) >= Math.round(state[lp(sel,LP.HITS)]));
+     Accent at full there is nothing to ghost. Greyed, the way Cycle greys
+     when Rotate is Off, rather than a knob that silently does nothing. */
+  () => { const c = selCounts(); return c.k - c.nAcc <= 0; });
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
-   Euclid over the hits, like Mutes. Timing is where the second attack lands,
+   over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC, pct,
+makeKnob(document.getElementById("c-flam"), "Amount", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
+         () => selCounts().playing === 0);
+/* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
+   Mirrors parameters.cpp. */
+makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC,
+         v => Math.round(15 + 0.35 * v) + "%",
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
 makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
@@ -421,12 +430,11 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
-const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
+const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","3 loops","4 loops"];
 makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
-         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
+         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Forward" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
-         v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
-                return t + (t === "1" ? " loop" : " loops"); },
+         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))],
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
 
 /* Dragging a value that lives inside the lane grid.
@@ -511,16 +519,12 @@ function makeField(host, label, id, fmt){
   });
 }
 
-/* Appearance is a stamp on <html>, so every rule is a plain override and
-   nothing is re-rendered when it changes -- only re-measured, because the
-   theme does not move anything. System removes the stamp rather than resolving
-   it here, so the theme follows the machine live, including a change made
-   while the window is open. */
-function applyAppearance(v){
-  const mode = Math.round(v), root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists,
+   hidden, so saved preferences and projects load; whatever it holds, the
+   window is dark. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }
@@ -547,7 +551,7 @@ function reportGround(){
 /* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
 /* Kept, because fit() tells it what size the window ACTUALLY is on every
    layout -- including sizes nobody picked from the menu. */
-sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
+sizeCtl = Seabed.Size.build(setSize,
                   scale => Shoal.send({type:"resize", scale}), 100);
 
 (function(){
@@ -573,9 +577,9 @@ sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
   const host = document.getElementById("ruler");
   for (let i = 0; i < COLS; i++){
     const t = document.createElement("div");
-    t.className = "tick" + (i % 4 ? " dim" : "");
+    t.className = "tick" + (i % Seabed.RULER_EVERY ? " dim" : "");
     t.style.left = (i / COLS * 100) + "%";
-    t.textContent = i % 4 ? "" : String(i / 4 + 1);
+    t.textContent = Seabed.rulerLabel(i);
     host.appendChild(t);
   }
   const h = document.createElement("div"); h.id = "handle";
@@ -683,7 +687,7 @@ function buildLanes(){
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
     const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
-    sg.append(sRot, sRate);
+    sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
@@ -712,9 +716,26 @@ function laneFigure(li){
   const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
-  const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig, ghosts, randVel};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, state, li)};
+}
+
+/* Mutes, Accent, Ghosts and Flam are percents of the hits each can take;
+   these are the counts they give. Mirrors engine.cpp. */
+function laneCounts(k, st, li){
+  const nMute   = shareOf(Math.round(st[lp(li,LP.MUTES)]), k);
+  const playing = k - nMute;
+  /* Over ALL the hits, not the playing ones, so a mute only silences its
+     hit and never re-ranks accents, ghosts or flams (Brian, 2026-12-10). */
+  const nAcc    = shareOf(Math.round(st[lp(li,LP.ACCENT)]), k);
+  const nGhost  = shareOf(Math.round(st[lp(li,LP.GHOSTS)]), k - nAcc);
+  const nFlam   = shareOf(Math.round(st[lp(li,LP.REPEATS)]), k);
+  return {nMute, playing, nAcc, nGhost, nFlam};
+}
+/* The selected lane's counts, for the knob readouts: "3 of 8". */
+function selCounts(){
+  const k = euclid(Math.round(state[lp(sel,LP.HITS)]), 32).reduce((a,b) => a + (b ? 1 : 0), 0);
+  return {k, ...laneCounts(k, state, sel)};
 }
 
 function paint(){
@@ -757,7 +778,7 @@ function paint(){
       /* The engine walks by MAIN grid step: rot += drift * floor(g / perStep),
          counting every step, not every loop, and the same for every lane
          whatever its Speed, so the lanes turn together. */
-      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
+      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * F.LEN));   /* a loop is Length steps */
       const laneStep = Math.max(0, playLoop) * F.LEN + Math.max(0, playStep);   /* main-grid steps: all lanes turn together */
       turn = Math.floor(laneStep / perStep);
       rot += F.drift * turn;
@@ -785,30 +806,21 @@ function paint(){
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
-        const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
-        const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
-        /* Ghosts converts hits into ghosts as Accent converts hits into accents,
-           chosen among the hits Accent did not take. Mirrors engine.cpp. */
-        let ghost = false;
-        if (F.ghosts > 0 && !hard){
-          const nAcc = Math.min(F.accent, F.k);
-          let accBefore = 0;
-          for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
-          const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
-        }
+        const muted = o => nestedMuted(F.nMute, F.k, o);
+        const isMuted = muted(ord);
+        /* Accent and Flam start on the downbeat; Ghosts read the queue
+           backwards like Mutes, so a ghost falls just before an accent. */
+        const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
+        const hard = accented(ord);
+        /* Ghosts: a share of the hits Accent left. */
+        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
-           plugin does not play. Which hits: nested Euclid, rotated per loop.
-           Where the split falls: the Timing centre, spread by a Weyl walk. */
-        const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);
+           plugin does not play. Which hits: a share of all the hits, nested.
+           Where the split falls: exactly the Timing, 15% to 50% of the step. */
+        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
         let split = 0;
         if (flam){
-          const centre = 0.06 + 0.44 * (F.flamTime / 100);
-          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
-          split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
+          split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
         }
         const reps = flam ? 2 : 1;
 
@@ -836,12 +848,14 @@ function paint(){
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
-          let vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
+          /* Unclamped until after Random, as engine.cpp: a loud lane's accent
+             is 127 only once Random has had its say. */
+          let vel = hard ? baseVel + 30 : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
           // Random spreads around whatever Accent or Ghosts gave, exactly as
           // engine.cpp does it -- same stream, same slope, same +/-45 range.
           // Without this the knob moved what you HEARD and nothing you SAW.
           if (F.randVel > 0)
-            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos + r)) * 2 - 1) * (F.randVel / 100) * 45);
+            vel += Math.trunc((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
@@ -881,6 +895,11 @@ function render(){ if (!rows.length) buildLanes(); paint(); }
 
 buildLanes();
 paint();
+// M and S letters centred in their boxes, measured in the font actually used
+// (again once web fonts settle, in case the first measure saw a fallback).
+const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
+lbtnNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge

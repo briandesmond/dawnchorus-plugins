@@ -43,14 +43,89 @@ const Seabed = (() => {
   };
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
-  /* Choose n of k, spread Euclidean, rotated once per loop by a Weyl walk.
-     Every "how many of them" control in either product is this. */
+  /* Nested choice of n of k: item 0, then each next item in the middle of
+     the largest gap left; ties spread each round (farthest from this round's
+     items, then from the last of them, then lowest). Mirrors
+     seabed::nestedPlace (euclid.h). */
+  const placeCache = {};
+  const ringDist = (a, b, k) => { const d = Math.abs(a - b); return Math.min(d, k - d); };
+  function nestedPlace(pos, k){
+    if (k <= 0 || k > 32) return -1;
+    let q = placeCache[k];
+    if (!q){
+      q = new Array(k).fill(-1); q[0] = 0;
+      const round = []; let lastBest = -1;
+      for (let n = 1; n < k; n++){
+        const pts = [];
+        for (let p = 0; p < k; p++) if (q[p] >= 0) pts.push(p);
+        const gapAt = i => (i + 1 < pts.length ? pts[i + 1] : pts[0] + k) - pts[i];
+        let best = 0;
+        for (let i = 0; i < pts.length; i++) best = Math.max(best, gapAt(i));
+        if (best !== lastBest){ round.length = 0; lastBest = best; }
+        let at = -1, bestMin = -1, bestLast = -1;
+        for (let i = 0; i < pts.length; i++){
+          if (gapAt(i) !== best) continue;
+          const c = (pts[i] + Math.floor(best / 2)) % k;
+          if (!round.length){ at = c; break; }
+          let m = k;
+          for (const r of round) m = Math.min(m, ringDist(c, r, k));
+          const l = ringDist(c, round[round.length - 1], k);
+          if (m > bestMin || (m === bestMin && (l > bestLast || (l === bestLast && c < at)))){
+            at = c; bestMin = m; bestLast = l;
+          }
+        }
+        q[at] = n; round.push(at);
+      }
+      placeCache[k] = q;
+    }
+    return q[((pos % k) + k) % k];
+  }
+  function nestedChosen(n, k, pos){
+    if (k <= 0 || n <= 0) return false;
+    if (n >= k) return true;
+    const pl = nestedPlace(pos, k);
+    return pl >= 0 && pl < n;
+  }
+
+  /* Mutes: m of k, nested, never the first hit; the queue is read backwards
+     from the last hit. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
+  /* pct (0..SHARE_MAX) of n hits, nearest, at least one above 0. Mirrors
+     seabed::shareOf. */
+  const SHARE_MAX = 50;
+  function shareOf(pct, n){
+    if (n <= 0 || pct <= 0) return 0;
+    pct = Math.min(pct, SHARE_MAX);
+    const c = Math.floor((pct * n + 50) / 100);
+    return Math.max(1, Math.min(n, c));
+  }
+  /* nestedTake read backwards, hit k-1 first. Mirrors seabed::nestedTakeBack. */
+  function nestedTakeBack(n, k, ord, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(k - 1 - ord, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
+  /* The first n of k in the queue (rotated by rot) among the hits allowed()
+     lets in. Mirrors seabed::nestedTake. */
+  function nestedTake(n, k, ord, rot, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(ord + rot, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
+
+  /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
+     stream. Every "how many of them" control in either product is this. */
   function chosen(n, k, ord, alpha, stream, loop){
     if (k <= 0 || n <= 0 || ord < 0) return false;
     if (n >= k) return true;
-    const fig = euclid(n, k);
     const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
-    return fig[(((ord % k) + rot) % k + k) % k];
+    return nestedChosen(n, k, (ord % k) + rot);
   }
 
   /* ---- The knob's geometry, which is the same object in both products ----
@@ -62,6 +137,58 @@ const Seabed = (() => {
     return "M" + x0 + " " + y0 + "A" + r + " " + r + " 0 " +
            ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
   };
+
+  /* ---- A number with a unit after it (Brian, 2026-12-10) ---------------
+     "25 %", "12 of 32": a space between the number and what follows, and
+     what follows holding still while the number changes width. The digits
+     sit right-aligned in a box as wide as the widest number the control can
+     show, so 5 % and 50 %, or 9 of 32 and 10 of 32, put the unit in the same
+     place. `widest` is the control's widest text (fmt at min or max). Text
+     that is not a number and a unit is shown as it is. */
+  const UNIT_RE = /^([+-]?\d+(?:\.\d+)?)(\s*%|\s+of\s+\d+)$/;
+  function unitDigits(text){ const m = UNIT_RE.exec(text); return m ? m[1].length : 0; }
+  function showValue(el, text, widest){
+    const m = UNIT_RE.exec(text);
+    if (!m){ el.textContent = text; return; }
+    const digits = Math.max(m[1].length, unitDigits(widest || ""));
+    el.textContent = "";
+    // The box is as wide as `digits` zeros in this very font (a hidden copy
+    // under the number), not `digits` ch: ch measures a proportional zero and
+    // came out a fraction of a pixel off the tabular digits.
+    const n = document.createElement("span"); n.className = "vnum";
+    const ghost = document.createElement("span"); ghost.className = "vghost";
+    ghost.textContent = "0".repeat(digits); ghost.setAttribute("aria-hidden", "true");
+    const real = document.createElement("span"); real.textContent = m[1];
+    n.append(ghost, real);
+    const u = document.createElement("span"); u.className = "vunit";
+    u.textContent = "\u00A0" + m[2].trim();
+    el.append(n, u);
+  }
+
+  /* ---- Centring a capital in a small box -------------------------------
+     Flex centres the line box, and the baseline sits (ascent - descent) / 2
+     below its middle, so a capital's middle lands half of (ascent - descent
+     - cap height) below centre. Those numbers belong to the font that is
+     really drawing (SF Pro on the Mac, a fallback elsewhere), so they are
+     measured, not assumed: a canvas in the element's own font gives the
+     font's ascent and descent and the cap's ink height. Sets --cap-nudge on
+     the root, in CSS px; a box moves its letter up by it with
+     padding-bottom: calc(2 * var(--cap-nudge)). */
+  function capNudge(sample, letters){
+    if (!sample) return 0;
+    const cs = getComputedStyle(sample);
+    const size = parseFloat(cs.fontSize) || 9, big = 100;
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = cs.fontWeight + " " + big + "px " + cs.fontFamily;
+    const m = c.measureText(letters || "MS");
+    if (!("fontBoundingBoxAscent" in m)) return 0;
+    const k = size / big;
+    const v = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent
+               - m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2 * k;
+    const nudge = Math.round(v * 100) / 100;
+    document.documentElement.style.setProperty("--cap-nudge", nudge + "px");
+    return nudge;
+  }
 
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
@@ -245,8 +372,45 @@ const Seabed = (() => {
     line.textContent = text;
   }
 
+  /* ---- The settings menu's two building blocks. ------------------------
+     Both plugins build their menus from these, so the two read as one family:
+     named sections in one order (Playback, MTS-ESP, Interface Size), a small label
+     over each control, the version ruled off at the foot. A section a product
+     has no use for is left out, never shown empty. */
+  function settingsGroup(title){
+    const menu = document.getElementById("gearmenu");
+    const g = document.createElement("div");
+    g.className = "mgroup";
+    const h = document.createElement("div");
+    h.className = "mtitle"; h.textContent = title;
+    g.appendChild(h);
+    // Before the version line, if the plugin has already sent it.
+    menu.insertBefore(g, menu.querySelector(".sb-version"));
+    return g;
+  }
+  /* A field with no label (label null) when the section title already says
+     what it is: "Interface Size" over the size ladder, not "Size" again. */
+  function settingsField(host, label){
+    const f = document.createElement("div"); f.className = "field";
+    if (label){
+      const l = document.createElement("div"); l.className = "clabel";
+      l.textContent = label;
+      f.appendChild(l);
+    }
+    host.appendChild(f);
+    return f;
+  }
+
+  /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
+     one number every RULER_EVERY steps, whatever the rate. Swell used to
+     write bar.beat (1.1, 1.3, 2.1) from Rate and Division while Shoal counted;
+     one scheme here keeps the two from drifting apart again. */
+  const RULER_EVERY = 4;
+  const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, A0, A1, arcPath, dpr,
-           fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion };
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           snapFlexRow, showVersion, settingsGroup, settingsField,
+           RULER_EVERY, rulerLabel };
 })();

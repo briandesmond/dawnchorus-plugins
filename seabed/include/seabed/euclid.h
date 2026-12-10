@@ -30,6 +30,130 @@ inline uint32_t euclid(int k, int n) {
   return out;
 }
 
+// A NESTED choice of n of k, for every "how many of them" control (Mutes,
+// Accent, Ghosts, Flam, Spread). Each of the k items on the ring has a fixed
+// place in a queue: item 0 first, then each next one in the middle of the
+// largest gap left. Choosing n takes places 0..n-1, so turning a count up only
+// ADDS items and never moves the ones already chosen (Brian, 2026-12-10).
+//
+// Ties: while the largest gap stays the same size (a "round"), take the gap
+// whose middle is farthest from the items this round already took, then
+// farthest from the last of them, then the lowest position; the first of a
+// round takes the earliest gap from 0. That spreads each round the way van
+// der Corput does, so the queue is even read from EITHER end: at k = 16 it is
+// exactly 0 8 4 12 2 10 6 14 1 9 5 13 3 11 7 15. Plain earliest-gap ties
+// filled each round left to right, so the last items bunched (heavy Mutes
+// rested 12 of 16 as x.........x.x.x.; now x...x...x...x...).
+//
+// Euclid(n, k) re-spreads the whole set at every n: at k = 16, 12 of the 15
+// one-click steps moved an item that was already chosen. The price is
+// evenness at some counts, never more than nesting forces.
+constexpr int ringDist(int a, int b, int k) {
+  const int d = a > b ? a - b : b - a;
+  return d < k - d ? d : k - d;
+}
+struct NestedTable {
+  signed char place[33][32] = {};  // k up to 32, the grid of both products
+  constexpr NestedTable() {
+    for (int k = 1; k <= 32; k++) {
+      for (int i = 0; i < 32; i++) place[k][i] = -1;
+      place[k][0] = 0;
+      int round[32] = {}, nr = 0, lastBest = -1;
+      for (int n = 1; n < k; n++) {
+        int pts[32] = {}, np = 0;
+        for (int p = 0; p < k; p++) if (place[k][p] >= 0) pts[np++] = p;
+        auto gapAt = [&](int i) { return (i + 1 < np ? pts[i + 1] : pts[0] + k) - pts[i]; };
+        int best = 0;
+        for (int i = 0; i < np; i++) if (gapAt(i) > best) best = gapAt(i);
+        if (best != lastBest) { nr = 0; lastBest = best; }
+        int at = -1, bestMin = -1, bestLast = -1;
+        for (int i = 0; i < np; i++) {
+          if (gapAt(i) != best) continue;
+          const int c = (pts[i] + best / 2) % k;
+          if (nr == 0) { at = c; break; }
+          int m = k;
+          for (int r = 0; r < nr; r++) { const int d = ringDist(c, round[r], k); if (d < m) m = d; }
+          const int l = ringDist(c, round[nr - 1], k);
+          if (m > bestMin || (m == bestMin && (l > bestLast || (l == bestLast && c < at)))) {
+            at = c; bestMin = m; bestLast = l;
+          }
+        }
+        place[k][at] = static_cast<signed char>(n);
+        round[nr++] = at;
+      }
+    }
+  }
+};
+inline constexpr NestedTable kNested{};
+
+inline int nestedPlace(int pos, int k) {
+  if (k <= 0 || k > 32) return -1;
+  pos %= k; if (pos < 0) pos += k;
+  return kNested.place[k][pos];
+}
+
+inline bool nestedChosen(int n, int k, int pos) {
+  if (k <= 0 || n <= 0) return false;
+  if (n >= k) return true;
+  const int place = nestedPlace(pos, k);
+  return place >= 0 && place < n;
+}
+
+// Mutes: m of the k hits, nested, and never the FIRST hit. The queue is read
+// BACKWARDS over the ring (hit k-1 takes place 0, hit 0 place k-1), so the
+// first rest is the last hit, the downbeat is the very last in line and is
+// skipped, and both light and heavy Mutes come out even: 4 of 16 rests
+// xxx.xxx.xxx.xxx., 12 of 16 x...x...x...x.... m is at most k-1: full Mutes
+// leaves the downbeat. Both products use this (Brian, 2026-12-10).
+template <class Allowed>
+bool nestedTakeBack(int n, int k, int ord, Allowed allowed);
+inline bool nestedMuted(int m, int k, int ord) {
+  return ord > 0 && ord < k && nestedTakeBack(m, k, ord, [](int o) { return o != 0; });
+}
+
+// Is hit `ord` among the first n of the k in the queue (rotated by rot),
+// counting only the hits allowed() lets in? So Accent takes n of the hits that
+// play, Ghosts n of those left after Accent: a count is a share of what is
+// there to take, and turning one control up never moves another's choices,
+// except the one hit it takes.
+template <class Allowed>
+bool nestedTake(int n, int k, int ord, int rot, Allowed allowed) {
+  if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+  const int mine = nestedPlace(ord + rot, k);
+  int ahead = 0;
+  for (int o = 0; o < k; o++)
+    if (o != ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n)
+      return false;
+  return true;
+}
+
+// nestedTake read backwards: hit k-1 first. Mutes and Ghosts use it, so a
+// ghost falls on the hit before an accent, where a drummer puts one.
+template <class Allowed>
+bool nestedTakeBack(int n, int k, int ord, Allowed allowed) {
+  if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+  const int mine = nestedPlace(k - 1 - ord, k);
+  int ahead = 0;
+  for (int o = 0; o < k; o++)
+    if (o != ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n)
+      return false;
+  return true;
+}
+
+// A share of n hits: pct (0..SHARE_MAX) percent, rounded to the nearest hit
+// (half up), and at least one whenever pct is above 0, so the knob always does
+// something. Integer arithmetic, so the engine and the graph agree exactly.
+// Every "how many of the hits" knob in both products is one of these, and none
+// goes past half (Brian, 2026-12-10): past half, Mutes is just fewer Hits, and
+// accents, ghosts or flams on most hits stop sounding like accents.
+inline constexpr int SHARE_MAX = 50;
+constexpr int shareOf(int pct, int n) {
+  if (n <= 0 || pct <= 0) return 0;
+  if (pct > SHARE_MAX) pct = SHARE_MAX;
+  const int c = (pct * n + 50) / 100;
+  return c < 1 ? 1 : (c > n ? n : c);
+}
+
 inline bool hit(uint32_t figure, int step) {
   return step >= 0 && step < 32 && (figure & (1u << step)) != 0u;
 }

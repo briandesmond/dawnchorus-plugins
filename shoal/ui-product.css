@@ -19,7 +19,7 @@
   #brand{font-size:var(--brand);font-weight:700;
     letter-spacing:var(--track-brand);color:var(--ink);white-space:nowrap}
   #hdr .power{width:13px;height:13px}
-  #kin{font-family:var(--mono);font-size:var(--label);color:var(--ink-faint)}
+  #kin{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text)}
 
   /* Where modulation has taken a control: the host's colour, not a lane's and
      not the selection's, because it is a third thing -- neither voice owns it.
@@ -44,7 +44,7 @@
      than the grid beneath it and every tick number sat left of its column. */
   #rulerrow{height:24px;flex:none;position:relative;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
-    color:var(--ink-faint)}
+    color:var(--ink-dim-text)}
   /* Each label sits over the column it names, at the same widths the readings
      use -- so the header IS the column guide rather than a caption that has to
      be mapped onto one. Abbreviated because 90px at this size fits three
@@ -54,13 +54,13 @@
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
   #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:34px}
-  #rulerrow .gh-r i:nth-child(2){width:30px}
+  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
+  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
-    font-size:var(--label);color:var(--ink-faint);padding-left:3px;
+    font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
     border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35;border-left-color:var(--line-soft)}
+  .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* The Length handle, straight from Swell: a gripped tab on the ruler and
      a hairline dropping the full height of the lane stack, marking the edge
@@ -135,7 +135,7 @@
   .lname .lnote{color:var(--ink);margin-left:auto;padding-left:5px;
     border-left:1px solid var(--line-soft);
     font-size:var(--value);font-variant-numeric:tabular-nums}
-  .lname .lpitch{color:var(--ink-faint);min-width:20px;text-align:right}
+  .lname .lpitch{color:var(--ink-dim-text);min-width:20px;text-align:right}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -154,11 +154,12 @@
     /* The same size as the note number on the left: both are values you
        drag, and a control you can grab should not be set in caption type. */
     padding:0 7px;font-family:var(--mono);font-size:var(--value);
-    color:var(--ink-faint);font-variant-numeric:tabular-nums}
+    color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
   .lsig .kn{color:var(--move)}
   .lane.sel .lsig .kn{color:var(--anchor)}
   .lane.muted .lsig .kn{color:var(--ink-faint)}
-  .lsig .q.zero{opacity:.55}
+  /* A zero shift or a x1 speed used to sit at .55 opacity, which put it at
+     1.4:1. It now reads at the same AA value as a changed one. */
 /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
      THE RULE: the gutter shows where a lane's figure SITS. The panels show
      what the figure is and what happens to it.
@@ -201,6 +202,13 @@
   .lsig .q-mute{width:15px}
   .lsig .q-rot{width:34px}
   .lsig .q-rate{width:30px}
+  /* A gutter value you have changed reads bright, like every other value you
+     drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
+     defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
+     tokens pass AA. Shoal and Swell share this rule. */
+  .lsig .q{color:var(--ink)}
+  .lsig .q.zero{color:var(--ink-dim-text)}
+  .lane.silenced .lsig .q{color:var(--ink-dim-text)}   /* as the note number */
 
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
@@ -236,8 +244,14 @@
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
        so raising it to a power darkens twice. 1 -> 0.35, 64 -> 0.68, 127 -> 1. */
-    opacity:calc(.35 + .65 * var(--vel,1))}
-  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor)}
+    /* Floored at 3:1 against the cell (WCAG 1.4.11): the dimmest step was
+       about 2:1. --floor is the lowest opacity that clears it on the
+       lightest ground each colour sits on -- the hovered lane for cyan, the
+       selected lane for orange. Steps already above it are untouched. */
+    --floor:.479;
+    opacity:max(var(--floor), calc(.35 + .65 * var(--vel,1)))}
+  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor);
+    --floor:.538}
 
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
@@ -255,9 +269,11 @@
     var(--move) 0 3px, transparent 3px)}
   .lane.sel .note.acc{background-image:linear-gradient(225deg,
     var(--anchor) 0 3px, transparent 3px)}
-  .lane.muted .note.acc,.lane.silenced .note.acc{
-    background-image:linear-gradient(225deg,
-      var(--ink-faint) 0 3px, transparent 3px)}
+  /* The mark takes the note's own border colour, so it reaches 3:1 at the
+     same opacity the border does (WCAG 1.4.11): grey on a muted lane, the
+     lane's accent on a silenced one. */
+  .lane.muted .note.acc{background-image:linear-gradient(225deg,
+      var(--ink-faint-icon) 0 3px, transparent 3px)}
 
   /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
      treatment, because it is the exact same nested-Euclid mechanism. */
@@ -276,8 +292,10 @@
      legible next to a muted note's dashes. */
   .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2);
     height:calc(var(--nh,15px)/2);background-image:none}
+  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
+     dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:.34}
+    border-style:dashed;opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -290,9 +308,11 @@
      one step divided", but next to a half-height ghost it just read as a
      rectangle that had lost its shape. */
 
+  /* Hollow and grey. --ink-faint at .35 was 1.2:1; the icon grey at .988 is
+     the lowest that reaches 3:1 on the lightest lane ground (selected). */
   .lane.muted .note{background:none !important;
-    border-color:var(--ink-faint) !important;box-shadow:none !important;
-    opacity:.35}
+    border-color:var(--ink-faint-icon) !important;box-shadow:none !important;
+    opacity:.988}
 
   /* Mute and Solo, the vocabulary eight lanes actually want. Both use the
      pressed-segment treatment already in the palette rather than introducing a
@@ -310,15 +330,18 @@
      glyph. Every button in this file gets it. */
   .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
-    border:1px solid var(--line);background:var(--inset);color:var(--ink-faint);
-    font-family:var(--mono);font-size:9px;font-weight:400;line-height:1;
+    border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
+    font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
-    /* Flex centres the LINE BOX, which reserves room under the baseline for
-       descenders. "M" and "S" have none, so the letter sits that half-descender
-       low in the box. Nudging the glyph up by the same amount centres what you
-       actually see rather than what the font reserves. */
-    padding-bottom:2px}
-  .lbtn:hover{color:var(--ink-dim);border-color:var(--ink-faint)}
+    /* Flex centres the LINE BOX, which reserves room for ascenders and
+       descenders that "M" and "S" do not have, so the capital sits off centre
+       by half of (ascent - descent - cap height). That depends on the font:
+       a fixed 2px padding, tuned to SF Mono at 9px, stopped fitting when the
+       type changed. Seabed.capNudge measures it in the font actually used and
+       sets --cap-nudge; the padding below (twice it, since flex splits
+       padding evenly) moves the letter up by exactly that much. */
+    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
+  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
@@ -326,18 +349,24 @@
      "S" beside it survives. That was the artifact, through several wrong
      guesses (focus ring, button size, native appearance). State is carried by
      the fill and the colour, which cost nothing. */
-  .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     border-color:var(--ink-faint)}
   /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
      have not been switched off, they are just not the one being auditioned. */
-  .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
-  .lane.silenced .note{opacity:.25}
+  /* WCAG AA: opacity on the strip took every figure below 4.5:1, and the
+     faint ones were already at it, so the strip keeps full opacity and the
+     bright figures -- note number, hits -- drop to the quiet text colour. The
+     notes go to the lane's 3:1 floor and hollow out, so a quiet lane at low
+     velocity still reads differently from a silenced one. */
+  .lane.silenced .lname .lnote,.lane.silenced .lsig .kn{color:var(--ink-dim-text)}
+  .lane.silenced .note{background-color:transparent !important;
+    box-shadow:none !important;opacity:var(--floor)}
 
   /* A tiny arrow in the gap, pointing from the Random knob at the value it
      varies. Swell's mark, ported whole: no arc, just the sign between the two
      knobs, placed by measurement so it sits on the knob and not the cell. */
   .link{position:absolute;width:8px;height:8px;pointer-events:none;
-    color:var(--ink-faint);opacity:.75}
+    color:var(--ink-faint-icon)}
 
   /* ---------- control row ---------- */
   #bottom{height:104px;flex:none}
@@ -411,7 +440,7 @@
   width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
   color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
-.lock[aria-pressed="true"]{color:var(--on);}
+.lock[aria-pressed="true"]{color:var(--ink);}
 /* Stacked lanes: the front card is one lane, the edges behind it are the
    others. Same glyph both ways so it reads as one switch; on fills the front
    card and takes the accent colour. Original drawing, not an SF Symbol. */

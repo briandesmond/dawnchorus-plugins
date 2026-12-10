@@ -12,12 +12,17 @@ namespace {
 struct LaneSet {
   double hits, mutes, rot, flam, acc, vel, rvel, swing, hum, speed, drift, cycle, flamtime, ghosts;
 };
+// The table below is written in COUNTS of hits (mutes, flam, acc, ghosts),
+// which read better than shares; L() turns them into the shares the
+// parameters hold now, so a preset plays exactly the counts written.
 constexpr LaneSet L(double hits, double mutes = 0, double rot = 0, double flam = 0,
                     double acc = 0, double vel = 100, double rvel = 0,
                     double swing = 0, double hum = 0, double speed = SPEED_DEFAULT,
                     double drift = 0, double cycle = 2, double flamtime = 50,
                     double ghosts = 0) {
-  return { hits, mutes, rot, flam, acc, vel, rvel, swing, hum, speed, drift, cycle, flamtime, ghosts };
+  const LaneShares s = sharesFromCounts(hits, mutes, flam, acc, ghosts);
+  return { hits, s.mutes, rot, s.flam, s.accent, vel, rvel, swing, hum, speed, drift, cycle,
+           flamtime, s.ghosts };
 }
 constexpr LaneSet OFF = L(0);
 
@@ -122,7 +127,7 @@ const Row ROWS[] = {
       OFF,
       L(3,  0, 5, 2, 0, 106, 15, 0, 30, 1, 0, 2, 70),
       OFF,
-      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 1, 0, 2, 50, 8),   // eight of the hats ghosted
+      L(24, 6, 0, 0, 6,  70, 40, 14, 30, 1, 0, 2, 50, 6),   // six of the hats ghosted (half of what Accent left)
       OFF, OFF,
       L(10, 0, 0, 0, 3,  64, 30, 0, 30) } },
 };
@@ -169,14 +174,27 @@ int Presets::indexOf(const char* loadKey) {
   return -1;
 }
 
+// A preset says which lanes play: Hits 0 in the table is a lane switched off,
+// which is now 1 hit, muted (Brian, 2026-12-10). So a preset sets every lane's
+// Mute -- on for its empty lanes, off for the rest -- or browsing presets would
+// leave a lane muted by the last one.
+static void muteEmptyLanes(double* values) { ParameterManager::emptyLanesMuted(values); }
+
 bool Presets::apply(uint32_t index, double* values, size_t count) {
   if (index >= ROW_COUNT || !values || count < ParameterManager::TOTAL_PARAMS) return false;
-  return eachValue(ROWS[index], [&](const char* key, double v) {
+  const bool ok = eachValue(ROWS[index], [&](const char* key, double v) {
     const int k = indexOfKey(key);
     if (k < 0) return false;
-    values[k] = clampTo(k, v);
+    values[k] = v;                      // clamped below, after the empty lanes
     return true;
   });
+  if (!ok) return false;
+  for (int L = 0; L < LANES; L++)       // a factory preset decides every Mute
+    values[laneParamId(L, LaneParam::MUTE)] = 0.0;
+  muteEmptyLanes(values);
+  for (int k = 0; k < static_cast<int>(ParameterManager::TOTAL_PARAMS); k++)
+    values[k] = clampTo(k, values[k]);
+  return true;
 }
 
 const char* Presets::fileExtension() { return "shoal"; }
@@ -194,7 +212,7 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   FILE* f = fopen(path, "w");
   if (!f) return false;
   const Row& r = ROWS[index];
-  fprintf(f, "%s 1\n", HEADER);
+  fprintf(f, "%s 2\n", HEADER);   // 2: shares, not counts (see L())
   fprintf(f, "Name: %s\n", r.name);
   fprintf(f, "Description: %s\n", r.description);
   fprintf(f, "Author: Shoal\n");
@@ -218,6 +236,8 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     fclose(f);
     return false;                       // not one of ours; say so and touch nothing
   }
+  // Version 1 files hold counts of hits; converted below once Hits is known.
+  const bool counts = strncmp(line + sizeof HEADER - 1, " 1", 2) == 0;
   if (name && nameSize) name[0] = 0;
   if (description && descSize) description[0] = 0;
   bool inBody = false;
@@ -241,7 +261,13 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
     int k = ParameterManager::legacyKey(line, v);   // an older file's laneN.rate
     if (k < 0) k = indexOfKey(line);    // unknown ids are skipped, never misplaced
     if (k >= 0 && static_cast<size_t>(k) < count)
-      values[k] = clampTo(k, v);
+      values[k] = v;                    // clamped below, once every value is in
+  }
+  if (values && count >= static_cast<size_t>(ParameterManager::TOTAL_PARAMS)) {
+    if (counts) ParameterManager::sharesFromCounts(values);
+    muteEmptyLanes(values);
+    for (size_t k = 0; k < static_cast<size_t>(ParameterManager::TOTAL_PARAMS); k++)
+      values[k] = clampTo(static_cast<int>(k), values[k]);
   }
   fclose(f);
   return true;

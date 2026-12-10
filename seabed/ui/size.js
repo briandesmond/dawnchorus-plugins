@@ -47,7 +47,7 @@ Seabed.Size = (() => {
 
     LADDER.forEach(pct => {
       const o = document.createElement("option");
-      o.value = pct; o.textContent = pct + "%";
+      o.value = pct; o.textContent = pct + "\u00A0%";
       sel.appendChild(o);
     });
     sel.addEventListener("change", () => {
@@ -62,7 +62,7 @@ Seabed.Size = (() => {
         sel.value = String(n);
       } else {
         custom.hidden = false;
-        custom.textContent = n + "%";
+        custom.textContent = n + "\u00A0%";
         sel.value = "custom";
       }
     }

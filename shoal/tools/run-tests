@@ -19,12 +19,27 @@ add engine "the figure, the distributions, the transport, the note balance"
 add params "every id round-trips through the host; mute and solo release"
 add presets "eight files, discovered, named, loadable, and different"
 add appearance "your theme opens every Shoal; projects and presets cannot change it"
+add golden  "factory presets play what they did; old files load right"
+add graph   "the graph draws what the engine plays (headless Chrome)"
+add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
+add fuzz    "ten minutes of random knobs and transport: no hung notes"
+add cpu     "the busiest setting stays inside its CPU budget"
+add resize  "any window size: fits, centred, settles, same however reached"
+add snap    "the editor looks as approved (ask before accepting new pictures)"
 
 # The two audits: what the interface promises, and what the format expects.
 AUDIT=0
 echo
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell" || AUDIT=1
 "$R/../seabed/tools/parity" || AUDIT=1
+# The shared queue every count control uses: nested, even, downbeat-safe.
+if c++ -std=c++17 -O1 -o queue "$R/../seabed/tools/queue.cpp" -I"$R/../seabed/include" 2>/dev/null; then
+  ./queue > out.queue; q=$?
+  if [ $q = 0 ]; then echo "  OK    the shared queue: nested, even, downbeat-safe for 2..32 hits"
+  else cat out.queue; AUDIT=1; fi
+else echo "  FAIL  the shared queue check did not build"; AUDIT=1; fi
+# Every note on its grid line, at five window sizes, 1x and 2x (headless Chrome).
+python3 "$R/../seabed/tools/align.py" "$R" || AUDIT=1
 cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
 echo
 
@@ -49,10 +64,13 @@ for i in "${!NAMES[@]}"; do
   elif [ -f "$t.c" ]; then
     cc -o "$t" "$t.c" -I"$INC" -I"$SEABED/include" 2>/dev/null
   fi
-  if [ ! -x "$t" ]; then
+  if [ -f "$t.py" ]; then          # nothing to build; runs against ui/ui.html
+    ( python3 "$t.py" >"out.$t" 2>&1; echo $? >"rc.$t" )
+  elif [ ! -x "$t" ]; then
     printf "%-8s %-52s BUILD FAILED\n" "$t" "${DESCS[$i]}"; fail=$((fail+1)); failed="$failed $t"; continue
+  else
+    ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
   fi
-  ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
   if [ "$(cat "rc.$t")" = "0" ]; then
     printf "%-8s %-52s pass\n" "$t" "${DESCS[$i]}"; pass=$((pass+1))
   else
@@ -60,6 +78,8 @@ for i in "${!NAMES[@]}"; do
     fail=$((fail+1)); failed="$failed $t"
   fi
 done
+# What a failed harness said, so CI's log shows why and not just that.
+for t in $failed; do [ -f "out.$t" ] && { echo; echo "== $t"; grep -v "^  ok " "out.$t" | head -40; }; done
 printf -- "----------------------------------------------------------------------------\n"
 printf "%d passed, %d failed%s\n" "$pass" "$fail" "$([ -n "$failed" ] && echo " :$failed")"
 # Audits count too: they used to set AUDIT and nothing read it.

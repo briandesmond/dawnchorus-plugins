@@ -20,17 +20,52 @@ using Shoal::ParameterManager;
 // the plugin window is not key is swallowed by the activation -- which is why
 // the interface needed clicking twice: once to focus the window, once to reach
 // the control. Accepting the first mouse makes that first click land.
-@interface SwellWebView : WKWebView
+@interface ShoalWebView : WKWebView
 @end
-@implementation SwellWebView
+@implementation ShoalWebView
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { (void)event; return YES; }
 @end
 
-@interface SwellBridge : NSObject <WKScriptMessageHandler>
+@interface ShoalBridge : NSObject <WKScriptMessageHandler, WKNavigationDelegate>
 @property (nonatomic, assign) ShoalPlugin* owner;
+// Set when WebKit had to reload the page, so the poll sends every value again.
+@property (nonatomic, assign) BOOL reloaded;
+// The page and the folder it may read, kept so a dead page can be loaded again.
+@property (nonatomic, strong) NSURL* pageURL;
+@property (nonatomic, strong) NSURL* readURL;
+// When the recent terminations started, and how many since, to back off a loop.
+@property (nonatomic, assign) CFAbsoluteTime crashWindow;
+@property (nonatomic, assign) int crashes;
+// When the poll should load the page again; 0 when nothing is pending.
+@property (nonatomic, assign) CFAbsoluteTime reloadAt;
 @end
 
-@implementation SwellBridge
+#define LOG_NAME @"Shoal"
+
+@implementation ShoalBridge
+// The web content process can die under the page: macOS may end one it thinks
+// is idle while the editor is parked, and WebKit kills it when its GPU process
+// stops answering (seen when coreaudiod is slow, since the GPU process connects
+// to CoreAudio as it starts). Load the page again, or the window stays blank.
+//
+// Load it, don't reload it. When the process died before the first load
+// finished there is no history item, and -reload answers "no current item to
+// reload" and does nothing: that left both editors white for minutes.
+//
+// If it keeps dying, wait a few seconds between tries rather than spinning up
+// a new process every time WebKit kills the last one. The poll timer does the
+// load, not a dispatched block: the timer is invalidated when the editor goes,
+// and a queued block could run after the host has unloaded this library.
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)webView {
+  (void)webView;
+  self.reloaded = YES;
+  const CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (now - self.crashWindow > 60.0) { self.crashWindow = now; self.crashes = 0; }
+  self.crashes = self.crashes + 1;
+  self.reloadAt = now + (self.crashes > 3 ? 5.0 : 0.0);
+  NSLog(@"%@: editor page process ended (%d in the last minute); loading it again",
+        LOG_NAME, self.crashes);
+}
 - (void)userContentController:(WKUserContentController*)controller
       didReceiveScriptMessage:(WKScriptMessage*)message {
   (void)controller;
@@ -76,12 +111,20 @@ namespace Shoal {
 struct Gui {
   ShoalPlugin*  owner   = nullptr;
   WKWebView*     web     = nil;
-  SwellBridge*  bridge  = nil;
+  ShoalBridge*  bridge  = nil;
   NSTimer*       timer   = nil;
   // The size the host last asked for, which is what get_size has to answer.
   uint32_t       w       = gui::WIDTH;
   uint32_t       h       = gui::HEIGHT;
   bool           loaded  = false;
+  // The host's container and its window, painted the interface's ground
+  // while the editor is in them (see paintHost). Weak: they are the host's.
+  __weak NSView*   host      = nil;
+  __weak NSWindow* hostWin   = nil;
+  NSColor*         winColor  = nil;   // the window's own colour, put back on leave
+  NSColor*         ground    = nil;
+  // When create() started, for the load time written to the system log.
+  CFAbsoluteTime started = 0;
   std::array<double, ParameterManager::TOTAL_PARAMS> lastSent{};
   // 0xFF so the first pump always sends, even when the answer is "nothing set".
   int lastStep = -2;
@@ -96,7 +139,7 @@ namespace {
 
 // The bundle is found from this dylib's own path rather than by identifier, so
 // it works no matter how the host loaded us:
-//   .../Swell.clap/Contents/MacOS/<binary>  ->  .../Contents/Resources
+//   .../Shoal.clap/Contents/MacOS/<binary>  ->  .../Contents/Resources
 NSString* resourceDirectory() {
   Dl_info info;
   if (dladdr(reinterpret_cast<const void*>(&resourceDirectory), &info) == 0) return nil;
@@ -181,6 +224,35 @@ void pumpToPage(Gui* g) {
 
 namespace gui {
 
+// While the host grows its window, there is a moment -- about a frame --
+// when the window is already bigger and the view we live in, or our web view
+// inside it, has not caught up. What shows in that strip is whatever is
+// behind us: the host's container and then its window, both white in Bitwig.
+// It flashes on every change of drag direction, the moment the window starts
+// growing again. Painting the container and the window in the ground colour
+// makes that strip the same colour as the interface, so the lag is invisible.
+// The window's own colour is put back when the editor leaves it.
+static void paintHost(Gui* g) {
+  if (!g || g->ground == nil) return;
+  NSView* host = g->host;
+  if (host == nil) return;
+  host.wantsLayer = YES;
+  host.layer.backgroundColor = g->ground.CGColor;
+  NSWindow* win = host.window;
+  if (win != nil && win != g->hostWin) {
+    g->hostWin  = win;
+    g->winColor = win.backgroundColor;
+  }
+  if (win != nil) win.backgroundColor = g->ground;
+}
+
+static void unpaintHost(Gui* g) {
+  if (!g) return;
+  NSWindow* win = g->hostWin;
+  if (win != nil && g->winColor != nil) win.backgroundColor = g->winColor;
+  g->hostWin = nil; g->winColor = nil; g->host = nil;
+}
+
 // The colour behind the page, in both places WebKit can paint it: the layer
 // itself, and -- on the systems that have it -- the colour WebKit fills around
 // and under the document while it is catching up with a new size.
@@ -192,49 +264,13 @@ void setGround(Gui* g, int r, int gr, int b) {
   g->web.layer.backgroundColor = c.CGColor;
   if ([g->web respondsToSelector:@selector(setUnderPageBackgroundColor:)])
     g->web.underPageBackgroundColor = c;
+  g->ground = c;
+  paintHost(g);
 }
 
-Gui* create(ShoalPlugin* owner) {
-  if (![NSThread isMainThread]) return nullptr;
-
-  Gui* g = new Gui();
-  g->owner = owner;
-
-  WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
-  g->bridge = [[SwellBridge alloc] init];
-  g->bridge.owner = owner;
-  [cfg.userContentController addScriptMessageHandler:g->bridge name:@"shoal"];
-
-  const NSRect frame = NSMakeRect(0, 0, WIDTH, HEIGHT);
-  g->web = [[SwellWebView alloc] initWithFrame:frame configuration:cfg];
-  g->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-
-  // The page paints its own background; stop WebKit drawing white behind it.
-  if ([g->web respondsToSelector:@selector(setValue:forKey:)]) {
-    @try { [g->web setValue:@NO forKey:@"drawsBackground"]; } @catch (...) {}
-  }
-
-  // Transparent is the right answer for a view that has painted, and the wrong
-  // one for a view that is one frame behind a resize: the strip the window has
-  // just grown into shows whatever the host has back there until the page
-  // paints into it. Give the view the interface's own ground colour so that
-  // gap is the same colour as the plugin. The page sends the real value once
-  // it knows its theme -- this is only what stands there until it does.
-  setGround(g, 11, 11, 14);
-
-  NSString* resDir = resourceDirectory();
-  if (resDir == nil) { destroy(g); return nullptr; }
-
-  NSString* htmlPath = [resDir stringByAppendingPathComponent:@"ui.html"];
-  if (![[NSFileManager defaultManager] fileExistsAtPath:htmlPath]) { destroy(g); return nullptr; }
-
-  [g->web loadFileURL:[NSURL fileURLWithPath:htmlPath]
-      allowingReadAccessToURL:[NSURL fileURLWithPath:resDir]];
-
-  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-    g->lastSent[i] = owner->mirrorValue(i);
-  }
-
+// The poll that feeds the page. Its own function because a parked editor
+// stops it and a reopened one starts it again.
+static void startTimer(Gui* g) {
   // 30 Hz is plenty for reflecting host automation; the page owns its own
   // redraw while the user is interacting.
   // 60Hz, not 30. A step at 1/8 and 120bpm lasts 250ms, so a 33ms poll put the
@@ -248,10 +284,21 @@ Gui* create(ShoalPlugin* owner) {
                                     repeats:YES
                                       block:^(NSTimer* t) {
     (void)t;
+    if (g->bridge.reloaded) { g->bridge.reloaded = NO; g->loaded = false; }
+    if (g->bridge.reloadAt > 0) {
+      // The page's process died: nothing to script until it is loaded again.
+      if (CFAbsoluteTimeGetCurrent() < g->bridge.reloadAt) return;
+      g->bridge.reloadAt = 0;
+      g->started = CFAbsoluteTimeGetCurrent();
+      [g->web loadFileURL:g->bridge.pageURL allowingReadAccessToURL:g->bridge.readURL];
+      return;
+    }
     if (!g->loaded) {
       // Wait for the first load to finish before scripting into the page.
       if (g->web.isLoading) return;
       g->loaded = true;
+      NSLog(@"Shoal: editor page loaded in %.0f ms",
+            (CFAbsoluteTimeGetCurrent() - g->started) * 1000.0);
       NSMutableString* js = [NSMutableString string];
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
         const double v = g->owner->mirrorValue(i);
@@ -276,6 +323,53 @@ Gui* create(ShoalPlugin* owner) {
     pumpToPage(g);
   }];
   [[NSRunLoop mainRunLoop] addTimer:g->timer forMode:NSRunLoopCommonModes];
+}
+
+Gui* create(ShoalPlugin* owner) {
+  if (![NSThread isMainThread]) return nullptr;
+
+  Gui* g = new Gui();
+  g->owner = owner;
+  g->started = CFAbsoluteTimeGetCurrent();
+
+  WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
+  g->bridge = [[ShoalBridge alloc] init];
+  g->bridge.owner = owner;
+  [cfg.userContentController addScriptMessageHandler:g->bridge name:@"shoal"];
+
+  const NSRect frame = NSMakeRect(0, 0, WIDTH, HEIGHT);
+  g->web = [[ShoalWebView alloc] initWithFrame:frame configuration:cfg];
+  g->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  g->web.navigationDelegate = g->bridge;
+
+  // The page paints its own background; stop WebKit drawing white behind it.
+  if ([g->web respondsToSelector:@selector(setValue:forKey:)]) {
+    @try { [g->web setValue:@NO forKey:@"drawsBackground"]; } @catch (...) {}
+  }
+
+  // Transparent is the right answer for a view that has painted, and the wrong
+  // one for a view that is one frame behind a resize: the strip the window has
+  // just grown into shows whatever the host has back there until the page
+  // paints into it. Give the view the interface's own ground colour so that
+  // gap is the same colour as the plugin. The page sends the real value once
+  // it knows its theme -- this is only what stands there until it does.
+  setGround(g, 11, 11, 14);
+
+  NSString* resDir = resourceDirectory();
+  if (resDir == nil) { destroy(g); return nullptr; }
+
+  NSString* htmlPath = [resDir stringByAppendingPathComponent:@"ui.html"];
+  if (![[NSFileManager defaultManager] fileExistsAtPath:htmlPath]) { destroy(g); return nullptr; }
+
+  g->bridge.pageURL = [NSURL fileURLWithPath:htmlPath];
+  g->bridge.readURL = [NSURL fileURLWithPath:resDir];
+  [g->web loadFileURL:g->bridge.pageURL allowingReadAccessToURL:g->bridge.readURL];
+
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    g->lastSent[i] = owner->mirrorValue(i);
+  }
+
+  startTimer(g);
 
   return g;
 }
@@ -285,6 +379,7 @@ void destroy(Gui* g) {
   if (g->timer) { [g->timer invalidate]; g->timer = nil; }
   if (g->web) {
     [g->web.configuration.userContentController removeScriptMessageHandlerForName:@"shoal"];
+    unpaintHost(g);
     [g->web removeFromSuperview];
     g->web = nil;
   }
@@ -292,9 +387,32 @@ void destroy(Gui* g) {
   delete g;
 }
 
+// Closing the window parks the editor instead of destroying it. Building a
+// WKWebView is the slow part of opening the window: WebKit starts a web
+// content process, then parses and lays out the page. A parked view keeps all
+// of that, so reopening is only re-adding a view to the host's window. The
+// cost is the memory of one web content process per instance whose editor
+// has been opened, until the instance is removed.
+void park(Gui* g) {
+  if (!g || g->web == nil) return;
+  if (g->timer) { [g->timer invalidate]; g->timer = nil; }
+  unpaintHost(g);
+  [g->web removeFromSuperview];
+}
+
+void resume(Gui* g) {
+  if (!g || g->web == nil) return;
+  g->web.hidden = NO;
+  // Everything the poll sends is diffed, so its first tick brings the page up
+  // to date with whatever changed while the window was closed.
+  if (g->timer == nil) startTimer(g);
+  NSLog(@"Shoal: editor reopened from the parked view");
+}
+
 bool setParent(Gui* g, void* parent) {
   if (!g || g->web == nil || parent == nullptr) return false;
   NSView* host = (__bridge NSView*)parent;
+  unpaintHost(g);
   [g->web removeFromSuperview];
 
   // Take the container's size, whatever it is. This used to fall back to
@@ -313,12 +431,16 @@ bool setParent(Gui* g, void* parent) {
   g->web.frame = NSMakeRect(0, 0, b.size.width, b.size.height);
 
   [host addSubview:g->web];
+  g->host = host;
+  paintHost(g);
   return true;
 }
 
 void setSize(Gui* g, uint32_t w, uint32_t h) {
   if (!g || g->web == nil) return;
   g->w = w; g->h = h;
+  // The container may not have been in a window yet when setParent ran.
+  if (g->hostWin == nil) paintHost(g);
 
   // A layer-backed view animates its bounds by default, so every step of a
   // drag started a quarter-second implicit animation that the next step
@@ -332,7 +454,7 @@ void setSize(Gui* g, uint32_t w, uint32_t h) {
   // The page scales itself from its own resize handler; nothing to push here.
 }
 
-void show(Gui* g) { if (g && g->web) g->web.hidden = NO; }
+void show(Gui* g) { if (g && g->web) { g->web.hidden = NO; paintHost(g); } }
 void hide(Gui* g) { if (g && g->web) g->web.hidden = YES; }
 
 } // namespace gui

@@ -30,12 +30,32 @@ int main(){
         for (long long loop = 0; loop < 4; loop++){
           printf("chosen %d %d %d %lld = ", n, k, stream, loop);
           for (int ord = 0; ord < k; ord++){
-            const uint32_t fig = seabed::euclid(n, k);
+            // Shoal's chosen(): nested, rotated by the stream's Weyl offset.
             const int rot = static_cast<int>(
                 seabed::weyl01(seabed::WEYL_A, seabed::weylIndex(stream, loop)) * k);
-            printf("%d", seabed::hit(seabed::rotate(fig, k, rot), ord % k) ? 1 : 0);
+            printf("%d", seabed::nestedChosen(n, k, ord % k + rot) ? 1 : 0);
           }
           printf("\n");
         }
+  for (int k = 1; k <= 32; k++){
+    printf("nestedPlace %d =", k);
+    for (int p = 0; p < k; p++) printf(" %d", seabed::nestedPlace(p, k));
+    printf("\n");
+  }
+  for (int pct = 0; pct <= 60; pct += 3) {
+    printf("share %d =", pct);
+    for (int n = 0; n <= 32; n++) printf(" %d", seabed::shareOf(pct, n));
+    printf("\n");
+  }
+  for (int k = 1; k <= 20; k++)
+    for (int n = 0; n <= k; n++){
+      printf("muted/take %d %d =", n, k);
+      for (int o = 0; o < k; o++)
+        printf(" %d%d", seabed::nestedMuted(n, k, o) ? 1 : 0,
+               seabed::nestedTake(n, k, o, k / 3, [&](int x){ return x % 3 != 1; }) ? 1 : 0);
+      for (int o = 0; o < k; o++)
+        printf("%s%d", o ? "" : " ", seabed::nestedTakeBack(n, k, o, [&](int x){ return x % 4 != 2; }) ? 1 : 0);
+      printf("\n");
+    }
   return 0;
 }

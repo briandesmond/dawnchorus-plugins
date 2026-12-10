@@ -26,6 +26,14 @@
     --ground:#0C0A0E; --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
     --line:#28212E; --line-soft:#1E1823;
     --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
+    /* WCAG 2.2 AA. --ink-dim and --ink-faint stay as they were for what is
+       exempt (disabled controls, the loop handle, hover rings); text and icons
+       take these. Each is its parent moved along the line from the hardest
+       ground it sits on until it just reaches 4.5:1 (text) or 3:1 (icons) --
+       no brighter. Faint text and dim text both landed on 4.5:1 against
+       --panel, a step apart, so they are one token: the dimmer of the two.
+       seabed/tools/contrast.py derives and checks them. */
+    --ink-dim-text:#837C8B; --ink-faint-icon:#645D69;
 
     --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
     --anchor-lit:rgb(255,254,117); --anchor-lit-soft:rgba(255,236,150,.10);
@@ -34,6 +42,13 @@
     --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
     --move-lit:rgb(107,255,255);  --move-lit-soft:rgba(150,245,255,.10);
     --move-glow:rgba(107,255,255,.50);
+
+    /* What shapes BOTH voices (Swell's Voices and Feel: Velocity, Length,
+       their Randoms, Swing, Humanize). Violet, set apart from --move by
+       LIGHTNESS, since for red-green colour blindness violet and blue differ
+       mostly in that: deuteranope dE 30 from --move (a redder, paler violet
+       scored 14). 5.8:1 on --panel, well over 3:1 for a knob arc. */
+    --both:#A47CF2;
 
     --on:#EDE9F0; --on-bg:#332C39;
 
@@ -64,7 +79,10 @@
 
     --mod:#45C484;
 
-    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    /* SF Pro for everything (Brian, 2026-12-10): numbers used to be SF Mono.
+       --mono is kept as the token values use, so they can part again in one
+       place; tabular figures (on body) keep a changing number from jittering. */
+    --mono:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 
     --gap:8px; --pad:10px; --knob:30px; --row:24px;
@@ -77,6 +95,14 @@
   *{box-sizing:border-box;margin:0;padding:0;
     -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
   html,body{height:100%;overflow:hidden}
+  /* Everything in capitals (Brian, 2026-12-10): labels already were, and the
+     few lowercase words left (row names, Off, loops, Straight) made the
+     window read as two systems. */
+  body{font-variant-numeric:tabular-nums;text-transform:uppercase}
+  button,select,input,option{text-transform:inherit}   /* the UA resets them */
+  .cval .vnum{display:inline-grid;justify-items:end}
+  .cval .vnum > *{grid-area:1/1}
+  .cval .vghost{visibility:hidden}
   body{background:var(--ground);color:var(--ink);font-family:var(--sans);
     padding:0}
   /* The stage is what fit() measures; #plugin is positioned inside it. */
@@ -113,9 +139,19 @@
      rather than as depth. */
   .phead{display:flex;align-items:center;gap:12px;padding:0 var(--pad);
     height:var(--row);flex:none;border-bottom:1px solid var(--line-soft)}
-  #seq .phead{height:32px}
+  /* A little more air between Rate and Division than the usual header gap
+     (Brian, 2026-12-10). */
+  #seq .phead{height:32px;gap:18px}
+  /* Every option in a header group is the same width: the widest one, bold,
+     since the selected option is bold. A grid of 1fr columns sizes them all to
+     the widest; the hidden bold copy (::after, from data-label) reserves the
+     bold width so nothing shifts when the selection moves (Brian, 2026-12-10). */
+  #seq .field.h .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+  #seq .field.h .seg button{display:inline-flex;flex-direction:column;align-items:center}
+  #seq .field.h .seg button::after{content:attr(data-label);font-weight:600;
+    height:0;overflow:hidden;visibility:hidden;pointer-events:none}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap;display:flex;align-items:center;gap:6px}
   .pbody{flex:1;min-height:0;padding:var(--gap) var(--pad);
     display:flex;flex-direction:column;position:relative}
@@ -148,14 +184,15 @@
 
   /* ---------- control atoms ---------- */
   .clabel{font-size:var(--label);letter-spacing:var(--track-caps);
-    text-transform:uppercase;color:var(--ink-faint);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   .cval{font-family:var(--mono);font-size:var(--value);color:var(--ink);
     font-variant-numeric:tabular-nums}
 
   .ctl{display:flex;flex-direction:column;align-items:center;gap:4px;
     width:56px;flex:none}
-  .ctl.inert .cval{color:var(--ink-faint)}
+  /* Disabled: WCAG exempts it, so it keeps the old faint value. */
+  .ctl.inert .clabel,.ctl.inert .cval{color:var(--ink-faint)}
   .ctl.inert .knob .arc,.ctl.inert .knob .ind{opacity:.35}
   .ctlrow{display:flex;gap:8px;align-items:flex-start;justify-content:center}
   /* No dish, no bevel, no cast. A knob here is a ring and an indicator, and
@@ -180,26 +217,28 @@
     border-radius:var(--radius-part)}
   .seg button:first-child{border-radius:var(--radius-part) 0 0 var(--radius-part)}
   .seg button:last-child{border-radius:0 1px 1px 0}
-  .seg button{flex:1;background:none;border:none;color:var(--ink-dim);
+  .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     appearance:none;-webkit-appearance:none;
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;
     cursor:pointer;white-space:nowrap;border-right:1px solid var(--line-soft);
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  /* Selected reads in the value ink, bold, on the raised fill: the weight and
+     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     font-weight:600}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
-    padding:0;cursor:pointer;display:block;color:var(--ink-faint)}
+    padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
   .power:hover{opacity:.75}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping
      this walks every chance and drift decision forward deterministically —
      which is the whole claim, and it should be operable. */
   .stepper{display:flex;align-items:center;gap:5px}
-  .stepper button{background:none;border:none;color:var(--ink-dim);
+  .stepper button{background:none;border:none;color:var(--ink-dim-text);
     cursor:pointer;font-family:var(--mono);font-size:var(--label);
     padding:2px 3px;line-height:1}
   .stepper button:hover{color:var(--ink)}
@@ -214,7 +253,7 @@
 
   /* ---------- settings menu ---------- */
   #gearwrap{position:relative;flex:none}
-  #gear{color:var(--ink-faint)}
+  #gear{color:var(--ink-faint-icon)}
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
   #gearmenu{position:absolute;right:0;top:20px;z-index:20;width:206px;
@@ -228,13 +267,17 @@
   /* Group headings are categories, exactly like the panel titles below, so
      they take that style rather than one of their own. */
   #gearmenu .mtitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim);font-weight:600;
+    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap}
   /* width:max-content, not align-self. The seg sits inside a plain block, and
      align-self does nothing to a non-flex-item -- so it stretched to the menu
      while its buttons kept their own widths, leaving an empty cell on the end
      that looked like a fifth option. */
   #gearmenu .seg{width:max-content}
+  /* Same for the Size box: a flex column stretches its children, and the box
+     ran the width of the menu with its caret stranded at the far edge. */
+  #gearmenu .field{align-items:flex-start}
+  #gearmenu .mgroup .field + .field{margin-top:4px}
   /* SEABED CLASSES ARE PREFIXED sb-. A checkmark here was once class="tick",
      and Shoal's ruler already defines .tick as an absolutely-positioned beat
      mark -- so it escaped its row and pinned itself to the menu corner. Shared
@@ -244,14 +287,16 @@
      A dropdown, styled to belong: appearance cleared (a native <select> keeps
      its platform chrome otherwise, the same trap the lane buttons hit), with
      the caret drawn as a border triangle rather than an image. */
-  /* 12px, not the interface's 10px value size. This popup is drawn by the OS
-     OUTSIDE the page, so it does not scale with the plugin -- 10px there is
-     10 real pixels however large the window is, which is too small to read. */
+  /* The box reads at the value size, like every other value (Brian,
+     2026-12-10). Its options stay 12px: the popup is drawn by the OS OUTSIDE
+     the page and does not scale with the plugin, so 10px there would be 10
+     real pixels however large the window is. */
   .sb-select{appearance:none;-webkit-appearance:none;
-    font-family:var(--mono);font-size:12px;color:var(--ink);
+    font-family:var(--mono);font-size:var(--value);color:var(--ink);
     background:var(--inset);border:1px solid var(--line);
     border-radius:var(--radius-part);padding:3px 20px 3px 7px;
     cursor:pointer;width:max-content}
+  .sb-select option{font-size:12px}
   .sb-select:hover{color:var(--on);border-color:var(--ink-faint)}
   .sb-select:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   .sb-selectwrap{position:relative;display:inline-flex;align-items:center}
@@ -261,13 +306,14 @@
   /* A line of explanation under a control whose name cannot carry it on its
      own. Sized to the menu rather than to the text, so the menu keeps one
      width whatever it says. */
-  #gearmenu .mhint{font-size:var(--label);color:var(--ink-faint);line-height:1.45;
+  #gearmenu .mhint{text-transform:none;   /* sentences stay in sentence case (Brian) */
+    font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
     max-width:190px}
   #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
   /* What is running, for a bug report. Last, ruled off like a group, and
      faint: it is read once in a while, never set. */
   #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
-    font-family:var(--mono);font-size:var(--label);color:var(--ink-faint);
+    font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
     white-space:nowrap}
 
   
@@ -291,136 +337,12 @@
     @keyframes sb-flare-b{ from{opacity:var(--lit,1)} to{opacity:0} }
   }
 
-  /* ---------- Light ----------------------------------------------------
-     The same interface, not a different one: every token keeps its ROLE, so
-     panels still sit above the desk and wells still sink below the panel --
-     only the direction reverses. The order is INVERTED rather than carried
-     over, and the accents are not the dark ones lightened: on a light ground
-     each is taken to the lightness that clears 3:1 against the deepest
-     surface it is drawn on, while holding its hue.
-
-     A light chassis keeps DARK DISPLAYS, the way hardware does it: a sequence
-     or a pattern bank is a screen set into the panel, not more panel. That is
-     done by redefining the tokens on the container, because custom properties
-     inherit -- everything inside simply resolves the dark values it was drawn
-     against, and no rule inside needs to know a theme exists.
-
-     All of this lived in Swell. It is here because Shoal had no light theme at
-     all, and inventing a second one would have given the pair two palettes.
-     The display rule is keyed on .sb-display rather than Swell's two ids,
-     which is the only change it needed to serve both. */
-  :root[data-theme="light"]{
-    --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-    --line:#C7C3CB; --line-soft:#D1CDD4;
-    --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-    --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-    --move:#117688;  --move-soft:rgba(17,118,136,.14);
-    /* Deeper and hotter, not brighter: against a light ground a flare reads by
-       saturating, the same inversion the rest of this palette uses. */
-    --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-    --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-    --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-    --mod:#1D7C4C;
-    /* Unchanged from dark on purpose. The playhead only ever sits inside a
-       .sb-display, which stays a dark screen under a light chassis -- a value
-       lightened for the light theme would be a light wash on a dark ground. */
-    --playhead:rgba(228,237,246,.016);
-    --on:#251F2A; --on-bg:#D4CFD9;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]){
-      --ground:#E8E3EC; --panel:#D4CADE; --inset:#DED8E4; --sunk:#F2F2F2;
-      --line:#C7C3CB; --line-soft:#D1CDD4;
-      --ink:#36313A; --ink-dim:#64596D; --ink-faint:#8A8291;
-      --anchor:#8B490E; --anchor-soft:rgba(139,73,14,.14);
-      --move:#117688;  --move-soft:rgba(17,118,136,.14);
-      --anchor-lit:#D2620A; --anchor-lit-soft:rgba(210,98,10,.12);
-      --move-lit:#0C93AB;   --move-lit-soft:rgba(12,147,171,.12);
-      --anchor-glow:rgba(210,98,10,.42); --move-glow:rgba(12,147,171,.42);
-      --mod:#1D7C4C;
-      /* Unchanged from dark: the playhead only ever sits inside a .sb-display,
-         which stays a dark screen under a light chassis. */
-      --playhead:rgba(228,237,246,.016);
-      --on:#251F2A; --on-bg:#D4CFD9;
-    }
-  }
-
-  :root[data-theme="light"] .sb-display{
-    /* --ground too. A screen is a dark object all the way down, and anything
-       inside it that reaches for the WINDOW's ground -- Shoal's greyed tail
-       past the length handle does exactly that -- would otherwise paint the
-       light chassis colour in the middle of a dark grid. */
-    --ground:#0C0A0E;
-    --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-    --line:#28212E; --line-soft:#1E1823;
-    --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-    --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-    --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-    --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-  }
-
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]) .sb-display{
-      --ground:#0C0A0E;
-      --panel:#19141E; --inset:#120E16; --sunk:#0B090D;
-      --line:#28212E; --line-soft:#1E1823;
-      --ink:#D6CEDD; --ink-dim:#776F7E; --ink-faint:#4B4450;
-      --anchor:#E99143; --anchor-soft:rgba(233,145,67,.16);
-      --move:#3DCAE3;  --move-soft:rgba(61,202,227,.16);
-      --on:#EDE9F0; --on-bg:#332C39;
-
-    /* ---- the strike -----------------------------------------------------
-       A note that fires has to POP, and opacity alone cannot do it: a step at
-       full velocity is already at opacity 1, so there is no headroom left in
-       the channel that carries "how hard". The pop therefore comes from three
-       things that are not brightness.
-
-       GLOW SHAPE. One soft 6px shadow spreads the same light thinly. A tight
-       core plus a wider halo puts contrast right at the note's edge -- which
-       is the part the eye actually reads -- while the halo does the spreading.
-       Same colour, same opacity, more apparent intensity.
-
-       A LIFT. The overlay starts a few percent larger and settles. Transform
-       only, so it composites and costs nothing, and it reads as a hit rather
-       than as a light being turned up.
-
-       A HOLD. The decay used to start falling on frame one, so the peak was
-       never actually seen. Holding full for the first seventh of the fade is
-       what makes there be a peak to see.
-
-       The PLAYHEAD goes the other way. It was .022 in one product and .03 in
-       the other; it is one token now and dimmer than either, because it is
-       meant to say where you are, not to compete with the notes it passes. */
-    --playhead:rgba(228,237,246,.016);
-    --flare-lift:1.09;
-    }
-  }
+  /* ---------- Light: removed for now ------------------------------------
+     There is one theme, dark. The light theme (a light chassis with dark
+     .sb-display screens set into it) was taken out on 2026-12-09 rather than
+     brought to WCAG AA alongside the dark one; it is in git history, before
+     the commit that removed it, if it comes back. The Appearance parameter
+     is kept, hidden, so saved projects and preferences still load. */
 
 /* ---- Shoal: ui-product.css ---- */
   /* Shoal's own half of the stylesheet. The design system -- tokens, panel
@@ -444,7 +366,7 @@
   #brand{font-size:var(--brand);font-weight:700;
     letter-spacing:var(--track-brand);color:var(--ink);white-space:nowrap}
   #hdr .power{width:13px;height:13px}
-  #kin{font-family:var(--mono);font-size:var(--label);color:var(--ink-faint)}
+  #kin{font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text)}
 
   /* Where modulation has taken a control: the host's colour, not a lane's and
      not the selection's, because it is a third thing -- neither voice owns it.
@@ -469,7 +391,7 @@
      than the grid beneath it and every tick number sat left of its column. */
   #rulerrow{height:24px;flex:none;position:relative;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
-    color:var(--ink-faint)}
+    color:var(--ink-dim-text)}
   /* Each label sits over the column it names, at the same widths the readings
      use -- so the header IS the column guide rather than a caption that has to
      be mapped onto one. Abbreviated because 90px at this size fits three
@@ -479,13 +401,13 @@
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
   #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:34px}
-  #rulerrow .gh-r i:nth-child(2){width:30px}
+  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
+  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
-    font-size:var(--label);color:var(--ink-faint);padding-left:3px;
+    font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
     border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35;border-left-color:var(--line-soft)}
+  .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* The Length handle, straight from Swell: a gripped tab on the ruler and
      a hairline dropping the full height of the lane stack, marking the edge
@@ -560,7 +482,7 @@
   .lname .lnote{color:var(--ink);margin-left:auto;padding-left:5px;
     border-left:1px solid var(--line-soft);
     font-size:var(--value);font-variant-numeric:tabular-nums}
-  .lname .lpitch{color:var(--ink-faint);min-width:20px;text-align:right}
+  .lname .lpitch{color:var(--ink-dim-text);min-width:20px;text-align:right}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -579,11 +501,12 @@
     /* The same size as the note number on the left: both are values you
        drag, and a control you can grab should not be set in caption type. */
     padding:0 7px;font-family:var(--mono);font-size:var(--value);
-    color:var(--ink-faint);font-variant-numeric:tabular-nums}
+    color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
   .lsig .kn{color:var(--move)}
   .lane.sel .lsig .kn{color:var(--anchor)}
   .lane.muted .lsig .kn{color:var(--ink-faint)}
-  .lsig .q.zero{opacity:.55}
+  /* A zero shift or a x1 speed used to sit at .55 opacity, which put it at
+     1.4:1. It now reads at the same AA value as a changed one. */
 /* ============ WHAT BELONGS IN THE RIGHT GUTTER ======================
      THE RULE: the gutter shows where a lane's figure SITS. The panels show
      what the figure is and what happens to it.
@@ -626,6 +549,13 @@
   .lsig .q-mute{width:15px}
   .lsig .q-rot{width:34px}
   .lsig .q-rate{width:30px}
+  /* A gutter value you have changed reads bright, like every other value you
+     drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
+     defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
+     tokens pass AA. Shoal and Swell share this rule. */
+  .lsig .q{color:var(--ink)}
+  .lsig .q.zero{color:var(--ink-dim-text)}
+  .lane.silenced .lsig .q{color:var(--ink-dim-text)}   /* as the note number */
 
   .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
@@ -661,8 +591,14 @@
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
        so raising it to a power darkens twice. 1 -> 0.35, 64 -> 0.68, 127 -> 1. */
-    opacity:calc(.35 + .65 * var(--vel,1))}
-  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor)}
+    /* Floored at 3:1 against the cell (WCAG 1.4.11): the dimmest step was
+       about 2:1. --floor is the lowest opacity that clears it on the
+       lightest ground each colour sits on -- the hovered lane for cyan, the
+       selected lane for orange. Steps already above it are untouched. */
+    --floor:.479;
+    opacity:max(var(--floor), calc(.35 + .65 * var(--vel,1)))}
+  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor);
+    --floor:.538}
 
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
@@ -680,9 +616,11 @@
     var(--move) 0 3px, transparent 3px)}
   .lane.sel .note.acc{background-image:linear-gradient(225deg,
     var(--anchor) 0 3px, transparent 3px)}
-  .lane.muted .note.acc,.lane.silenced .note.acc{
-    background-image:linear-gradient(225deg,
-      var(--ink-faint) 0 3px, transparent 3px)}
+  /* The mark takes the note's own border colour, so it reaches 3:1 at the
+     same opacity the border does (WCAG 1.4.11): grey on a muted lane, the
+     lane's accent on a silenced one. */
+  .lane.muted .note.acc{background-image:linear-gradient(225deg,
+      var(--ink-faint-icon) 0 3px, transparent 3px)}
 
   /* Dropped by Mutes: still there, plainly not sounding — Swell's exact
      treatment, because it is the exact same nested-Euclid mechanism. */
@@ -701,8 +639,10 @@
      legible next to a muted note's dashes. */
   .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2);
     height:calc(var(--nh,15px)/2);background-image:none}
+  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
+     dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:.34}
+    border-style:dashed;opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -715,9 +655,11 @@
      one step divided", but next to a half-height ghost it just read as a
      rectangle that had lost its shape. */
 
+  /* Hollow and grey. --ink-faint at .35 was 1.2:1; the icon grey at .988 is
+     the lowest that reaches 3:1 on the lightest lane ground (selected). */
   .lane.muted .note{background:none !important;
-    border-color:var(--ink-faint) !important;box-shadow:none !important;
-    opacity:.35}
+    border-color:var(--ink-faint-icon) !important;box-shadow:none !important;
+    opacity:.988}
 
   /* Mute and Solo, the vocabulary eight lanes actually want. Both use the
      pressed-segment treatment already in the palette rather than introducing a
@@ -735,15 +677,18 @@
      glyph. Every button in this file gets it. */
   .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
-    border:1px solid var(--line);background:var(--inset);color:var(--ink-faint);
-    font-family:var(--mono);font-size:9px;font-weight:400;line-height:1;
+    border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
+    font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
-    /* Flex centres the LINE BOX, which reserves room under the baseline for
-       descenders. "M" and "S" have none, so the letter sits that half-descender
-       low in the box. Nudging the glyph up by the same amount centres what you
-       actually see rather than what the font reserves. */
-    padding-bottom:2px}
-  .lbtn:hover{color:var(--ink-dim);border-color:var(--ink-faint)}
+    /* Flex centres the LINE BOX, which reserves room for ascenders and
+       descenders that "M" and "S" do not have, so the capital sits off centre
+       by half of (ascent - descent - cap height). That depends on the font:
+       a fixed 2px padding, tuned to SF Mono at 9px, stopped fitting when the
+       type changed. Seabed.capNudge measures it in the font actually used and
+       sets --cap-nudge; the padding below (twice it, since flex splits
+       padding evenly) moves the letter up by exactly that much. */
+    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
+  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
@@ -751,18 +696,24 @@
      "S" beside it survives. That was the artifact, through several wrong
      guesses (focus ring, button size, native appearance). State is carried by
      the fill and the colour, which cost nothing. */
-  .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--on);
+  .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     border-color:var(--ink-faint)}
   /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
      have not been switched off, they are just not the one being auditioned. */
-  .lane.silenced .lname,.lane.silenced .lsig{opacity:.45}
-  .lane.silenced .note{opacity:.25}
+  /* WCAG AA: opacity on the strip took every figure below 4.5:1, and the
+     faint ones were already at it, so the strip keeps full opacity and the
+     bright figures -- note number, hits -- drop to the quiet text colour. The
+     notes go to the lane's 3:1 floor and hollow out, so a quiet lane at low
+     velocity still reads differently from a silenced one. */
+  .lane.silenced .lname .lnote,.lane.silenced .lsig .kn{color:var(--ink-dim-text)}
+  .lane.silenced .note{background-color:transparent !important;
+    box-shadow:none !important;opacity:var(--floor)}
 
   /* A tiny arrow in the gap, pointing from the Random knob at the value it
      varies. Swell's mark, ported whole: no arc, just the sign between the two
      knobs, placed by measurement so it sits on the knob and not the cell. */
   .link{position:absolute;width:8px;height:8px;pointer-events:none;
-    color:var(--ink-faint);opacity:.75}
+    color:var(--ink-faint-icon)}
 
   /* ---------- control row ---------- */
   #bottom{height:104px;flex:none}
@@ -836,7 +787,7 @@
   width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;
   color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
-.lock[aria-pressed="true"]{color:var(--on);}
+.lock[aria-pressed="true"]{color:var(--ink);}
 /* Stacked lanes: the front card is one lane, the edges behind it are the
    others. Same glyph both ways so it reads as one switch; on fills the front
    card and takes the accent colour. Original drawing, not an SF Symbol. */
@@ -861,29 +812,14 @@
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15"
            stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2l1.5-1.1-1.4-2.4-1.8.6a5.5 5.5 0 0 0-1.9-1.1L9.5 1h-3l-.3 1.9a5.5 5.5 0 0 0-1.9 1.1l-1.8-.6L1.1 5.8l1.5 1.1a5.5 5.5 0 0 0 0 2.2l-1.5 1.1 1.4 2.4 1.8-.6a5.5 5.5 0 0 0 1.9 1.1L6.5 15h3l.3-1.9a5.5 5.5 0 0 0 1.9-1.1l1.8.6 1.4-2.4z"/><circle cx="8" cy="8" r="2.1"/></svg>
       </button>
-      <div id="gearmenu" hidden>
-        <div class="mgroup">
-          <div class="mtitle">Realign</div>
-          <div id="s-reset"></div>
-          <div class="mhint">How often lanes running at different Rates are
-            pulled back to the top together. Free lets them drift apart and
-            stay there.</div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Appearance</div>
-          <div id="s-appearance"></div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Size</div>
-          <div id="s-size"></div>
-        </div>
-      </div>
+      <div id="gearmenu" hidden></div>
     </div>
   </div>
 
-  <div class="panel sb-display" id="seq">
+  <!-- No title: the header row opens on Rate (Brian, 2026-12-10). The panel
+       keeps its name for screen readers. -->
+  <div class="panel sb-display" id="seq" role="group" aria-label="Sequence">
     <div class="phead">
-      <div class="ptitle">Sequence</div>
       <div class="field h"><div class="clabel">Rate</div><div id="s-rate"></div></div>
       <div class="field h"><div class="clabel">Division</div><div id="s-div"></div></div>
       <div class="spacer"></div>
@@ -892,7 +828,7 @@
       <div id="rulerrow">
         <span class="gh-l">Note</span>
         <div id="ruler"></div>
-        <span class="gh-r"><i>Shift</i><i>Speed</i></span>
+        <span class="gh-r"><i>Speed</i><i>Shift</i></span>
       </div>
       <div id="gridwrap">
         <div id="lanes"></div>
@@ -907,11 +843,6 @@
       <div class="phead"><div class="ptitle">Steps</div></div>
       <div class="pbody"><div class="ctlrow" id="c-steps"></div></div>
     </div>
-    <div class="panel" id="pMotion">
-      <div class="phead"><div class="ptitle">Motion</div>
-        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
-      <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
-    </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div>
         <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
@@ -921,6 +852,11 @@
       <div class="phead"><div class="ptitle">Flam</div>
         <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
+    </div>
+    <div class="panel" id="pMotion">
+      <div class="phead"><div class="ptitle">Motion</div>
+        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
+      <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
     </div>
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div>
@@ -981,14 +917,89 @@ const Seabed = (() => {
   };
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
-  /* Choose n of k, spread Euclidean, rotated once per loop by a Weyl walk.
-     Every "how many of them" control in either product is this. */
+  /* Nested choice of n of k: item 0, then each next item in the middle of
+     the largest gap left; ties spread each round (farthest from this round's
+     items, then from the last of them, then lowest). Mirrors
+     seabed::nestedPlace (euclid.h). */
+  const placeCache = {};
+  const ringDist = (a, b, k) => { const d = Math.abs(a - b); return Math.min(d, k - d); };
+  function nestedPlace(pos, k){
+    if (k <= 0 || k > 32) return -1;
+    let q = placeCache[k];
+    if (!q){
+      q = new Array(k).fill(-1); q[0] = 0;
+      const round = []; let lastBest = -1;
+      for (let n = 1; n < k; n++){
+        const pts = [];
+        for (let p = 0; p < k; p++) if (q[p] >= 0) pts.push(p);
+        const gapAt = i => (i + 1 < pts.length ? pts[i + 1] : pts[0] + k) - pts[i];
+        let best = 0;
+        for (let i = 0; i < pts.length; i++) best = Math.max(best, gapAt(i));
+        if (best !== lastBest){ round.length = 0; lastBest = best; }
+        let at = -1, bestMin = -1, bestLast = -1;
+        for (let i = 0; i < pts.length; i++){
+          if (gapAt(i) !== best) continue;
+          const c = (pts[i] + Math.floor(best / 2)) % k;
+          if (!round.length){ at = c; break; }
+          let m = k;
+          for (const r of round) m = Math.min(m, ringDist(c, r, k));
+          const l = ringDist(c, round[round.length - 1], k);
+          if (m > bestMin || (m === bestMin && (l > bestLast || (l === bestLast && c < at)))){
+            at = c; bestMin = m; bestLast = l;
+          }
+        }
+        q[at] = n; round.push(at);
+      }
+      placeCache[k] = q;
+    }
+    return q[((pos % k) + k) % k];
+  }
+  function nestedChosen(n, k, pos){
+    if (k <= 0 || n <= 0) return false;
+    if (n >= k) return true;
+    const pl = nestedPlace(pos, k);
+    return pl >= 0 && pl < n;
+  }
+
+  /* Mutes: m of k, nested, never the first hit; the queue is read backwards
+     from the last hit. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
+  /* pct (0..SHARE_MAX) of n hits, nearest, at least one above 0. Mirrors
+     seabed::shareOf. */
+  const SHARE_MAX = 50;
+  function shareOf(pct, n){
+    if (n <= 0 || pct <= 0) return 0;
+    pct = Math.min(pct, SHARE_MAX);
+    const c = Math.floor((pct * n + 50) / 100);
+    return Math.max(1, Math.min(n, c));
+  }
+  /* nestedTake read backwards, hit k-1 first. Mirrors seabed::nestedTakeBack. */
+  function nestedTakeBack(n, k, ord, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(k - 1 - ord, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
+  /* The first n of k in the queue (rotated by rot) among the hits allowed()
+     lets in. Mirrors seabed::nestedTake. */
+  function nestedTake(n, k, ord, rot, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(ord + rot, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
+
+  /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
+     stream. Every "how many of them" control in either product is this. */
   function chosen(n, k, ord, alpha, stream, loop){
     if (k <= 0 || n <= 0 || ord < 0) return false;
     if (n >= k) return true;
-    const fig = euclid(n, k);
     const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
-    return fig[(((ord % k) + rot) % k + k) % k];
+    return nestedChosen(n, k, (ord % k) + rot);
   }
 
   /* ---- The knob's geometry, which is the same object in both products ----
@@ -1000,6 +1011,58 @@ const Seabed = (() => {
     return "M" + x0 + " " + y0 + "A" + r + " " + r + " 0 " +
            ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
   };
+
+  /* ---- A number with a unit after it (Brian, 2026-12-10) ---------------
+     "25 %", "12 of 32": a space between the number and what follows, and
+     what follows holding still while the number changes width. The digits
+     sit right-aligned in a box as wide as the widest number the control can
+     show, so 5 % and 50 %, or 9 of 32 and 10 of 32, put the unit in the same
+     place. `widest` is the control's widest text (fmt at min or max). Text
+     that is not a number and a unit is shown as it is. */
+  const UNIT_RE = /^([+-]?\d+(?:\.\d+)?)(\s*%|\s+of\s+\d+)$/;
+  function unitDigits(text){ const m = UNIT_RE.exec(text); return m ? m[1].length : 0; }
+  function showValue(el, text, widest){
+    const m = UNIT_RE.exec(text);
+    if (!m){ el.textContent = text; return; }
+    const digits = Math.max(m[1].length, unitDigits(widest || ""));
+    el.textContent = "";
+    // The box is as wide as `digits` zeros in this very font (a hidden copy
+    // under the number), not `digits` ch: ch measures a proportional zero and
+    // came out a fraction of a pixel off the tabular digits.
+    const n = document.createElement("span"); n.className = "vnum";
+    const ghost = document.createElement("span"); ghost.className = "vghost";
+    ghost.textContent = "0".repeat(digits); ghost.setAttribute("aria-hidden", "true");
+    const real = document.createElement("span"); real.textContent = m[1];
+    n.append(ghost, real);
+    const u = document.createElement("span"); u.className = "vunit";
+    u.textContent = "\u00A0" + m[2].trim();
+    el.append(n, u);
+  }
+
+  /* ---- Centring a capital in a small box -------------------------------
+     Flex centres the line box, and the baseline sits (ascent - descent) / 2
+     below its middle, so a capital's middle lands half of (ascent - descent
+     - cap height) below centre. Those numbers belong to the font that is
+     really drawing (SF Pro on the Mac, a fallback elsewhere), so they are
+     measured, not assumed: a canvas in the element's own font gives the
+     font's ascent and descent and the cap's ink height. Sets --cap-nudge on
+     the root, in CSS px; a box moves its letter up by it with
+     padding-bottom: calc(2 * var(--cap-nudge)). */
+  function capNudge(sample, letters){
+    if (!sample) return 0;
+    const cs = getComputedStyle(sample);
+    const size = parseFloat(cs.fontSize) || 9, big = 100;
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = cs.fontWeight + " " + big + "px " + cs.fontFamily;
+    const m = c.measureText(letters || "MS");
+    if (!("fontBoundingBoxAscent" in m)) return 0;
+    const k = size / big;
+    const v = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent
+               - m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2 * k;
+    const nudge = Math.round(v * 100) / 100;
+    document.documentElement.style.setProperty("--cap-nudge", nudge + "px");
+    return nudge;
+  }
 
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
@@ -1183,10 +1246,47 @@ const Seabed = (() => {
     line.textContent = text;
   }
 
+  /* ---- The settings menu's two building blocks. ------------------------
+     Both plugins build their menus from these, so the two read as one family:
+     named sections in one order (Playback, MTS-ESP, Interface Size), a small label
+     over each control, the version ruled off at the foot. A section a product
+     has no use for is left out, never shown empty. */
+  function settingsGroup(title){
+    const menu = document.getElementById("gearmenu");
+    const g = document.createElement("div");
+    g.className = "mgroup";
+    const h = document.createElement("div");
+    h.className = "mtitle"; h.textContent = title;
+    g.appendChild(h);
+    // Before the version line, if the plugin has already sent it.
+    menu.insertBefore(g, menu.querySelector(".sb-version"));
+    return g;
+  }
+  /* A field with no label (label null) when the section title already says
+     what it is: "Interface Size" over the size ladder, not "Size" again. */
+  function settingsField(host, label){
+    const f = document.createElement("div"); f.className = "field";
+    if (label){
+      const l = document.createElement("div"); l.className = "clabel";
+      l.textContent = label;
+      f.appendChild(l);
+    }
+    host.appendChild(f);
+    return f;
+  }
+
+  /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
+     one number every RULER_EVERY steps, whatever the rate. Swell used to
+     write bar.beat (1.1, 1.3, 2.1) from Rate and Division while Shoal counted;
+     one scheme here keeps the two from drifting apart again. */
+  const RULER_EVERY = 4;
+  const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
+
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, A0, A1, arcPath, dpr,
-           fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion };
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           snapFlexRow, showVersion, settingsGroup, settingsField,
+           RULER_EVERY, rulerLabel };
 })();
 
 /* ---- shared: ../seabed/ui/size.js ---- */
@@ -1239,7 +1339,7 @@ Seabed.Size = (() => {
 
     LADDER.forEach(pct => {
       const o = document.createElement("option");
-      o.value = pct; o.textContent = pct + "%";
+      o.value = pct; o.textContent = pct + "\u00A0%";
       sel.appendChild(o);
     });
     sel.addEventListener("change", () => {
@@ -1254,7 +1354,7 @@ Seabed.Size = (() => {
         sel.value = String(n);
       } else {
         custom.hidden = false;
-        custom.textContent = n + "%";
+        custom.textContent = n + "\u00A0%";
         sel.value = "custom";
       }
     }
@@ -1293,7 +1393,8 @@ const STREAM = { ACCENT:1, DRIFT:2, REPEATS:3, FLAM_TIME:4, RAND_VEL:5, HUMANIZE
    the BOTTOM -- see render(), which walks the lanes in reverse. Mirrors
    src/parameters.cpp. */
 const DEFAULT_NOTE = [36,37,38,39,42,45,46,51];
-const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 0];
+const DEFAULT_HITS = [ 8, 5, 4, 2,22, 5, 6, 1];
+const DEFAULT_MUTE = [ 0, 0, 0, 0, 0, 0, 0, 1];   /* the ride starts silent */
 const DEFAULT_ROT  = [ 0, 2, 8,-8, 0, 0,12, 0];
 const LANE_NAME    = ["KICK","RIM","SNARE","CLAP","CH","LO TOM","OH","RIDE"];
 
@@ -1301,11 +1402,11 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:1  },   /* 0  mute     */
   {def:0,   lo:0,  hi:1  },   /* 1  solo     */
   {def:36, lo:0,  hi:127},   /* 2  note     */
-  {def:8,   lo:0,  hi:32 },   /* 3  hits     */
-  {def:0,   lo:0,  hi:32 },   /* 4  mutes    */
+  {def:8,   lo:1,  hi:32 },   /* 3  hits: 1 up; an empty lane is a muted one */
+  {def:0,   lo:0,  hi:50},   /* 4  mutes: % of the hits, 0..50 */
   {def:0,   lo:-16,hi:16 },   /* 5  rotate (shown as Shift) */
-  {def:0,   lo:0,  hi:32 },   /* 6  repeats  */
-  {def:0,   lo:0,  hi:32 },   /* 7  accent   */
+  {def:0,   lo:0,  hi:50},   /* 6  repeats: % of the hits that play, 0..50 */
+  {def:0,   lo:0,  hi:50},   /* 7  accent: % of the hits that play, 0..50 */
   {def:1,   lo:0,  hi:2  },   /* 8  speed: /2, x1, x2 */
   {def:100, lo:1,  hi:127},   /* 9  velocity */
   {def:0,   lo:0,  hi:100},   /* 10 randvel  */
@@ -1314,7 +1415,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
-  {def:0,  lo:0, hi:32},   /* 16 ghosts */
+  {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
@@ -1336,6 +1437,7 @@ for (let L = 0; L < LANES; L++)
     let def = s.def;
     if (p === LP.NOTE)   def = DEFAULT_NOTE[L];
     if (p === LP.HITS)   def = DEFAULT_HITS[L];
+    if (p === LP.MUTE)   def = DEFAULT_MUTE[L];
     if (p === LP.ROTATE) def = DEFAULT_ROT[L];
     PARAMS.push({min:s.lo, max:s.hi, def});
   });
@@ -1427,7 +1529,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, chosen } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack, shareOf } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -1459,8 +1561,8 @@ function driftPhaseKey(step, loop){
   for (let li = 0; li < LANES; li++){
     const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
     const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
     const LEN = Math.round(state[G.LENGTH]);
+    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
     key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
   }
@@ -1507,7 +1609,7 @@ function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = o;
+    b.type = "button"; b.textContent = o; b.dataset.label = o;
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });
@@ -1529,7 +1631,6 @@ let sizeCtl = null;
    because they choose among the hits. A count past k does nothing, so it is
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
-const ofHits = v => `${Math.round(v)}`;  // the row is 32; only Hits says 'of 32'
 
 const NS = "http://www.w3.org/2000/svg";
 const { A0, A1, arcPath } = Seabed;
@@ -1599,7 +1700,8 @@ function makeKnob(host, label, which, tint, fmt, inert){
     }
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(v);
+    { const a = fmt(p.min), b = fmt(p.max);
+      Seabed.showValue(val, fmt(v), a.length > b.length ? a : b); }
     wrap.classList.toggle("inert", inert ? inert() : false);
     svg.setAttribute("aria-valuemin", p.min);
     svg.setAttribute("aria-valuemax", p.max);
@@ -1641,10 +1743,12 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-makeSeg(document.getElementById("s-reset"), G.REALIGN, ["Free","1 bar","2","4"]);
-makeSeg(document.getElementById("s-appearance"), G.APPEARANCE, ["System","Light","Dark"]);
-applyAppearance(state[G.APPEARANCE]);
-onChange(G.APPEARANCE, applyAppearance);
+/* Settings: only Interface. Shoal always follows the song and has no tuning,
+   so it has no Playback or Tuning section. Realign used to sit here; see
+   Global::REALIGN in parameters.h for why it went. */
+const setInterface = Seabed.settingsGroup("Interface Size");
+const setSize = Seabed.settingsField(setInterface, null);
+applyAppearance();
 
 /* ===== Panels ===== */
 const INK = "var(--ink)", ACC = "var(--anchor)";
@@ -1664,28 +1768,33 @@ const pct = v => v + "%";
    moves. Repeats was never a phase control, and Phase held nothing else. */
 makeKnob(document.getElementById("c-steps"), "Hits", {lane:LP.HITS}, ACC,
          v => v + " of 32");
-makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
+/* Mutes, Accent, Ghosts and Flam read the percent you set, 0..50% of the
+   hits each can take (seabed::shareOf), as Swell's Mutes. */
+makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, pct,
+         () => selCounts().k < 2);
 /* Dynamics: how loud, how varied, and which hits land harder. Accent sits with
    Velocity because that is what it DOES -- it was in Steps, three controls away
    from the thing it changes, which is why it read as doing nothing. */
 makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link: "dyn"}, ACC, String);
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, ofHits,
+makeKnob(document.getElementById("c-dyn"), "Accents", {lane: LP.ACCENT, link: "dyn"}, ACC, pct,
+         () => selCounts().playing === 0);
+makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, pct,
   /* Accent takes its hits first and Ghosts takes from what is left, so with
-     Accent at or above Hits there is nothing to ghost. Greyed, the way Cycle
-     greys when Rotate is Off, rather than a knob that silently does nothing. */
-  () => Math.round(state[lp(sel,LP.ACCENT)]) >= Math.round(state[lp(sel,LP.HITS)]));
+     Accent at full there is nothing to ghost. Greyed, the way Cycle greys
+     when Rotate is Off, rather than a knob that silently does nothing. */
+  () => { const c = selCounts(); return c.k - c.nAcc <= 0; });
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
-   Euclid over the hits, like Mutes. Timing is where the second attack lands,
+   over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
-         () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC, pct,
+makeKnob(document.getElementById("c-flam"), "Amount", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
+         () => selCounts().playing === 0);
+/* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
+   Mirrors parameters.cpp. */
+makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC,
+         v => Math.round(15 + 0.35 * v) + "%",
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
 makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
@@ -1694,12 +1803,11 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
-const DRIFT_CYCLE_TEXT = ["1/4","1/2","1","2","3","4"];
+const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","3 loops","4 loops"];
 makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
-         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Fwd" : "Off");
+         v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Forward" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
-         v => { const t = DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))];
-                return t + (t === "1" ? " loop" : " loops"); },
+         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))],
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
 
 /* Dragging a value that lives inside the lane grid.
@@ -1784,16 +1892,12 @@ function makeField(host, label, id, fmt){
   });
 }
 
-/* Appearance is a stamp on <html>, so every rule is a plain override and
-   nothing is re-rendered when it changes -- only re-measured, because the
-   theme does not move anything. System removes the stamp rather than resolving
-   it here, so the theme follows the machine live, including a change made
-   while the window is open. */
-function applyAppearance(v){
-  const mode = Math.round(v), root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists,
+   hidden, so saved preferences and projects load; whatever it holds, the
+   window is dark. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }
@@ -1820,7 +1924,7 @@ function reportGround(){
 /* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
 /* Kept, because fit() tells it what size the window ACTUALLY is on every
    layout -- including sizes nobody picked from the menu. */
-sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
+sizeCtl = Seabed.Size.build(setSize,
                   scale => Shoal.send({type:"resize", scale}), 100);
 
 (function(){
@@ -1846,9 +1950,9 @@ sizeCtl = Seabed.Size.build(document.getElementById("s-size"),
   const host = document.getElementById("ruler");
   for (let i = 0; i < COLS; i++){
     const t = document.createElement("div");
-    t.className = "tick" + (i % 4 ? " dim" : "");
+    t.className = "tick" + (i % Seabed.RULER_EVERY ? " dim" : "");
     t.style.left = (i / COLS * 100) + "%";
-    t.textContent = i % 4 ? "" : String(i / 4 + 1);
+    t.textContent = Seabed.rulerLabel(i);
     host.appendChild(t);
   }
   const h = document.createElement("div"); h.id = "handle";
@@ -1956,7 +2060,7 @@ function buildLanes(){
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
     const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
-    sg.append(sRot, sRate);
+    sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
@@ -1985,9 +2089,26 @@ function laneFigure(li){
   const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
-  const muteFig = euclid(Math.min(mutes, k), Math.max(k, 1));
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, muteFig, ghosts, randVel};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, state, li)};
+}
+
+/* Mutes, Accent, Ghosts and Flam are percents of the hits each can take;
+   these are the counts they give. Mirrors engine.cpp. */
+function laneCounts(k, st, li){
+  const nMute   = shareOf(Math.round(st[lp(li,LP.MUTES)]), k);
+  const playing = k - nMute;
+  /* Over ALL the hits, not the playing ones, so a mute only silences its
+     hit and never re-ranks accents, ghosts or flams (Brian, 2026-12-10). */
+  const nAcc    = shareOf(Math.round(st[lp(li,LP.ACCENT)]), k);
+  const nGhost  = shareOf(Math.round(st[lp(li,LP.GHOSTS)]), k - nAcc);
+  const nFlam   = shareOf(Math.round(st[lp(li,LP.REPEATS)]), k);
+  return {nMute, playing, nAcc, nGhost, nFlam};
+}
+/* The selected lane's counts, for the knob readouts: "3 of 8". */
+function selCounts(){
+  const k = euclid(Math.round(state[lp(sel,LP.HITS)]), 32).reduce((a,b) => a + (b ? 1 : 0), 0);
+  return {k, ...laneCounts(k, state, sel)};
 }
 
 function paint(){
@@ -2030,7 +2151,7 @@ function paint(){
       /* The engine walks by MAIN grid step: rot += drift * floor(g / perStep),
          counting every step, not every loop, and the same for every lane
          whatever its Speed, so the lanes turn together. */
-      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
+      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * F.LEN));   /* a loop is Length steps */
       const laneStep = Math.max(0, playLoop) * F.LEN + Math.max(0, playStep);   /* main-grid steps: all lanes turn together */
       turn = Math.floor(laneStep / perStep);
       rot += F.drift * turn;
@@ -2058,30 +2179,21 @@ function paint(){
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
-        const isMuted = F.mutes > 0 && F.k > 0 && F.muteFig[ord % Math.max(F.k,1)];
-        const hard = F.accent > 0 &&
-          chosen(Math.min(F.accent, F.k), F.k, ord, WEYL_B, STREAM.ACCENT * LANES + li, 0);
-        /* Ghosts converts hits into ghosts as Accent converts hits into accents,
-           chosen among the hits Accent did not take. Mirrors engine.cpp. */
-        let ghost = false;
-        if (F.ghosts > 0 && !hard){
-          const nAcc = Math.min(F.accent, F.k);
-          let accBefore = 0;
-          for (let o = 0; o < ord; o++)
-            if (nAcc > 0 && chosen(nAcc, F.k, o, WEYL_B, STREAM.ACCENT * LANES + li, 0)) accBefore++;
-          const nonAcc = F.k - nAcc;
-          ghost = nonAcc > 0 && chosen(Math.min(F.ghosts, nonAcc), nonAcc, ord - accBefore, WEYL_A, STREAM.GHOSTS * LANES + li, 0);
-        }
+        const muted = o => nestedMuted(F.nMute, F.k, o);
+        const isMuted = muted(ord);
+        /* Accent and Flam start on the downbeat; Ghosts read the queue
+           backwards like Mutes, so a ghost falls just before an accent. */
+        const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
+        const hard = accented(ord);
+        /* Ghosts: a share of the hits Accent left. */
+        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
-           plugin does not play. Which hits: nested Euclid, rotated per loop.
-           Where the split falls: the Timing centre, spread by a Weyl walk. */
-        const flam = F.repeats > 0 &&
-          chosen(Math.min(F.repeats, F.k), F.k, ord, WEYL_A, STREAM.REPEATS * LANES + li, 0);
+           plugin does not play. Which hits: a share of all the hits, nested.
+           Where the split falls: exactly the Timing, 15% to 50% of the step. */
+        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
         let split = 0;
         if (flam){
-          const centre = 0.06 + 0.44 * (F.flamTime / 100);
-          const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
-          split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
+          split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
         }
         const reps = flam ? 2 : 1;
 
@@ -2109,12 +2221,14 @@ function paint(){
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
-          let vel = hard ? Math.min(127, baseVel + 30) : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
+          /* Unclamped until after Random, as engine.cpp: a loud lane's accent
+             is 127 only once Random has had its say. */
+          let vel = hard ? baseVel + 30 : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
           // Random spreads around whatever Accent or Ghosts gave, exactly as
           // engine.cpp does it -- same stream, same slope, same +/-45 range.
           // Without this the knob moved what you HEARD and nothing you SAW.
           if (F.randVel > 0)
-            vel += Math.round((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos + r)) * 2 - 1) * (F.randVel / 100) * 45);
+            vel += Math.trunc((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
@@ -2154,6 +2268,11 @@ function render(){ if (!rows.length) buildLanes(); paint(); }
 
 buildLanes();
 paint();
+// M and S letters centred in their boxes, measured in the font actually used
+// (again once web fonts settle, in case the first measure saw a fallback).
+const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
+lbtnNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge

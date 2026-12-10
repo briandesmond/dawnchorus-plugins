@@ -24,7 +24,9 @@ bool ready = false;
 // Not a rule: every lane's note is a parameter. But a first open should make a
 // recognisable beat on any GM-mapped kit rather than eight copies of C1.
 constexpr uint8_t DEFAULT_NOTE[LANES] = { 36, 37, 38, 39, 42, 45, 46, 51 };
-constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  0 };
+constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  1 };
+// The ride starts silent, as it did when it started with 0 hits.
+constexpr int     DEFAULT_MUTE[LANES] = {  0,  0,  0,  0,  0,  0,  0,  1 };
 constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
 // GM's own names, so a lane says what it will hit on a standard kit.
 constexpr const char* LANE_NAME[LANES] = {
@@ -38,13 +40,16 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "mute",     "Mute",      0,   0,   1,   true  },
   { "solo",     "Solo",      0,   0,   1,   true  },
   { "note",     "Note",     36,   0, 127,   true  },   // every MIDI note: a kit is not always General MIDI
-  { "hits",     "Hits",      8,   0,  32,   true  },
-  { "mutes",    "Mutes",     0,   0,  32,   true  },
+  { "hits",     "Hits",      8,   1,  32,   true  },   // 1 up: an empty lane is a muted one (Brian, 2026-12-10)
+  // Mutes, Flam Count, Accent and Ghosts are percent knobs, 0..50% of the
+  // hits each can take (seabed::shareOf). They were counts 0..32 until 2026-12-10;
+  // ParameterManager::sharesFromCounts converts an older state.
+  { "mutes",    "Mutes",     0,   0,  50,   true  },
   // Shown as Shift: the figure's fixed offset. Motion's Rotate is the walk.
   // The id stays "rotate" so saved states and automation still find it.
   { "rotate",   "Shift",     0, -16,  16,   true  },   // signed: left or right of where the figure sits
-  { "repeats",  "Flam Count",   0,   0,  32,   true  },
-  { "accent",   "Accent",    0,   0,  32,   true  },
+  { "repeats",  "Flam Amount",   0,   0,  50,   true  },
+  { "accent",   "Accents",   0,   0,  50,   true  },
   { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
   { "randvel",  "Random",    0,   0, 100,   false },
@@ -53,7 +58,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "drift",    "Drift",     0,  -1,   1,   true  },
   { "cycle",    "Cycle",     2,   0,   5,   true  },
   { "flamtime", "Flam Timing", 50, 0, 100,   false },
-  { "ghosts",   "Ghosts",    0,   0,  32,   true  },
+  { "ghosts",   "Ghosts",    0,   0,  50,   true  },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");
@@ -81,7 +86,8 @@ const char* SPEED_ASCII[] = { "/2", "x1", "x2" };
 // Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
 // one rotation and the back at the next -- the halves phase against each other
 // instead of the whole moving as a body. Swell's ladder, verbatim.
-const char* DRIFT_CYCLE_TEXT[] = { "1/4", "1/2", "1", "2", "3", "4" };
+const char* DRIFT_CYCLE_TEXT[] = { "1/4 loop", "1/2 loop", "1 loop", "2 loops", "3 loops", "4 loops" };
+const char* DRIFT_CYCLE_BARE[] = { "1/4", "1/2", "1", "2", "3", "4" };
 const char* NOTE_NAME[]     = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
 
 } // namespace
@@ -101,6 +107,7 @@ void ParameterManager::initialize() {
       switch (static_cast<LaneParam>(p)) {
         case LaneParam::NOTE:   def = DEFAULT_NOTE[L]; break;
         case LaneParam::HITS:   def = DEFAULT_HITS[L]; break;
+        case LaneParam::MUTE:   def = DEFAULT_MUTE[L]; break;
         case LaneParam::ROTATE: def = DEFAULT_ROT[L];  break;
         default: break;
       }
@@ -135,8 +142,8 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
     return;
   }
   if (id == globalId(Global::REALIGN)) {
-    // 0 is Free, which is the setting that lets lanes at different rates walk
-    // against each other indefinitely -- the whole point of per-lane Rate.
+    // Retired and hidden (see processor.cpp); still formatted so a host that
+    // shows an old project's value shows something sensible.
     if (iv <= 0) { snprintf(out, n, "Free"); return; }
     snprintf(out, n, "%d bar%s", iv, iv == 1 ? "" : "s"); return;
   }
@@ -152,19 +159,22 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
                  iv / 12 - 2); return;
       case LaneParam::SPEED:
         snprintf(out, n, "%s", SPEED_TEXT[iv < 0 ? 0 : (iv >= SPEED_COUNT ? SPEED_COUNT - 1 : iv)]); return;
-      case LaneParam::REPEATS:
-        if (iv <= 0) { snprintf(out, n, "none"); return; }
-        snprintf(out, n, "%d", iv); return;
-      case LaneParam::ACCENT:
-        if (iv <= 0) { snprintf(out, n, "none"); return; }
-        snprintf(out, n, "%d", iv); return;
-      case LaneParam::RAND_VELOCITY: case LaneParam::FLAM_TIME:
+      // Flam Timing is stored 0..100 but reads as the share of the STEP the
+      // second attack lands at: 15% to 50%, whatever the tempo (Brian,
+      // 2026-12-10). engine.cpp FLAM_MIN.
+      case LaneParam::FLAM_TIME:
+        snprintf(out, n, "%ld%%", std::lround(15.0 + 0.35 * iv)); return;
+      // A host formats one parameter knowing nothing of Hits, so it shows the
+      // share; Shoal's own readout shows the count ("3 of 8"), as Swell's does.
+      case LaneParam::MUTES: case LaneParam::REPEATS:
+      case LaneParam::ACCENT: case LaneParam::GHOSTS:
+      case LaneParam::RAND_VELOCITY:
       case LaneParam::SWING: case LaneParam::HUMANIZE:
         snprintf(out, n, "%d%%", iv); return;
       // Drift is a DIRECTION, as in Swell: the wave travels rather than being
       // thrown somewhere new each pass.
       case LaneParam::DRIFT:
-        snprintf(out, n, "%s", iv < 0 ? "Back" : iv > 0 ? "Fwd" : "Off"); return;
+        snprintf(out, n, "%s", iv < 0 ? "Back" : iv > 0 ? "Forward" : "Off"); return;
       case LaneParam::CYCLE:
         snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 5 ? 5 : iv)]); return;
       default: break;
@@ -213,16 +223,20 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
     // does not parse, typing what is already there changes the value.
     if (p == LaneParam::DRIFT) {
       if (strncasecmp(str, "back", 4) == 0) { out = -1; return true; }
-      if (strncasecmp(str, "fwd",  3) == 0) { out =  1; return true; }
+      if (strncasecmp(str, "fwd",  3) == 0 || strncasecmp(str, "forward", 7) == 0) { out =  1; return true; }
       if (strncasecmp(str, "off",  3) == 0) { out =  0; return true; }
     }
-    if (p == LaneParam::CYCLE && match(DRIFT_CYCLE_TEXT, 6)) return true;
+    if (p == LaneParam::CYCLE && (match(DRIFT_CYCLE_TEXT, 6) || match(DRIFT_CYCLE_BARE, 6))) return true;
     if (strncasecmp(str, "none", 4) == 0) { out = 0; return true; }
   }
 
   char* end = nullptr;
-  const double v = strtod(str, &end);
+  double v = strtod(str, &end);
   if (end == str) return false;
+  // Typed as the share of the step it shows ("25%"), 15..50, stored 0..100.
+  if (id >= GLOBAL_COUNT &&
+      static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS) == LaneParam::FLAM_TIME)
+    v = (v - 15.0) / 0.35;
   out = v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
   return true;
 }
@@ -231,6 +245,26 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
 // x1, x2, x4 of the grid step. Speed is the inverse sense and three steps.
 // x1/4 of the time is four times as fast and x4 is a quarter as fast; neither
 // exists now, so they become x2 and /2, the nearest that do.
+void ParameterManager::sharesFromCounts(double* v) {
+  for (int L = 0; L < LANES; L++) {
+    auto at = [&](LaneParam p) -> double& { return v[laneParamId(L, p)]; };
+    const LaneShares s = Shoal::sharesFromCounts(at(LaneParam::HITS), at(LaneParam::MUTES),
+        at(LaneParam::REPEATS), at(LaneParam::ACCENT), at(LaneParam::GHOSTS));
+    at(LaneParam::MUTES) = s.mutes;  at(LaneParam::REPEATS) = s.flam;
+    at(LaneParam::ACCENT) = s.accent; at(LaneParam::GHOSTS) = s.ghosts;
+  }
+}
+
+// Hits starts at 1 (Brian, 2026-12-10). A lane saved with 0 hits was a lane
+// switched off, so it loads as 1 hit, muted: it stays silent, and unmuting it
+// gives the one hit the knob shows.
+void ParameterManager::emptyLanesMuted(double* v) {
+  for (int L = 0; L < LANES; L++) {
+    double& hits = v[laneParamId(L, LaneParam::HITS)];
+    if (hits < 0.5) { hits = 1.0; v[laneParamId(L, LaneParam::MUTE)] = 1.0; }
+  }
+}
+
 int ParameterManager::legacyKey(const char* key, double& v) {
   if (!key) return -1;
   int lane = 0, used = 0;

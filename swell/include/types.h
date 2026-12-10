@@ -44,6 +44,10 @@ struct ActiveNote {
   int16_t channel;
   double samplesRemaining;
   Voice voice;
+  // Which row of the Waves the note came from (0 low, 1 mid, 2 high); 0 for
+  // the Anchor. Each row is its own lane, as in Shoal: a row's note is ended
+  // by that row's next note, never by another row's.
+  uint8_t lane = 0;
 };
 
 enum class HoldMode : uint8_t { HOLD_ALL = 0, LATCH = 1, CHORD = 2, TOGGLE = 3 };
@@ -71,7 +75,20 @@ enum class ParamID : uint32_t {
   REROLL_PER_LOOP = 23,
   APPEARANCE = 24,
 
-  PARAM_COUNT = 25
+  // How the Waves sit over the Anchor. Octave is the register they start in,
+  // counted from the held chord: 0 (the default) plays them in the octave you
+  // hold; +1 lifts them an octave clear of the root. Root adds the Anchor's
+  // note an octave up to the Waves' pool, so a held C E G gives the Waves
+  // E G C instead of E G E. Both are kept in the engine but are off the
+  // interface and hidden from hosts: to hear the Waves higher, play higher,
+  // and the root among the Waves takes away the colour they are there for.
+  WAVE_OCTAVE = 25, WAVE_ROOT = 26,
+
+  // Shift, per row of the graph, in steps (-16..16): Shoal's lane Shift. Each
+  // slides that row's notes along the grid and nothing else.
+  SHIFT_HIGH = 27, SHIFT_MID = 28, SHIFT_LOW = 29, SHIFT_ANCHOR = 30,
+
+  PARAM_COUNT = 31
 };
 
 

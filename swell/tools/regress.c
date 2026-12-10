@@ -113,17 +113,17 @@ int main(int argc, char** argv){
 
     fresh(path);
     hz_param(HZ_STEPS, 32); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_WAVE_STEPS, 1.0);
-    hz_param(HZ_MUTES, 0.9);
+    hz_param(HZ_MUTES, 0.5);
     hz_note_on(60);
     hz_run_steps(32, R);
     int anchorCut = 0, waveCut = 0;
     for (int i = 0; i < hz_nev; i++)
       if (hz_ev[i].on){ if (hz_ev[i].key == anchorKey) anchorCut++; else waveCut++; }
 
-    hz_checkf(anchorCut == anchorFull, "Skip never touches the Anchor",
-              "%d notes at 0%% skip, %d at 90%%", anchorFull, anchorCut);
-    hz_checkf(waveFull > 0 && waveCut < waveFull / 2, "Skip at 90%% thins the wave",
-              "%d wave notes at 0%%, %d at 90%%", waveFull, waveCut);
+    hz_checkf(anchorCut == anchorFull, "Mutes never touches the Anchor",
+              "%d notes at 0%% Mutes, %d at 50%%", anchorFull, anchorCut);
+    hz_checkf(waveFull > 0 && waveCut == waveFull / 2, "Mutes at 50% (its top) rests half the wave",
+              "%d wave notes at 0%%, %d at 50%%", waveFull, waveCut);
   }
 
   /* ---- Rotate turned where your fingers landed, not on the beat ----------

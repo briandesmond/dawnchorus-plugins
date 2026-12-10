@@ -15,15 +15,17 @@
         <circle cx="8" cy="8" r="2.1"/></svg></button><div id="gearmenu" hidden></div></div>
   </div>
 
-  <div class="panel sb-display" id="seq">
+  <!-- No title: the header row opens on Rate (Brian, 2026-12-10). The panel
+       keeps its name for screen readers. -->
+  <div class="panel sb-display" id="seq" role="group" aria-label="Sequence">
     <div class="phead">
-      <div class="ptitle">Sequence</div>
       <div class="field h"><div class="clabel">Rate</div><div id="s-rate"></div></div>
       <div class="field h"><div class="clabel">Division</div><div id="s-div"></div></div>
       <div class="spacer"></div>
     </div>
     <div class="pbody" id="seqbody" style="padding:6px var(--pad) calc(var(--gap) - 4px)">
       <div id="ruler"></div>
+      <span class="gh-r"><i>Shift</i></span>
       <div id="lanes"></div>
     </div>
   </div>
@@ -56,7 +58,7 @@
 
   <div class="row" id="bottom">
     <!-- Which of the grid's steps the wave plays on. Steps lays down k hits,
-         spread Euclidean; Mutes drops m of those, spread Euclidean across the
+         spread Euclidean; Mutes drops m of those, NESTED across the
          hits themselves. One decision, so one panel -- they were two
          single-knob panels either side of a divider for a long time, which
          made a pair of controls look like two unrelated ideas. -->
@@ -67,23 +69,13 @@
       </div></div>
     </div>
 
-    <!-- And how it travels on its own. The row reads pattern, then note,
-         then time: Steps and Motion shape the pattern, Voices and Range shape
-         each note (and travel with it), Feel places notes on the grid. Shoal's
-         row follows the same order. -->
-    <div class="panel" id="chance">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
-      <div class="pbody"><div class="ctlrow">
-        <div id="k-drift"></div><div id="k-cycle"></div>
-      </div></div>
-    </div>
-
     <div class="panel" id="note">
-      <div class="phead"><div class="ptitle">Voices</div></div>
+      <div class="phead"><div class="ptitle">Notes</div></div>
       <div class="pbody">
         <div class="ctlrow">
-          <div id="k-len"></div><div id="k-rlen"></div>
+          <!-- Velocity first, where Shoal has it (Brian, 2026-12-10). -->
           <div id="k-vel"></div><div id="k-rvel"></div>
+          <div id="k-len"></div><div id="k-rlen"></div>
         </div>
       </div>
     </div>
@@ -94,6 +86,18 @@
       <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-spread"></div><div id="k-roct"></div>
+      </div></div>
+    </div>
+
+    <!-- And how it travels on its own. The row reads Steps, then the note
+         panels, then Motion, then Feel: Rotate carries each note's own settings
+         (Notes, Range) with it, so it acts on finished notes and sits after
+         them (Brian, 2026-12-10). Feel places notes on the grid. Shoal's row
+         follows the same order. -->
+    <div class="panel" id="chance">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-drift"></div><div id="k-cycle"></div>
       </div></div>
     </div>
 

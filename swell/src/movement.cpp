@@ -1,4 +1,5 @@
 #include "movement.h"
+#include "seabed/euclid.h"
 #include <algorithm>
 #include <string>
 
@@ -28,6 +29,7 @@ const SeedShape SHAPE_TABLE[MOVEMENT_SHAPES] = {
 }  // namespace
 
 MovementEngine::MovementEngine() {
+  rowScratch.reserve(4);
   for (int i = 0; i < MOVEMENT_SHAPES; i++) {
     shapes[static_cast<size_t>(i)].length = SHAPE_TABLE[i].length;
     shapes[static_cast<size_t>(i)].noteSequence.fill(0);
@@ -48,7 +50,10 @@ void MovementEngine::collectMovement(
   int octaveShift,
   uint8_t velocityBase,
   int32_t noteId,
-  std::vector<Note>& out
+  std::vector<Note>& out,
+  int* hitRank,
+  int* hitCount,
+  int* slotOut
 ) const {
   out.clear();
 
@@ -121,23 +126,44 @@ void MovementEngine::collectMovement(
   // reads .xxx.xxx.xxx.xxx. Rotating the mask by one hit puts the hole at the
   // END of each group -- xxx.xxx.xxx.xxx. -- which is the figure you would have
   // written, and leaves the downbeat anchored the way the banks are.
-  // Held as a PROPORTION of the sounding steps rather than an absolute count,
-  // so that pulling Steps down thins the mutes with it instead of clamping and
-  // near-silencing the voice. At full it leaves exactly one note standing --
-  // silencing the wave entirely is what its power button is for.
+  // Held as a PERCENT of the hits rather than an absolute count, so pulling
+  // Hits down thins the mutes with it. At most 50%: past half, Mutes is just
+  // fewer Hits.
+  // The rank of this hit among the k: 0 for the first hit of the figure, k-1
+  // for the last. Everything a note IS -- its pitch, its octave throw, its
+  // Random velocity and length -- is keyed on this, so it belongs to the note.
+  const int hitIndex = static_cast<int>((static_cast<long long>(gateStep) * hits) / span);
+  if (hitRank)  *hitRank  = hitIndex;
+  if (hitCount) *hitCount = hits;
+
   if (mutes > 0.0f && hits > 1) {
-    const int m = std::clamp(
-        static_cast<int>(std::lround(static_cast<double>(mutes) * (hits - 1))), 0, hits - 1);
-    if (m > 0) {
-      const long long hitIndex = (static_cast<long long>(gateStep) * hits) / span;
-      if (((hitIndex + 1) * m) % hits < m) return;
-    }
+    // Mutes is a percent of the hits, 0..50% (seabed::shareOf, as Shoal's).
+    const int m = seabed::shareOf(static_cast<int>(std::lround(static_cast<double>(mutes) * 100.0)), hits);
+    // Nested (seabed::nestedChosen): more Mutes only adds rests; the ones you
+    // have stay put. The queue runs over hits 1..k-1 counted from the END, so
+    // the first rest is the LAST hit and the downbeat is never taken.
+    if (m > 0 && seabed::nestedMuted(m, hits, hitIndex)) return;
   }
 
-  // Pick the note from the rotated step, not the raw one. Otherwise Rotate
-  // moves the triggers but leaves the pitches bound to absolute time, so the
-  // melody rearranges as you turn it instead of sliding with the rhythm.
-  int effectiveStep = gateStep % shape.length;
+  // Pick the note by the HIT, not by the step. Hits decides when the wave
+  // plays; the shape decides what, in order: the first hit plays the shape's
+  // first slot, the second its second, and so on round.
+  //
+  // It was the step. Hits then sampled a melody that ran underneath at the
+  // full grid, so thinning the hits changed which slots you heard: shape
+  // 2-1-0 ("descending") at 12 hits played 2 2 2 0 0 0 1 1 1, shape 0-1-2-1-0
+  // at 16 played 0 2 0 1 1 0 2, and at 8 hits ten of the 48 shapes collapsed
+  // to one repeated note. Keyed on the hit, the contour the thumbnail draws is
+  // the contour you hear at every Hits setting. At full Hits rank and step are
+  // the same number, so nothing changes there.
+  //
+  // A muted hit still takes its slot, as a muted Shoal hit keeps its rank: the
+  // mute leaves a rest in the phrase instead of pulling the next note forward,
+  // so turning Mutes thins the line without rewriting it.
+  //
+  // Rotate and Shift still move the melody with the rhythm: the rank comes
+  // from the rotated step, so the whole figure slides as one piece.
+  int effectiveStep = hitIndex % shape.length;
   if (effectiveStep < 0) effectiveStep += shape.length;
 
   // Walk off the top of the pool into the next octave rather than wrapping
@@ -152,6 +178,7 @@ void MovementEngine::collectMovement(
   // which is a second time control wearing a pitch control's name -- turning it
   // rearranged the melody instead of transposing it.
   const uint8_t noteIdx = shape.noteSequence[static_cast<size_t>(effectiveStep)] % 3;
+  if (slotOut) *slotOut = noteIdx;
   const size_t n = availableNotes.size();
   const size_t availIdx = static_cast<size_t>(noteIdx) % n;
   const int poolOctave = static_cast<int>(static_cast<size_t>(noteIdx) / n);
@@ -164,6 +191,38 @@ void MovementEngine::collectMovement(
     out.emplace_back(static_cast<uint8_t>(midiNote), velocityBase, noteId, 0, 0);
   }
 
+}
+
+void MovementEngine::collectRows(
+  int shapeIdx, int currentStep, int patternLength, float density,
+  int rotate, const int rowShift[3], const std::vector<uint8_t>& availableNotes,
+  float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
+  std::vector<Note>& out, int ranks[3], int slots[3], int* hitCount
+) const {
+  // Each row asks the figure what it would have played rowShift steps ago, and
+  // keeps the answer only if it was that row's note. So a row's notes move in
+  // time and nothing else: each keeps its rank, and with it its pitch, throw,
+  // velocity and length -- and no other row's notes are touched.
+  //
+  // This used to let only one note sound per step, the highest row's, so a
+  // moved row covered the notes it landed on. Covered notes read as new mutes
+  // in rows nobody had touched. Rows are lanes now, as Shoal's are.
+  out.clear();
+  for (int slot = 2; slot >= 0; slot--) {
+    int rank = 0, hits = 0, got = -1;
+    collectMovement(shapeIdx, currentStep, patternLength, density,
+                    rotate + rowShift[slot], availableNotes, mutes, octaveShift,
+                    velocityBase, noteId, rowScratch, &rank, &hits, &got);
+    // Hits is the same for every row, but a row whose shifted step is off the
+    // grid reports none; take it only from a row that plays, or the last row
+    // asked (the low one) zeroed Spread's span for the rows that did.
+    if (rowScratch.empty() || got != slot) continue;
+    if (hitCount) *hitCount = hits;
+    const size_t i = out.size();
+    ranks[i] = rank;
+    slots[i] = slot;
+    out.push_back(rowScratch.front());
+  }
 }
 
 std::vector<Note> MovementEngine::generateMovement(
@@ -185,29 +244,48 @@ const MovementShape& MovementEngine::getShape(int idx) const {
   return shapes[idx];
 }
 
-std::vector<uint8_t> MovementEngine::danceNotes(const std::vector<uint8_t>& chordNotes) {
-  if (chordNotes.size() > 1) {
-    return std::vector<uint8_t>(chordNotes.begin() + 1, chordNotes.end());
-  }
-
-  // One note held: there is nothing above the root, so the wave plays the root
-  // itself and climbs in octaves from there.
-  //
-  // This used to hand back the note ALREADY an octave up, and the wave's base
-  // octave then added another -- so a single held C came out two, three and
-  // four octaves above, the top of it near the ceiling of MIDI. The lift
-  // belongs to the base octave alone.
-  return chordNotes;
+std::vector<uint8_t> MovementEngine::danceNotes(const std::vector<uint8_t>& chordNotes,
+                                                bool withRoot) {
+  std::vector<uint8_t> out;
+  out.reserve(chordNotes.size() + 1);
+  collectDanceNotes(chordNotes, out, withRoot);
+  return out;
 }
 
 void MovementEngine::collectDanceNotes(const std::vector<uint8_t>& chordNotes,
-                                       std::vector<uint8_t>& out) {
+                                       std::vector<uint8_t>& out, bool withRoot) {
   out.clear();
-  if (chordNotes.size() > 1) {
-    out.assign(chordNotes.begin() + 1, chordNotes.end());
+  if (chordNotes.size() <= 1) {
+    // One note held: there is nothing above the root, so the wave plays the
+    // root itself and climbs in octaves from there.
+    //
+    // This used to hand back the note ALREADY an octave up, and the wave's
+    // base octave then added another -- so a single held C came out two, three
+    // and four octaves above, the top of it near the ceiling of MIDI. The lift
+    // belongs to the base octave alone.
+    //
+    // Wave Root changes nothing here: the pool is already the root, and its
+    // slots already climb in octaves, so adding the octave-up root would only
+    // say the same thing twice.
+    out.assign(chordNotes.begin(), chordNotes.end());
     return;
   }
-  out.assign(chordNotes.begin(), chordNotes.end());
+  out.assign(chordNotes.begin() + 1, chordNotes.end());
+
+  // Wave Root: the chord tones above the root, then the root an octave up, so
+  // a held C E G gives the Waves E G C -- a closed triad sitting on the Anchor
+  // -- where without it slot 2 wraps to the first tone again (E G E). Skipped
+  // when that C is already held, and inserted in pitch order when the chord
+  // spans more than an octave, so slot order stays low to high and the contour
+  // the thumbnail draws is still the contour you hear.
+  if (withRoot) {
+    const int up = static_cast<int>(chordNotes.front()) + 12;
+    if (up <= 127) {
+      const auto key = static_cast<uint8_t>(up);
+      auto at = std::lower_bound(out.begin(), out.end(), key);
+      if (at == out.end() || *at != key) out.insert(at, key);
+    }
+  }
 }
 
 } // namespace Arpeggio

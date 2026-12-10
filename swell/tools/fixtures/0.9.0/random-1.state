@@ -1,0 +1,26 @@
+Swell State 2
+anchor.pattern 26
+anchor.on 0
+movement.shape 25
+movement.on 1
+wave.hits 0.8595986426
+note.length 1.889671251
+note.lengthRandom 0.5730042458
+note.velocity 111
+note.velocityRandom 0.1263090372
+var.range 1
+var.spread 0.6300048828
+time.humanize 0.807741642
+wave.mutes 0.4508166313
+global.rate 0.3317458294
+global.division 1
+global.steps 27
+global.shuffle 0.6192100048
+global.retrig 1
+global.syncSong 1
+global.mtsEsp 1
+movement.drift 1
+movement.cycle 1
+global.seed 6
+global.rerollPerLoop 1
+global.appearance 1

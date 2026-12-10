@@ -38,6 +38,8 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 namespace Shoal { namespace gui {
 Gui* create(ShoalPlugin*) { return nullptr; }
 void destroy(Gui*) {}
+void park(Gui*) {}
+void resume(Gui*) {}
 bool setParent(Gui*, void*) { return false; }
 void setSize(Gui*, uint32_t, uint32_t) {}
 void setGround(Gui*, int, int, int) {}

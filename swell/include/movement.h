@@ -37,7 +37,21 @@ public:
     int shapeIdx, int currentStep, int patternLength, float density,
     int rotate, const std::vector<uint8_t>& availableNotes,
     float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
-    std::vector<Note>& out
+    std::vector<Note>& out, int* hitRank = nullptr, int* hitCount = nullptr,
+    int* slotOut = nullptr
+  ) const;
+
+  // Per-row Shift. Each of the three rows (slot 0 low, 1 mid, 2 high) slides
+  // its own notes along the grid by rowShift[slot] on top of rotate. The rows
+  // are independent lanes, as in Shoal: each plays whatever of its own notes
+  // lands on this step, so moving one row never touches another. Up to three
+  // notes, highest row first; ranks[i] and slots[i] describe out[i].
+  // With all three shifts equal this is exactly collectMovement.
+  void collectRows(
+    int shapeIdx, int currentStep, int patternLength, float density,
+    int rotate, const int rowShift[3], const std::vector<uint8_t>& availableNotes,
+    float mutes, int octaveShift, uint8_t velocityBase, int32_t noteId,
+    std::vector<Note>& out, int ranks[3], int slots[3], int* hitCount
   ) const;
 
   const MovementShape& getShape(int idx) const;
@@ -45,13 +59,16 @@ public:
   // Movement dances around the Anchor, so it gets every chord tone except the
   // root. A single held note has nothing to dance with, so it borrows the
   // octave above.
-  static std::vector<uint8_t> danceNotes(const std::vector<uint8_t>& chordNotes);
+  // withRoot (Wave Root) adds the root an octave up, so C E G gives E G C.
+  static std::vector<uint8_t> danceNotes(const std::vector<uint8_t>& chordNotes,
+                                         bool withRoot = false);
   // Allocation-free form for the audio thread.
   static void collectDanceNotes(const std::vector<uint8_t>& chordNotes,
-                                std::vector<uint8_t>& out);
+                                std::vector<uint8_t>& out, bool withRoot = false);
 
 private:
   std::array<MovementShape, MOVEMENT_SHAPES> shapes;
+  mutable std::vector<Note> rowScratch;   // collectRows' per-row answer; reserved
 
 
   void createShape(int idx, const std::vector<uint8_t>& sequence);

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Run a harness script inside a product's real interface, in headless Chrome.
+
+    inpage UI_HTML SCRIPT_JS [--size WxH] [--scale N] < input.json > output
+
+SCRIPT_JS defines `function harness(input)`, which runs in the page once it has
+loaded, with the parsed stdin as `input`, and returns a string. That string is
+printed. The page is the staged ui.html itself, so what is tested is what the
+plugin shows -- no copy of the drawing code, no mock DOM.
+
+Chrome comes from $CHROME, else the usual install paths (the macOS CI image has
+Google Chrome). No Chrome: exit 77, and the caller says SKIPPED. Set
+HARNESS_REQUIRE_BROWSER=1 (CI does) to make that a failure instead.
+"""
+import html, json, os, shutil, subprocess, sys, tempfile
+
+SKIP = 77
+
+
+def find_chrome():
+    if os.environ.get("CHROME"):
+        return os.environ["CHROME"]
+    for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+              "/opt/pw-browsers/chromium/chrome-linux64/chrome"):
+        if os.path.exists(p):
+            return p
+    for n in ("google-chrome", "chromium", "chromium-browser", "chrome"):
+        p = shutil.which(n)
+        if p:
+            return p
+    return None
+
+
+def main():
+    args = sys.argv[1:]
+    size, scale = "1100,800", "1"
+    if "--scale" in args:
+        i = args.index("--scale")
+        scale = args[i + 1]
+        del args[i:i + 2]
+    if "--size" in args:
+        i = args.index("--size")
+        size = args[i + 1].replace("x", ",")
+        del args[i:i + 2]
+    if len(args) != 2:
+        print(__doc__.strip().splitlines()[2], file=sys.stderr)
+        return 2
+    page, script = args
+    chrome = find_chrome()
+    if not chrome:
+        print("no Chrome found (set CHROME)", file=sys.stderr)
+        return 1 if os.environ.get("HARNESS_REQUIRE_BROWSER") == "1" else SKIP
+
+    data = sys.stdin.read() or "null"
+    json.loads(data)  # fail here, not in the page, on bad input
+    ui = open(page, encoding="utf-8").read()
+    js = open(script, encoding="utf-8").read()
+    inject = (
+        "<script>window.__HARNESS_INPUT = " + data.replace("</", "<\\/") + ";</script>\n"
+        "<script>\n" + js + "\n</script>\n"
+        "<script>window.addEventListener('load', () => setTimeout(() => {\n"
+        "  let out;\n"
+        "  try { out = String(harness(window.__HARNESS_INPUT)); }\n"
+        "  catch (e) { out = 'HARNESS ERROR ' + (e && e.stack || e); }\n"
+        "  const p = document.createElement('pre'); p.id = 'harness-out';\n"
+        "  p.textContent = out; document.body.appendChild(p);\n"
+        "}, 200));</script>\n")
+    at = ui.rfind("</body>")
+    ui = ui[:at] + inject + ui[at:] if at >= 0 else ui + inject
+
+    # Next to the original, so any relative path in the page still resolves.
+    fd, tmp = tempfile.mkstemp(suffix=".html", dir=os.path.dirname(os.path.abspath(page)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(ui)
+        run = subprocess.run(
+            [chrome, "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+             "--disable-background-networking", "--disable-component-update", "--no-first-run",
+             "--force-device-scale-factor=" + scale, "--window-size=" + size,
+             "--virtual-time-budget=20000", "--dump-dom", "file://" + os.path.abspath(tmp)],
+            capture_output=True, text=True, timeout=180)
+    finally:
+        os.unlink(tmp)
+    dom = run.stdout
+    start = dom.find('<pre id="harness-out">')
+    if start < 0:
+        print("the page never reported (Chrome exit %d)\n%s" % (run.returncode, run.stderr[-800:]),
+              file=sys.stderr)
+        return 1
+    start += len('<pre id="harness-out">')
+    out = html.unescape(dom[start:dom.find("</pre>", start)])
+    sys.stdout.write(out if out.endswith("\n") else out + "\n")
+    return 1 if out.startswith("HARNESS ERROR") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

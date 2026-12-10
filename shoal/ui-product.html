@@ -11,29 +11,14 @@
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15"
            stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2l1.5-1.1-1.4-2.4-1.8.6a5.5 5.5 0 0 0-1.9-1.1L9.5 1h-3l-.3 1.9a5.5 5.5 0 0 0-1.9 1.1l-1.8-.6L1.1 5.8l1.5 1.1a5.5 5.5 0 0 0 0 2.2l-1.5 1.1 1.4 2.4 1.8-.6a5.5 5.5 0 0 0 1.9 1.1L6.5 15h3l.3-1.9a5.5 5.5 0 0 0 1.9-1.1l1.8.6 1.4-2.4z"/><circle cx="8" cy="8" r="2.1"/></svg>
       </button>
-      <div id="gearmenu" hidden>
-        <div class="mgroup">
-          <div class="mtitle">Realign</div>
-          <div id="s-reset"></div>
-          <div class="mhint">How often lanes running at different Rates are
-            pulled back to the top together. Free lets them drift apart and
-            stay there.</div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Appearance</div>
-          <div id="s-appearance"></div>
-        </div>
-        <div class="mgroup">
-          <div class="mtitle">Size</div>
-          <div id="s-size"></div>
-        </div>
-      </div>
+      <div id="gearmenu" hidden></div>
     </div>
   </div>
 
-  <div class="panel sb-display" id="seq">
+  <!-- No title: the header row opens on Rate (Brian, 2026-12-10). The panel
+       keeps its name for screen readers. -->
+  <div class="panel sb-display" id="seq" role="group" aria-label="Sequence">
     <div class="phead">
-      <div class="ptitle">Sequence</div>
       <div class="field h"><div class="clabel">Rate</div><div id="s-rate"></div></div>
       <div class="field h"><div class="clabel">Division</div><div id="s-div"></div></div>
       <div class="spacer"></div>
@@ -42,7 +27,7 @@
       <div id="rulerrow">
         <span class="gh-l">Note</span>
         <div id="ruler"></div>
-        <span class="gh-r"><i>Shift</i><i>Speed</i></span>
+        <span class="gh-r"><i>Speed</i><i>Shift</i></span>
       </div>
       <div id="gridwrap">
         <div id="lanes"></div>
@@ -57,11 +42,6 @@
       <div class="phead"><div class="ptitle">Steps</div></div>
       <div class="pbody"><div class="ctlrow" id="c-steps"></div></div>
     </div>
-    <div class="panel" id="pMotion">
-      <div class="phead"><div class="ptitle">Motion</div>
-        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
-      <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
-    </div>
     <div class="panel" id="pDyn">
       <div class="phead"><div class="ptitle">Dynamics</div>
         <button class="lock" data-lock="dyn" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
@@ -71,6 +51,11 @@
       <div class="phead"><div class="ptitle">Flam</div>
         <button class="lock" data-lock="flam" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
       <div class="pbody"><div class="ctlrow" id="c-flam"></div></div>
+    </div>
+    <div class="panel" id="pMotion">
+      <div class="phead"><div class="ptitle">Motion</div>
+        <button class="lock" data-lock="motion" aria-pressed="false" title="Link all lanes" aria-label="Link all lanes"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.9 3.2h6.2M4.3 1.3h3.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><rect class="front" x="1.55" y="5.05" width="8.9" height="5.9" rx="1.3" stroke="currentColor" stroke-width="1.1"/></svg></button></div>
+      <div class="pbody"><div class="ctlrow" id="c-motion"></div></div>
     </div>
     <div class="panel" id="pFeel">
       <div class="phead"><div class="ptitle">Feel</div>

@@ -11,14 +11,15 @@ const P = {
   RATE:13, DIVISION:14, STEPS:15, SHUFFLE:16,
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
-  APPEARANCE:24
+  APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
   {id:1, name:"Anchor On",    def:1,   min:0,        max:1,   step:true},
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
   {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
-  {id:4, name:"Hits",         def:1,   min:0.1,      max:1,   step:false},
+  {id:4, name:"Hits",         def:1,   min:0.03125,  max:1,   step:false},   /* 1 of 32 up */
   {id:5, name:"Length",       def:1,   min:0.25,     max:4,   step:false, q:0.25},
   {id:6, name:"Random",       def:0,   min:0,        max:1,   step:false},
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
@@ -26,11 +27,11 @@ const PARAMS = [
   {id:9, name:"Range",        def:0,   min:0,        max:2,   step:true},
   {id:10,name:"Spread",       def:0,   min:0,        max:1,   step:false},
   {id:11,name:"Humanize",     def:0,   min:0,        max:1,   step:false},
-  {id:12,name:"Mutes",        def:0,   min:0,        max:1,   step:false},
+  {id:12,name:"Mutes",        def:0,   min:0,        max:0.5, step:false},
   {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
   {id:14,name:"Division",     def:0,   min:0,        max:2,   step:true},
   {id:15,name:"Sequence Length",def:16, min:4,       max:32,  step:true},
-  {id:16,name:"Shuffle",      def:0.5, min:0.5,      max:0.75,step:false},
+  {id:16,name:"Swing",        def:0,   min:0,        max:1,   step:false},
   {id:17,name:"Retrigger",    def:1,   min:0,        max:1,   step:true},
   {id:18,name:"Sync to Song", def:1,   min:0,        max:1,   step:true},
   {id:19,name:"MTS-ESP",      def:1,   min:0,        max:1,   step:true},
@@ -38,7 +39,13 @@ const PARAMS = [
   {id:21,name:"Cycle",        def:3,   min:0,        max:5,   step:true},
   {id:22,name:"Random Seed",  def:0,   min:0,        max:7,   step:true},
   {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
-  {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true}
+  {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
+  {id:25,name:"Wave Octave",  def:0,   min:0,        max:1,   step:true},
+  {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true},
+  {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
+  {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
+  {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -46,7 +53,7 @@ const DIV_NAMES   = ["Straight","Triplet","Dotted"];
 const RATE_STEPS  = [1,.5,.25,.125,.0625,.03125,.015625];
 const RATE_LABELS = ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"];
 const PCT = new Set([P.RAND_LENGTH, P.RAND_VELOCITY,
-  P.HUMANIZE, P.RAND_OCTAVE]);
+  P.HUMANIZE, P.SHUFFLE]);
 // Velocity is an absolute MIDI value now, so nothing here reads as signed.
 const SIGNED = new Set();
 const COLS = 32;                       // the grid never rescales
@@ -99,7 +106,7 @@ function setTuning(connected){
   if (!el) return;
   // Short enough not to set the width of the whole menu on its own.
   el.textContent = connected ? "Master connected" : "No master · 12-TET";
-  el.style.color = connected ? "var(--move)" : "var(--ink-faint)";
+  el.style.color = connected ? "var(--move)" : "var(--ink-dim-text)";
 }
 window.Swell = Swell;
 
@@ -116,12 +123,6 @@ function setValue(id, v, opt){
   state[id] = v;
   if (!(opt && opt.silent)) Swell.send({type:"param", id, value:v});
   subs.forEach(s => { if (s.id === id) s.fn(v); });
-  // Mutes reads "m of k", and k is Steps -- so moving Steps changes what the
-  // Mutes knob SAYS without changing what it holds. It is the only readout in
-  // the plugin that depends on another control, and without this it sat there
-  // showing a denominator that was no longer true.
-  if (id === P.MOVEMENT_STEPS)
-    subs.forEach(s => { if (s.id === P.MUTES) s.fn(state[P.MUTES]); });
   renderSequence();
 }
 function gesture(id, fn){
@@ -131,35 +132,31 @@ function gesture(id, fn){
 /* ===== Formatting — mirrors ParameterManager::valueToString ===== */
 function fmt(id, v){
   if (PCT.has(id))    return Math.round(v * 100) + "%";
+  // Spread: the share of the notes thrown; full is half of them.
+  if (id === P.RAND_OCTAVE) return Math.round(v * 50) + "%";
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
     case P.DIVISION:   return DIV_NAMES[Math.round(v)];
-    case P.SPREAD:     return ["Normal", "\u00B11 oct", "\u00B12 oct"][Math.round(v)];
+    case P.SPREAD:     return String(Math.round(v));   // octaves, bare
     // "k of n", like Hits and Mutes: one of a known number of variants.
     case P.SEED:       return (Math.round(v) + 1) + " of 8";
     // "12 of 32" rather than a percentage: Euclidean is k hits placed in n
     // steps, and showing k and n says that without naming the algorithm.
     case P.MOVEMENT_STEPS: return Math.round(v * COLS) + " of " + COLS;
-    // Mutes is m of the k steps Steps just laid down, so it reads against k and
-    // not against the grid -- the host's generic readout can only show a
-    // percentage here, because it formats one parameter knowing nothing of the
-    // other. This is the readout that tells the truth.
-    case P.MUTES: {
-      const hits = Math.round(state[P.MOVEMENT_STEPS] * COLS);
-      if (hits < 2) return "0 of " + hits;
-      return Math.max(0, Math.min(hits - 1, Math.round(v * (hits - 1)))) + " of " + hits;
-    }
+    // Mutes reads the percent you set, 0..50% of the hits, as in Shoal.
+    case P.MUTES: return Math.round(v * 100) + "%";
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
     // the Length handle's business and must not change what Cycle means.
-    case P.WAVE_CYCLE: return ["1/4 grid", "1/2 grid", "1 grid",
-      "2 grids", "3 grids", "4 grids"][Math.round(v)];
+    case P.WAVE_CYCLE: return ["1/4 loop", "1/2 loop", "1 loop",
+      "2 loops", "3 loops", "4 loops"][Math.round(v)];
     case P.RATE:       return "1/" + Math.round(1 / v);
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
+    case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";
     case P.RETRIG: case P.SYNC_TO_SONG: case P.MTS_ENABLE:
     case P.REROLL_PER_LOOP:
-    case P.ANCHOR_ON: case P.MOVEMENT_ON:
+    case P.ANCHOR_ON: case P.MOVEMENT_ON: case P.WAVE_ROOT:
       return v > .5 ? "On" : "Off";
     default: return PARAMS[id].step ? String(Math.round(v)) : v.toFixed(2);
   }
@@ -209,19 +206,21 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01 } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
   const pat = ANCHOR[state[P.ANCHOR_PATTERN]];
   const shp = SHAPES[state[P.MOVEMENT_SHAPE]];
   const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
-  // Rotate and Shift are retired; the wave sits where the pattern puts it.
-  const shift = 0;
-  // renderSequence() re-runs whenever the loop counter changes, so the picture
-  // walks along with what you are hearing.
-  const baseRot = 0;
-  const rot = baseRot + driftOffset();
+  // Rotate's walk moves the Waves; each row's Shift moves that row on from
+  // there. renderSequence() re-runs whenever the loop counter changes, so the
+  // picture walks along with what you are hearing.
+  const rot = driftOffset();
+  // Shift, per row: Waves high, mid, low (by slot 2, 1, 0) and the Anchor.
+  const shiftRow = [Math.round(effective(P.SHIFT_LOW)), Math.round(effective(P.SHIFT_MID)),
+                    Math.round(effective(P.SHIFT_HIGH))];
+  const shiftA = Math.round(effective(P.SHIFT_ANCHOR));
   // Wrapped into [0, steps) so rotation is a true carousel, matching
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
@@ -235,7 +234,11 @@ function buildSequence(){
   // with the 32-step span, so the eight land on eight different rotations.
   // The preview never advances per loop, so this is the variant alone,
   // matching the engine with loopCount at 0.
-  const phase = Math.round(state[P.SEED]) * 5;
+  // The variant the engine plays (Arpeggiator::stepSequencer): the Seed, plus
+  // the loop count when Randoms is Evolve.
+  const variant = Math.round(state[P.SEED])
+                + (state[P.REROLL_PER_LOOP] > 0.5 ? Math.max(0, playLoop) % 4096 : 0);
+  const phase = variant * 5;
   const mutes = effective(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
   const rOct = state[P.RAND_OCTAVE], oRange = Math.round(state[P.SPREAD]);
@@ -245,126 +248,121 @@ function buildSequence(){
   // hash streams, so the picture is a true sample of what sounds.
   const baseVel = Math.max(1, Math.min(127, state[P.VELOCITY]));
   const rVel = state[P.RAND_VELOCITY], rLen = state[P.RAND_LENGTH];
-  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] - 0.5;
+  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] * 0.5;   // 100% = half a step, as Shoal
 
 
   // Run the full 32 columns: the steps past the length are the loop
   // continuing, drawn behind the half-transparent tail so you can see
   // what extending the pattern would give you.
-  for (let s = 0; s < COLS; s++){
-    // Mutes never removes a step from the picture: a muted note is drawn in
-    // place as an outline, so the figure holds still as you turn the knob.
-    // Which steps EXIST is Hits' decision, and that one does add and remove.
-    const anchorPlays = true;
-
-    // The wave's own place on the carousel: its rotation, plus whatever Drift
-    // has walked it to by now, wrapped back round.
-    //
-    // Everything is keyed to the full 32-column grid, never to Steps. Steps
-    // decides where the loop ends and nothing else, so dragging the handle
-    // cannot move a note -- it only moves where the pattern comes round.
-    const g = wrapStep(s - rot, COLS);
-    const wavePlays = true;
-
-    // Rolls are a wave control: the Anchor always fires once. Keyed on the
-    // wave's rotated step so a roll travels with the phrase.
-    // 2 or 4 only: a step split in three lands off every subdivision the rest
-    // of the pattern uses, so a stray triplet reads as a mistake.
-    const rolls = () => 1;   // Divide retired: every step fires exactly once
-    const nA = 1, nM = rolls(g);
-
-    // Mirrors ModifierEngine::octaveJump exactly: Euclid over the 32-step span
-    // for WHICH steps are thrown, a nested Euclid for which go two octaves, and
-    // alternating direction. Keyed on the wave's step so the jumps travel with
-    // the phrase, and rotated by the Seed.
-    const gj = g;
+  // One Waves note, as the figure has it at rotated step g: whether a hit sits
+  // there, its rank, whether Mutes took it, its slot (row) and its octave
+  // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
+  const hits = Math.round(dens * COLS);
+  function waveAt(g){
+    // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
+    // grid allows. Nothing to do with the Seed; this is arithmetic.
+    const onGrid = hits > 0 && (hits >= COLS || (g * hits) % COLS < hits);
+    if (!onGrid) return null;
+    // Everything a wave note IS keys on this rank: its pitch, its octave throw,
+    // its Random velocity and length. So the Nth note stays the Nth note, with
+    // all of it, as Hits and Shift move. At full Hits the rank is the step.
+    const rank = Math.floor(g * hits / COLS);
+    // Mutes: m of the k hits, NESTED over the hits themselves (more Mutes only adds rests). The
+    // queue counts from the LAST hit and skips the first, so the downbeat
+    // never goes. A muted note is drawn in place, hollow: it keeps
+    // its slot, so a mute is a rest in the phrase, not a reorder.
+    let muted = false;
+    if (mutes > 0 && hits > 1){
+      // fround: the engine holds Mutes as a float and rounds float*100.
+      const m = shareOf(Math.round(Math.fround(mutes) * 100), hits);
+      if (m > 0 && nestedMuted(m, hits, rank)) muted = true;
+    }
+    // The Nth hit plays the shape's Nth slot.
+    let e = rank % shp.length; if (e < 0) e += shp.length;
+    const slot = shp[e] % 3;
+    // Octave throw, mirroring ModifierEngine::octaveJump: cumulative. Every
+    // note has a fixed place in the nested queue (Seabed.nestedPlace) over the hits
+    // (rotated by the Seed phase); Spread throws the first m, and up/down and
+    // +/-1/+/-2 follow the place. Turning Spread up only adds throws.
     let jump = 0;
     if (oRange > 0 && rOct > 0){
-      const SPAN = 32;
-      // Full Spread is an even share of every band, home included: a third
-      // each at +/-2, half and half at +/-1. So the ceiling on thrown steps is
-      // range/(range+1) of the span, not all of it.
-      const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
-      const kk = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
-      if (kk > 0){
-        const i = wrapStep(gj + phase, SPAN);
-        if ((i * kk) % SPAN < kk){
-          const idx = Math.floor((i * kk) / SPAN);
-          // How far and which way come off the same even sequences Velocity
-          // and Length use. Anything modular here resonates with the wave's
-          // own ladder -- a 4-cycle by rank put every +2 on one rung, and made
-          // +/-2 span NARROWER than +/-1. An irrational slope cannot.
-          const band = (oRange >= 2 && weyl01(WEYL_B, idx) < 0.5) ? 2 : 1;
-          jump = (weyl01(WEYL_A, idx) < 0.5) ? band : -band;
+      const SPAN = Math.min(hits, COLS);
+      const maxThrown = Math.floor(SPAN / 2);  // full Spread throws half, reads 50%
+      const m = Math.max(0, Math.min(maxThrown, Math.round(Math.fround(rOct) * maxThrown)));
+      if (m > 0){
+        const place = nestedPlace(rank + phase, SPAN);
+        if (place < m){
+          const band = (oRange >= 2 && Math.floor(place / 2) % 2 === 1) ? 2 : 1;
+          jump = place % 2 === 0 ? band : -band;
         }
       }
     }
+    return { rank, muted, slot, jump };
+  }
 
-    const push = (tone, voice, muted) => {
-      const n = voice === "a" ? nA : nM;
-      for (let r = 0; r < n; r++){
-        // A ratchet is rhythm only: repeats restrike the same pitch.
-        // Octave Jump moves Movement only; the Anchor holds its register.
-        const j = voice === "m" ? jump : 0;
-        const k = (s * 61 + r * 7 + 1) >>> 0;
-        // The engine's weyl01 index: consecutive steps consecutive, ratchet
-        // repeats offset by a stride within the same sequence.
-        // The wave's Voices values ride its rotated step g, like its pitch and
-        // octave jump, so Rotate moves a note with its length and velocity.
-        // The Anchor does not rotate and keeps its cell. Humanise is Feel and
-        // stays on the grid, like swing. Mirrors Arpeggiator::stepSequencer.
-        const wi = (voice === "m" ? g : s) + phase + r * 13;
-        const ti = s + phase + r * 13;
-        ev.push({
-          step:s, tone, jump:j, voice, slot:r, slots:n,
-          vel:    Math.max(1, Math.min(127, baseVel +
-                    (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
-          lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
-          nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
-                  + (s % 2 === 1 ? swing : 0),
-          // Mutes is a wave control, so the Anchor is never muted.
-          muted:  voice === "a" ? false : !!muted,
-          live:   s < steps,
-          plays:  voice === "a" ? anchorPlays : wavePlays
-        });
+  // Swing and Humanise for a note starting at column c: how far it lands
+  // after the column line, in columns. The same as each note's own nudge.
+  const nudgeAt = c => (rTim > 0 ? weyl01(WEYL_A, c + phase + (1 << 20)) * rTim * 0.33 : 0)
+                      + (c % 2 === 1 ? swing : 0);
+  const push = (s, tone, voice, key, jump, muted) => {
+    // key: the index the note's own Notes values ride -- the Anchor's shifted
+    // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
+    // note's length and velocity with it. Humanise is Feel and stays on the
+    // grid, like swing. Mirrors Arpeggiator::stepSequencer.
+    const wi = key + phase;
+    const ti = s + phase;
+    ev.push({
+      step:s, tone, jump, voice, slot:0, slots:1,
+      vel:    Math.max(1, Math.min(127, baseVel +
+                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
+      lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
+      // The engine's draw for Random Length, -1..1, and the amount; the
+      // renderer quantises them exactly as Arpeggiator::stepSequencer does.
+      lenH:   rLen > 0 ? weyl01(WEYL_B, wi) * 2 - 1 : undefined, rLen,
+      nudge:  (rTim > 0 ? weyl01(WEYL_A, ti + (1 << 20)) * rTim * 0.33 : 0)   /* engine's weylTiming */
+              + (s % 2 === 1 ? swing : 0),
+      muted:  !!muted,
+      live:   s < steps,
+      plays:  true
+    });
+  };
+
+  // Run the full 32 columns: the steps past the length are the loop
+  // continuing, drawn behind the half-transparent tail so you can see
+  // what extending the pattern would give you. Everything is keyed to the full
+  // 32-column grid, never to Steps, so dragging the handle cannot move a note.
+  for (let s = 0; s < COLS; s++){
+    // The Anchor's own Shift slides its pattern along the grid.
+    const aStep = wrapStep(s - shiftA, COLS);
+    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false);
+
+    if (!moveOn) continue;
+    // Each row asks the figure what it would have played rowShift steps ago,
+    // on top of Rotate's walk, and keeps the answer only if it was that row's
+    // note. Rows are lanes: every row plays its own notes, so shifting one
+    // never touches another. Mirrors MovementEngine::collectRows.
+    // (The engine also drops a lower row's note that lands on the very key a
+    // higher row strikes on the same step -- possible only when a Spread throw
+    // meets a shifted row. Which keys the rows are depends on the chord held,
+    // which the graph does not know, so it draws both.)
+    for (let t = 2; t >= 0; t--){
+      const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
+      if (!w || w.slot !== t) continue;
+      push(s, t, "m", w.rank, w.jump, w.muted);
+      // Where this note's own figure -- the whole Waves figure at this row's
+      // Shift -- plays its next note, in any row. The note ends there, as it
+      // always has, and then moves with its row, so no other row's Shift can
+      // change its length. Mirrors waveNextStart in Arpeggiator::stepSequencer.
+      let cut = 100, grid = 100;
+      for (let c = s + 1; c < COLS; c++){
+        const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
+        if (!nx || nx.muted) continue;
+        cut = (c + nudgeAt(c)) * (100 / COLS);
+        grid = c * (100 / COLS);     // the same, on the grid (waveNextGrid)
+        break;
       }
-    };
-
-    if (anchorOn && pat[s % 16] >= 0) push(0, "a");
-
-    // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
-    // grid allows. Nothing to do with the Seed; this is arithmetic.
-    const hits = Math.round(dens * COLS);
-    const onGrid = hits > 0 && (hits >= COLS || (g * hits) % COLS < hits);
-
-    // Mutes, also mirroring movement.cpp: m of the k hits, spread Euclidean
-    // across the hits themselves. The rank of this step among the sounding ones
-    // is the same Bresenham tally read as a count. The +1 phase puts the hole at
-    // the END of each group, so the downbeat is not the first thing to go.
-    //
-    // Kept SEPARATE from the gate above, because the two mean different things
-    // to the picture. A step Hits never placed has no note at all. A step Mutes
-    // dropped still has one -- it is simply not sounding -- so it is drawn in
-    // place, hollow.
-    //
-    // Removing them outright was the mistake. The wave's pitch comes from its
-    // contour, which repeats every few steps, so deleting every fourth note
-    // leaves a DIFFERENT subset of the contour visible: the survivors keep
-    // their pitches and their columns, but the line you read across the top of
-    // them changes shape, and the whole pattern looks shuffled. Exactly the
-    // illusion Rotate produced when the old Skip was cutting most of the notes.
-    // Drawing the holes in place makes it plain that nothing moved.
-    let muted = false;
-    if (onGrid && mutes > 0 && hits > 1){
-      const m = Math.max(0, Math.min(hits - 1, Math.round(mutes * (hits - 1))));
-      if (m > 0 && (((g * hits / COLS | 0) + 1) * m) % hits < m) muted = true;
-    }
-    if (moveOn && onGrid){
-      let e = g % shp.length; if (e < 0) e += shp.length;
-      // Shift is Rotate's other axis: Rotate slides the shape along time, Shift
-      // slides it up and down the three slots, so the contour moves as a body.
-      let slot = (shp[e] + shift) % 3; if (slot < 0) slot += 3;
-      push(slot, "m", muted);
+      ev[ev.length - 1].cutAt = cut;
+      ev[ev.length - 1].gridAt = grid;
     }
   }
   return ev;
@@ -393,9 +391,13 @@ function setPlayhead(step, loop, drift){
     lastStepAt = now;
   }
   if (drift !== undefined && drift !== playDrift){ playDrift = drift; redraw = true; }
-  // The loop counter no longer changes anything that is drawn -- Skip is fixed
-  // per Seed now -- so turning over a loop is not on its own a reason to redraw.
-  if (loop !== undefined) playLoop = loop;
+  // With Randoms on Evolve each loop plays the next variant (Spread, Random
+  // velocity and length all rotate), so a new loop is a new picture. The graph
+  // used to ignore it and drew loop 0 for ever while the throws moved.
+  if (loop !== undefined && loop !== playLoop){
+    playLoop = loop;
+    if (state[P.REROLL_PER_LOOP] > 0.5) redraw = true;
+  }
   // Rotate's short cycles advance INSIDE a loop, and the graph only ever
   // redrew when the loop turned -- so at 1/4 and 1/2 the picture sat still
   // while the sound moved, and the two looked out of sync. Watch the offset
@@ -485,8 +487,10 @@ function ladderRow(e){
 function jumpClass(j){
   return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
 }
+/* The distance only: which way it went is the bar on the note's edge
+   (Brian, 2026-12-10). */
 function jumpLabel(j){
-  return j === 0 ? "" : (j > 0 ? "+" : "\u2212") + Math.abs(j);
+  return j === 0 ? "" : String(Math.abs(j));
 }
 
 // One line per step, at exactly the position a note on that step will take.
@@ -505,6 +509,56 @@ function gridLines(){
   return out;
 }
 
+/* A row's Shift readout, in the right gutter. Mirrors Shoal's makeDrag: drag
+   up or down (shift for fine), arrow keys step it, double-click puts it back
+   to 0. Signed, so the direction reads at a glance. */
+function shiftReadout(id, label){
+  const p = PARAMS[id];
+  const sg = document.createElement("div"); sg.className = "lsig";
+  const el = document.createElement("span");
+  el.className = "q q-rot drag sb-scrub";
+  el.setAttribute("aria-label", label + " shift");
+  el.setAttribute("spellcheck", "false");
+  el.tabIndex = 0;
+  el.setAttribute("role", "slider");
+  el.setAttribute("aria-valuemin", p.min);
+  el.setAttribute("aria-valuemax", p.max);
+  const paint = v => {
+    v = Math.round(v);
+    el.textContent = (v > 0 ? "+" : "") + v;
+    el.classList.toggle("zero", v === 0);
+    el.setAttribute("aria-valuenow", v);
+  };
+  el.addEventListener("pointerdown", e => {
+    e.stopPropagation(); e.preventDefault();
+    const y0 = e.clientY, v0 = state[id];
+    Swell.send({type:"gestureBegin", id});
+    const move = ev => setValue(id, Math.round(v0 + (y0 - ev.clientY) / (ev.shiftKey ? 40 : 10)));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      Swell.send({type:"gestureEnd", id});
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+  el.addEventListener("dblclick", e => {
+    e.stopPropagation(); e.preventDefault();
+    gesture(id, () => setValue(id, p.def));
+  });
+  el.addEventListener("keydown", e => {
+    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
+  });
+  hostMenu(el, id);
+  paint(state[id]); onChange(id, paint);
+  sg.appendChild(el);
+  return sg;
+}
+const ROW_SHIFT = [P.SHIFT_LOW, P.SHIFT_MID, P.SHIFT_HIGH];   // by slot
+
 function buildLanes(){
   const host = document.getElementById("lanes");
   host.innerHTML = "";
@@ -513,6 +567,8 @@ function buildLanes(){
     row.className = "lane";
     row.innerHTML = '<div class="lname">' + GLYPH_M + '<span>' + L.label
       + '</span></div><div class="ltrack">' + gridLines() + '</div>';
+    // Every row has its own Shift in the right gutter, as every Shoal lane does.
+    row.appendChild(shiftReadout(ROW_SHIFT[L.tone], L.label));
     host.appendChild(row);
   });
   // The Anchor owns the bottom rung and nothing else can reach it. Its mark
@@ -521,6 +577,7 @@ function buildLanes(){
   row.className = "lane band-start anchor-lane";
   row.innerHTML = '<div class="lname">' + GLYPH_A + '</div>'
     + '<div class="ltrack">' + gridLines() + '</div>';
+  row.appendChild(shiftReadout(P.SHIFT_ANCHOR, "Anchor"));
   host.appendChild(row);
 }
 
@@ -543,10 +600,22 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
-  ["a", "m"].forEach(voice => {
-    const own = ev.filter(x => x.voice === voice)
-                  .sort((x, y) => leftOf(x) - leftOf(y));
-    own.forEach((x, k) => nextOn.set(x, k + 1 < own.length ? leftOf(own[k + 1]) : 100));
+  // Only a SOUNDING note cuts. A muted note plays nothing in the engine, so it
+  // cannot end the note before it; counting it here cut notes short in front
+  // of every mute. Each note, sounding or not, is drawn up to
+  // the next sounding note after it.
+  //
+  //
+  // The Anchor is one line: a note ends where its next sounding note starts.
+  // A Waves note ends where its own row's figure plays next (cutAt, worked out
+  // in buildSequence), so another row's Shift never changes its length.
+  const anchors = ev.filter(x => x.voice === "a" && !x.muted)
+                    .sort((x, y) => leftOf(x) - leftOf(y));
+  ev.forEach(x => {
+    if (x.voice === "m"){ nextOn.set(x, x.cutAt === undefined ? 100 : x.cutAt); return; }
+    const lx = leftOf(x);
+    const nx = anchors.find(y => y !== x && leftOf(y) > lx + 1e-9);
+    nextOn.set(x, nx ? leftOf(nx) : 100);
   });
 
   ev.forEach(e => {
@@ -565,8 +634,18 @@ function renderSequence(){
     // can see a note's length is here.
     // Not for ratchets: their notes are a fraction of a slot, all shorter than
     // the quantum, so rounding would stretch every one to the same length.
-    const lenSteps = e.slots > 1 ? lenCap * e.lenMul
-                   : Math.max(0.25, Math.round(lenCap * e.lenMul / 0.25) * 0.25);
+    // The engine's own arithmetic: the random range is counted in quarter-steps
+    // with a floor of one, so even a small Random moves a note by a quarter.
+    // Scaling the length and then rounding (what this did) rounded small
+    // Randoms back to nothing, so the graph and the engine drew different notes.
+    let lenSteps;
+    if (e.slots > 1) lenSteps = lenCap * e.lenMul;
+    else if (e.lenH === undefined) lenSteps = lenCap;
+    else {
+      const range = Math.max(1, lenCap * e.rLen * 0.75 / 0.25);
+      const q = Math.round(lenCap / 0.25) + Math.round(e.lenH * range);
+      lenSteps = Math.max(1, q) * 0.25;
+    }
     const left = (e.step + e.slot / e.slots) * w + e.nudge * slotW;
     if (left >= 100) return;
     const n = document.createElement("div");
@@ -606,7 +685,11 @@ function renderSequence(){
     // Length 2. The height is half a cell, so a full step is still exactly
     // twice as wide as tall; longer notes are out by that one hairline, which
     // is the line itself.
-    const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
+    // A Waves note's length is capped on the GRID, at the gap to its line's
+    // next note, so Swing and Humanise never stretch or shrink it by moving a
+    // neighbour; it still stops where that neighbour really starts.
+    const gridCap = e.gridAt === undefined ? 100 : e.gridAt - e.step * w;
+    const drawnW = Math.min(unitW * lenSteps, gridCap, untilStolen, 100 - left);
     // The hairline comes off ONCE, at the end, so every note ends exactly on a
     // column line and the space to the next one is that line, whatever the
     // length. Scaling the hairline with the length instead made the gap after
@@ -647,7 +730,11 @@ function renderSequence(){
     // total contrast than before, but spent across the range people actually
     // use rather than on separating 1 from 5.
     const vel01 = Math.max(0, Math.min(1, e.vel / 127));
-    n.style.opacity = (0.35 + 0.65 * vel01).toFixed(3);
+    // Floored at 3:1 against the lane (WCAG 1.4.11): velocity 1 was about 2:1.
+    // The lowest opacity that clears it on --sunk, per colour; louder notes
+    // are untouched. seabed/tools/contrast.py derives both numbers.
+    const floor = e.voice === "a" ? 0.537 : 0.480;
+    n.style.opacity = Math.max(floor, 0.35 + 0.65 * vel01).toFixed(3);
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
@@ -678,42 +765,26 @@ function renderSequence(){
 /* The ruler is built once and only updated in place. Rebuilding it on every
    value change tore the handle out of the DOM mid-drag, which dropped pointer
    capture -- that is what made dragging Steps feel like it was catching. */
-let ticks = [], tickStride = 0;
+let ticks = [];
 function buildRuler(){
-  document.getElementById("ruler").appendChild(handle);
+  const ruler = document.getElementById("ruler"), w = 100 / COLS;
+  ruler.appendChild(handle);
+  // Counted 1 2 3 4 ..., the same as Shoal (Seabed.rulerLabel). It used to
+  // read bar.beat from Rate and Division, which moved the ticks and renamed
+  // them whenever the rate changed; a plain count stays put.
+  for (let s = 0; s < COLS; s += Seabed.RULER_EVERY){
+    const t = document.createElement("div");
+    t.className = "tick"; t.style.left = (s * w) + "%";
+    t.dataset.step = s;
+    t.textContent = Seabed.rulerLabel(s);
+    ruler.insertBefore(t, handle);
+    ticks.push(t);
+  }
   updateRuler();
 }
 function updateRuler(){
-  const ruler = document.getElementById("ruler");
   const steps = state[P.STEPS], w = 100 / COLS;
-
-  // Rate and Division cannot move notes on a pattern grid, but they do decide
-  // how long a step lasts -- so they retitle the axis in bars and beats. Ticks
-  // are placed on beat boundaries, otherwise a fixed 4-step spacing lands
-  // between beats at triplet rates and the labels repeat.
-  const perBeat = Math.max(1, Math.round(0.25 / (state[P.RATE] *
-                    [1, 2/3, 3/2][Math.round(state[P.DIVISION])])));
-  const stride = perBeat * Math.max(1, Math.round(COLS / (perBeat * 8)));
-
-  if (stride !== tickStride){
-    tickStride = stride;
-    ticks.forEach(t => t.remove());
-    ticks = [];
-    for (let s = 0; s < COLS; s += stride){
-      const t = document.createElement("div");
-      t.className = "tick"; t.style.left = (s * w) + "%";
-      t.dataset.step = s;
-      ruler.insertBefore(t, handle);
-      ticks.push(t);
-    }
-  }
-
-  ticks.forEach(t => {
-    const s = +t.dataset.step;
-    t.classList.toggle("dim", s >= steps);
-    const beat = Math.floor(s / perBeat);
-    t.textContent = (Math.floor(beat / 4) + 1) + "." + (beat % 4 + 1);
-  });
+  ticks.forEach(t => t.classList.toggle("dim", +t.dataset.step >= steps));
   handle.style.left = (steps * w) + "%";
   // Kept in step with the position, so the value a screen reader reports is the
   // one on screen rather than whatever it was when the handle was built.
@@ -800,6 +871,7 @@ function makeKnob(host, id, label, tint){
   wrap.append(lab, svg, val); host.appendChild(wrap);
 
   const bipolar = p.min < 0 && p.max > 0;
+  const widest = [fmt(id, p.min), fmt(id, p.max)].sort((a, b) => b.length - a.length)[0];
   function draw(v){
     const n = (v - p.min) / (p.max - p.min), a = A0 + n * (A1 - A0);
     if (bipolar){
@@ -809,7 +881,7 @@ function makeKnob(host, id, label, tint){
     } else arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), widest);
     svg.setAttribute("aria-valuenow", v); svg.setAttribute("aria-valuetext", fmt(id, v));
     drawMod(v);
   }
@@ -877,7 +949,7 @@ function makeMini(host, id, label){
       const lo = Math.min(n, .5), hi = Math.max(n, .5);
       fill.style.left = (lo * 100) + "%"; fill.style.width = ((hi - lo) * 100) + "%";
     } else { fill.style.left = "0%"; fill.style.width = (n * 100) + "%"; }
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), fmt(id, p.max));
     track.setAttribute("aria-valuetext", fmt(id, v));
   }
   draw(state[id]); onChange(id, draw);
@@ -930,7 +1002,7 @@ function makeSeg(host, id, labels, values){
   hostMenu(box, id);            // the gaps between the buttons count too
   const btns = labels.map((L, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = L;
+    b.type = "button"; b.textContent = L; b.dataset.label = L;
     b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
     hostMenu(b, id);
     box.appendChild(b); return b;
@@ -1080,16 +1152,14 @@ function makePicker(gridEl, banksEl, id, total, perBank, thumb, data, tag){
 let DESIGN_H = 479;
 let sizeCtl = null;
 
-/* The picker's shape is a setting, so it is built through a function that can
-   run again. 4x3 is twelve to a bank in four banks; 4x2 is eight in six, and
-   costs the chassis one 33px cell plus the 8px gap above it. */
+/* The picker's shape: six banks of eight, in two rows of four. There used to
+   be a second layout (four banks of twelve, a taller window) chosen in the
+   settings menu; it went, because nobody chose it over this one. Kept as a
+   table so the shape is stated in one place. */
 const PICKER_LAYOUTS = {
-  "4x3": { rows: 3, perBank: 12, height: 520 },
   "4x2": { rows: 2, perBank:  8, height: 479 },
 };
-// 4x2 by default -- six banks of eight -- as chosen after seeing both. The
-// window is 41px shorter for it, which is one picker row and the gap above it.
-let pickerLayout = "4x2";
+const pickerLayout = "4x2";
 
 function buildPickers(){
   const L = PICKER_LAYOUTS[pickerLayout];
@@ -1105,15 +1175,6 @@ function buildPickers(){
   document.getElementById("plugin").style.height = L.height + "px";
   DESIGN_H = L.height;
   fit();
-}
-
-function setPickerLayout(name){
-  if (!PICKER_LAYOUTS[name] || name === pickerLayout) return;
-  pickerLayout = name;
-  buildPickers();
-  // Ask the host for a window of the new shape. It owns the window and may
-  // refuse, in which case the page simply scales into whatever it has.
-  Swell.send({ type:"designheight", h: PICKER_LAYOUTS[name].height });
 }
 
 /* Declared HERE, not beside the call that builds the pickers. buildSize() runs
@@ -1282,13 +1343,13 @@ makeKnob(document.getElementById("k-cycle"), P.WAVE_CYCLE,     "Cycle",   "var(-
 })();
 
 // Each base value sits beside the chance that varies it.
-makeKnob(document.getElementById("k-len"),    P.NOTE_LENGTH,   "Length",   "var(--ink)");
-makeKnob(document.getElementById("k-rlen"),   P.RAND_LENGTH,   "Random",   "var(--ink-dim)");
-makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(--ink)");
-makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--ink-dim)");
+makeKnob(document.getElementById("k-len"),    P.NOTE_LENGTH,   "Length",   "var(--both)");
+makeKnob(document.getElementById("k-rlen"),   P.RAND_LENGTH,   "Random",   "var(--both)");
+makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(--both)");
+makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--both)");
 
-makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--ink)");
-makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--ink)");
+makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--move)");
+makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--move)");
 // Spread has no range to throw into while Octaves reads Normal.
 (function(){
   const cell = document.getElementById("k-roct").querySelector(".ctl");
@@ -1300,64 +1361,7 @@ makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(-
 
 makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_STEPS);
 makeSeg (document.getElementById("s-div"),    P.DIVISION, DIV_NAMES,   [0,1,2]);
-makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Human", "var(--ink)");
-
-/* Re-roll Random Seed: click the dice for another arrangement of every chance
-   in the plugin, or drag it to walk through them in order so one you liked is
-   reachable again. Named for what it actually moves -- the seed behind Skip,
-   the two Randoms, Human and Spread -- and not for the knobs, which it leaves
-   exactly where you set them. */
-/* Seed: which of the eight variants is playing.
-
-   This was a dice, and a dice was the right gesture when the seed indexed 64
-   unrelated scatterings -- you threw it and got something else. It is a
-   rotation now, so there is an ORDER to walk, and stepping through it is the
-   useful move rather than the hidden one. The number sits between its arrows,
-   which is the whole control: where you are, and the way to either side. */
-function buildSeed(host){
-  const f = document.createElement("div"); f.className = "field";
-  const l = document.createElement("div"); l.className = "clabel";
-  l.textContent = "Seed";
-  f.appendChild(l);
-
-  const row = document.createElement("div"); row.className = "stepper";
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Seed");
-  hostMenu(row, P.SEED);
-
-  const COUNT = 8;
-  const stepBy = d => gesture(P.SEED, () =>
-    setValue(P.SEED, (Math.round(state[P.SEED]) + d + COUNT) % COUNT));
-
-  const arrow = (glyph, delta, label) => {
-    const box = document.createElement("div"); box.className = "seg";
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = glyph;
-    b.setAttribute("aria-label", label);
-    b.addEventListener("click", () => stepBy(delta));
-    hostMenu(b, P.SEED);
-    box.appendChild(b); row.appendChild(box);
-  };
-
-  const val = document.createElement("div"); val.className = "cval";
-  hostMenu(val, P.SEED);
-
-  arrow("‹", -1, "Previous seed");
-  row.appendChild(val);
-  arrow("›", +1, "Next seed");
-
-  f.appendChild(row);
-  host.appendChild(f);
-
-  const draw = v => {
-    val.textContent = String(Math.round(v) + 1);
-    row.setAttribute("aria-valuenow", Math.round(v) + 1);
-    row.setAttribute("aria-valuemin", 1);
-    row.setAttribute("aria-valuemax", COUNT);
-  };
-  draw(state[P.SEED]); onChange(P.SEED, draw);
-  return f;
-}
+makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--both)");
 
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
@@ -1372,104 +1376,83 @@ function buildSeed(host){
    four steps starting at the design size, which is too coarse and has nothing
    to say to a laptop screen; the shared ladder runs 50% to 400%. */
 function buildSize(host){
-  const l = document.createElement("div");
-  l.className = "clabel"; l.textContent = "Size";
-  host.appendChild(l);
-  sizeCtl = Seabed.Size.build(host, scale => Swell.send({type:"resize", scale}), 100);
+  const size = Seabed.settingsField(host, null);   // the section is "Interface Size"
+  sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
   sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
-
-  /* Banks: how the 48 patterns are dealt out, and therefore how tall the
-     window is. Four rows of three is twelve to a bank; two rows is eight in
-     six banks and a chassis 41px shorter. */
-  const l2 = document.createElement("div");
-  l2.className = "clabel"; l2.textContent = "Banks";
-  l2.style.marginTop = "8px";
-  host.appendChild(l2);
-  const wrap = document.createElement("div");
-  host.appendChild(wrap);
-  const seg = document.createElement("div"); seg.className = "seg";
-  [["4x3","4 x 12"],["4x2","6 x 8"]].forEach(([key, label]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label;
-    b.setAttribute("aria-pressed", String(key === pickerLayout));
-    b.addEventListener("click", () => {
-      [...seg.children].forEach(c => c.setAttribute("aria-pressed", "false"));
-      b.setAttribute("aria-pressed", "true");
-      setPickerLayout(key);
-    });
-    seg.appendChild(b);
-  });
-  wrap.appendChild(seg);
 }
 
-/* Settings menu: the switches that are set once and then left alone.
-   Grouped, because they answer three unrelated questions -- what restarts the
-   pattern, what re-rolls the chance decisions, and how notes are tuned. */
+/* Start: Retrigger and Sync to Song as the one question they answer together,
+   which is where the pattern starts. While the song plays with Sync on,
+   Retrigger did nothing, so two switches described three behaviours:
+
+     Song      Sync on,  Retrigger on   the pattern follows the host's bar
+     Chord     Sync off, Retrigger on   every new chord starts at step 1
+     Continue  Sync off, Retrigger off  it picks up where it stopped
+
+   Both stay parameters, so automation and old projects keep working. The one
+   combination this leaves out (Sync on, Retrigger off) only differs while the
+   transport is stopped; it shows as Song with a dot. */
+function buildStart(host){
+  const f = Seabed.settingsField(host, null);   // the only Playback setting: no label
+  const MODES = [["Song",1,1],["Chord",0,1],["Continue",0,0]];
+  const seg = document.createElement("div"); seg.className = "seg";
+  seg.setAttribute("role", "group");
+  hostMenu(seg, P.SYNC_TO_SONG);
+  const btns = MODES.map(([label, sync, retrig]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    // Both in one gesture pair, so a host records one change, not two.
+    b.addEventListener("click", () => {
+      Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
+      Swell.send({type:"gestureBegin", id:P.RETRIG});
+      setValue(P.SYNC_TO_SONG, sync);
+      setValue(P.RETRIG, retrig);
+      Swell.send({type:"gestureEnd", id:P.RETRIG});
+      Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
+    });
+    hostMenu(b, P.SYNC_TO_SONG);
+    seg.appendChild(b); return b;
+  });
+  f.appendChild(seg);
+  const hint = document.createElement("div"); hint.className = "mhint";
+  hint.textContent = "Song follows the host's bar. Chord starts each new chord at step 1. Continue picks up where it stopped.";
+  host.appendChild(hint);
+
+  const draw = () => {
+    const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
+    const at = sync ? 0 : (retrig ? 1 : 2);
+    btns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at)));
+    btns[0].classList.toggle("mixed", sync && !retrig);
+  };
+  draw(); onChange(P.SYNC_TO_SONG, draw); onChange(P.RETRIG, draw);
+}
+
+/* Settings menu: what you set once and leave. The same sections in the same
+   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version -- built
+   from seabed's helpers so the two menus cannot drift apart. Anything that
+   changes the music belongs on the main panel instead; Seed left for that
+   reason, and Randoms stays here only because it is set per song, not per
+   pattern. */
 (function(){
   const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
 
-  const group = () => {
-    const g = document.createElement("div");
-    g.className = "mgroup";
-    menu.appendChild(g);
-    return g;
-  };
-  const toggle = (host, id, label, names) => {
-    const f = document.createElement("div"); f.className = "field";
-    const l = document.createElement("div"); l.className = "clabel"; l.textContent = label;
-    f.append(l); host.appendChild(f);
-    // Values follow the names, so a three-way reads 0,1,2 rather than being
-    // clipped to the two this helper started life assuming.
-    const labels = names || ["Off","On"];
-    makeSeg(f, id, labels, labels.map((_, i) => i));
-    return f;
-  };
+  const play = Seabed.settingsGroup("Playback");
+  buildStart(play);
+  // Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each
+  // new Swell picks its own seed instead, and a new variation every loop is
+  // not the spirit of the plugin. The parameter stays, hidden, so old
+  // projects set to Evolve still play as saved.
 
-  // Naming the groups rather than only ruling between them. One heading on the
-  // Distribution group alone would have read as a stray label, so all four are
-  // named -- the rules were already dividing the menu into sections, and this
-  // only says what the sections are.
-  const heading = (host, text) => {
-    const h = document.createElement("div");
-    h.className = "mtitle"; h.textContent = text;
-    host.appendChild(h);
-  };
-
-  // What restarts the pattern from step 1 when a new chord arrives.
-  const g1 = group();
-  heading(g1, "Trigger");
-  toggle(g1, P.RETRIG,       "Retrigger");
-  toggle(g1, P.SYNC_TO_SONG, "Sync to Song");
-
-  // Distribution: which variant of the chance figures is playing, and whether
-  // it stays put. Both controls are the same idea from opposite ends -- one
-  // picks where to start, the other decides whether it moves on.
-  // Named for the maths, because the maths is the point: nothing in this
-  // group is random. Seed picks which of eight rotations of one Weyl walk is
-  // playing; "New seed" advances to the next one each loop. It was called
-  // "Rotate", which collided with the Motion panel's Rotate -- two controls
-  // with one name, doing different things, in the same window.
-  const g2 = group();
-  heading(g2, "Weyl Distribution");
-  const pair = document.createElement("div"); pair.className = "pair";
-  g2.appendChild(pair);
-  toggle(pair, P.REROLL_PER_LOOP, "New seed");
-  buildSeed(pair);
-
-  // How the interface is drawn. Cosmetic only -- the engine never reads it.
-  const g3 = group();
-  heading(g3, "Interface");
-  toggle(g3, P.APPEARANCE, "Appearance", ["System","Light","Dark"]);
-  buildSize(g3);
-
-  // Tuning, on its own -- it has nothing to do with any of the above.
-  const g4 = group();
-  heading(g4, "Tuning");
-  const mts = toggle(g4, P.MTS_ENABLE, "MTS-ESP Tuning");
+  const tune = Seabed.settingsGroup("MTS-ESP");
+  const mts = Seabed.settingsField(tune, null);
+  makeSeg(mts, P.MTS_ENABLE, ["Off","On"], [0,1]);
   const st = document.createElement("div");
   st.className = "clabel"; st.id = "mts-status";
   mts.appendChild(st);
   setTuning(0);
+
+  const look = Seabed.settingsGroup("Interface Size");
+  buildSize(look);
 
   const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
   gear.addEventListener("click", e => {
@@ -1480,11 +1463,11 @@ function buildSize(host){
   document.addEventListener("click", e => { if (!menu.contains(e.target)) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
 })();
-makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--ink)");
+makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
 
 buildPickers();
 
-[P.RATE, P.DIVISION, P.STEPS].forEach(id => onChange(id, updateRuler));
+onChange(P.STEPS, updateRuler);
 buildRuler();
 /* A tiny left-pointing arrow sitting in the gap between each Random knob and
    the value it varies. Positioned from the measured cells so it stays put
@@ -1531,20 +1514,12 @@ document.getElementById("hg-pos").innerHTML = GLYPH_M;
 document.getElementById("hg-mot").innerHTML = GLYPH_M;
 document.getElementById("hg-rng").innerHTML = GLYPH_M;
 
-/* Appearance is a class on <html>, so every rule above is a plain override and
-   nothing has to be re-rendered when it changes -- only re-measured, because the
-   window radius and the loss of the panel gaps change how much room the
-   32-column grid has. */
-// 0 System, 1 Light, 2 Dark. System removes the stamp entirely rather than
-// resolving it here: the CSS already answers prefers-color-scheme, so the theme
-// then follows the machine live, including a change made while the window is
-// open. Stamping a resolved value would freeze it at whatever it was on load.
-function applyAppearance(v){
-  const mode = Math.round(v);
-  const root = document.documentElement;
-  if (mode === 1)      root.setAttribute("data-theme", "light");
-  else if (mode === 2) root.setAttribute("data-theme", "dark");
-  else                 root.removeAttribute("data-theme");
+/* One theme, dark. The light theme was removed on 2026-12-09 (see the note at
+   the end of seabed/ui/core.css). The Appearance parameter still exists, hidden,
+   so old projects load; whatever it holds, the window is dark. The stamp stays
+   so a theme can come back without touching every caller. */
+function applyAppearance(){
+  document.documentElement.setAttribute("data-theme", "dark");
   fit();
   reportGround();
 }
@@ -1570,17 +1545,6 @@ function reportGround(){
   Swell.send({type:"ground", r, g, b});
 }
 
-applyAppearance(state[P.APPEARANCE]);
-onChange(P.APPEARANCE, applyAppearance);
-
-// System mode follows the machine live, and the ground colour has to follow it
-// too -- otherwise switching the Mac to light leaves the view painted black
-// behind a light interface, which shows on the next resize.
-if (window.matchMedia){
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  const onScheme = () => { if (Math.round(state[P.APPEARANCE]) === 0) reportGround(); };
-  if (mq.addEventListener) mq.addEventListener("change", onScheme);
-  else if (mq.addListener)  mq.addListener(onScheme);
-}
+applyAppearance();
 
 renderSequence(); fit(); drawLinks();
