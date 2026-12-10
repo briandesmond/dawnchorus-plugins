@@ -254,9 +254,12 @@
     --floor:.538}
   /* The grace half (left of the cut) is dimmer, so the second,
      stronger attack reads as the main hit (Brian, 2026-12-10). */
-  .note.flam{background-image:linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
-  .note.flam.acc{background-image:linear-gradient(225deg,var(--move) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
-  .lane.sel .note.flam.acc{background-image:linear-gradient(225deg,var(--anchor) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 calc(var(--split,.5) * 100%), transparent 0)}
+  /* Where the cut is drawn, inside the square: 15% to 50% of Timing maps
+     from 2px in from the left border to the exact centre. */
+  .note.flam{--cut:calc(2px + (var(--split,.5) - .15) / .35 * ((var(--nh,15px) - 2px) / 2 - 2px));
+    background-image:linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
+  .note.flam.acc{background-image:linear-gradient(225deg,var(--move) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
+  .lane.sel .note.flam.acc{background-image:linear-gradient(225deg,var(--anchor) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
   /* A flam is one square, cut where the second attack lands
      (--split, 15% to 50% of the step), so it reads as one hit with two
      attacks. The cut is a line in the note's own border colour (blue, orange
@@ -265,11 +268,11 @@
      square's own corners turn: a border masked to a hairline plus four
      concave corners. */
   .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
-    /* The line's left edge sits on a whole device pixel (--hair is one) and
-     at least 2px in from the left border: at 15% it fell between pixels and
-     against the border, and drew thin (Brian, 2026-12-10). */
-    left:calc(max(2px, round(nearest, var(--split,.5) * (var(--nh,15px) - 2px)
-      - var(--hair,1px) / 2, var(--hair,1px))) - var(--fr));width:0;
+    /* Moves smoothly with Timing (no pixel snapping: that left it three
+     positions). 15% to 50% maps onto 2px-in-from-the-border to the exact
+     centre, so at 15% the line no longer crowds the border and draws thin
+     (Brian, 2026-12-10). --cut is set on .note.flam. */
+    left:calc(var(--cut) - var(--hair,1px) / 2 - var(--fr));width:0;
     border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
     -webkit-mask:
       linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
