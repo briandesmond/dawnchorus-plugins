@@ -268,7 +268,9 @@ def audit(root, peer=None):
     titles = [re.sub(r"<[^>]+>", "", t).strip()
               for t in re.findall(r'class="ptitle">(.*?)</div>', load(root)[0])]
     row = titles[-5:]
-    check(len(row) == 5 and row[0] == "Steps" and row[-2:] == ["Motion", "Feel"],
+    want = {"swell": ["Steps", "Notes", "Range", "Motion", "Feel"],
+            "shoal": ["Steps", "Dynamics", "Flam", "Motion", "Feel"]}.get(name)
+    check(row == want if want else (row[:1] == ["Steps"] and row[-2:] == ["Motion", "Feel"]),
           "bottom row reads Steps, note panels, Motion, Feel", " ".join(row))
 
     if peer:

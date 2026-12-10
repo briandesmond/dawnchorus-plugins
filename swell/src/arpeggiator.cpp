@@ -464,7 +464,7 @@ void Arpeggiator::stepSequencer() {
     }
   }
 
-  // noteStep: the step whose Voices values this note carries. The Anchor's
+  // noteStep: the step whose Notes values this note carries. The Anchor's
   // own cell; for the wave, the hit's RANK, which its pitch and octave jump
   // already come from (the rank is read off the rotated step, so it travels
   // with Rotate and Shift, and stays put as Hits moves). Keyed on the cell, a note that

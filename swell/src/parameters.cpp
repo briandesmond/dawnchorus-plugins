@@ -61,10 +61,10 @@ void ParameterManager::initializeParams() {
   set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
 
-  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Voices",    1.0,  0.25,  4.0, false);
-  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Voices",      0.0,  0.0,   1.0, false);
-  set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Voices",    100.0,   1.0, 127.0, true);
-  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Voices",     0.0,  0.0,   1.0, false);
+  set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Notes",    1.0,  0.25,  4.0, false);
+  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0,   1.0, false);
+  set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Notes",    100.0,   1.0, 127.0, true);
+  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0,   1.0, false);
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
   set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);

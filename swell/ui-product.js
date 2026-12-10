@@ -305,7 +305,7 @@ function buildSequence(){
   const nudgeAt = c => (rTim > 0 ? weyl01(WEYL_A, c + phase + (1 << 20)) * rTim * 0.33 : 0)
                       + (c % 2 === 1 ? swing : 0);
   const push = (s, tone, voice, key, jump, muted) => {
-    // key: the index the note's own Voices values ride -- the Anchor's shifted
+    // key: the index the note's own Notes values ride -- the Anchor's shifted
     // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
     // note's length and velocity with it. Humanise is Feel and stays on the
     // grid, like swing. Mirrors Arpeggiator::stepSequencer.

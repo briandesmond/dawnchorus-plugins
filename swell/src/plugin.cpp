@@ -762,7 +762,7 @@ const RemotePage REMOTE_PAGES[] = {
       (clap_id)ParamID::MOVEMENT_SHAPE, (clap_id)ParamID::MOVEMENT_ON,
       (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
       (clap_id)ParamID::WAVE_DRIFT,     (clap_id)ParamID::WAVE_CYCLE } },
-  { "Swell", "Voices",
+  { "Swell", "Notes",
     { (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
       (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
       (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,

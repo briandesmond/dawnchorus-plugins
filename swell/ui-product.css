@@ -451,11 +451,11 @@
      the row exactly. The body padding is then the only margin,
      so every panel has the same one. The single-knob panels used to centre
      their knob inside a title-sized panel, which gave one of them 40px of air
-     either side against Voices' 11. A title that will not fit a panel this
+     either side against Notes' 11. A title that will not fit a panel this
      size is a title too long for the control it names. */
   /* panel = cell x n + 8n + 18. The +18 is padding, borders, and 4 spare so
      the leftover splits two-a-side and every margin comes out the same. */
-  #note{flex:0 0 274px}      /* Voices: 4, 56px cells  */
+  #note{flex:0 0 274px}      /* Notes: 4, 56px cells   */
   #variation{flex:0 0 146px} /* Range: 2               */
   #timing{flex:0 0 146px}    /* Feel: 2                */
   #wavepos{flex:0 0 146px}   /* Steps: 2               */

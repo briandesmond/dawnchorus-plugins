@@ -788,11 +788,11 @@
      the row exactly. The body padding is then the only margin,
      so every panel has the same one. The single-knob panels used to centre
      their knob inside a title-sized panel, which gave one of them 40px of air
-     either side against Voices' 11. A title that will not fit a panel this
+     either side against Notes' 11. A title that will not fit a panel this
      size is a title too long for the control it names. */
   /* panel = cell x n + 8n + 18. The +18 is padding, borders, and 4 spare so
      the leftover splits two-a-side and every margin comes out the same. */
-  #note{flex:0 0 274px}      /* Voices: 4, 56px cells  */
+  #note{flex:0 0 274px}      /* Notes: 4, 56px cells   */
   #variation{flex:0 0 146px} /* Range: 2               */
   #timing{flex:0 0 146px}    /* Feel: 2                */
   #wavepos{flex:0 0 146px}   /* Steps: 2               */
@@ -882,7 +882,7 @@
     </div>
 
     <div class="panel" id="note">
-      <div class="phead"><div class="ptitle">Voices</div></div>
+      <div class="phead"><div class="ptitle">Notes</div></div>
       <div class="pbody">
         <div class="ctlrow">
           <!-- Velocity first, where Shoal has it (Brian, 2026-12-10). -->
@@ -903,7 +903,7 @@
 
     <!-- And how it travels on its own. The row reads Steps, then the note
          panels, then Motion, then Feel: Rotate carries each note's own settings
-         (Voices, Range) with it, so it acts on finished notes and sits after
+         (Notes, Range) with it, so it acts on finished notes and sits after
          them (Brian, 2026-12-10). Feel places notes on the grid. Shoal's row
          follows the same order. -->
     <div class="panel" id="chance">
@@ -1734,7 +1734,7 @@ function buildSequence(){
   const nudgeAt = c => (rTim > 0 ? weyl01(WEYL_A, c + phase + (1 << 20)) * rTim * 0.33 : 0)
                       + (c % 2 === 1 ? swing : 0);
   const push = (s, tone, voice, key, jump, muted) => {
-    // key: the index the note's own Voices values ride -- the Anchor's shifted
+    // key: the index the note's own Notes values ride -- the Anchor's shifted
     // step, or the wave note's rank -- so Shift, Rotate and Hits all keep a
     // note's length and velocity with it. Humanise is Feel and stays on the
     // grid, like swing. Mirrors Arpeggiator::stepSequencer.
