@@ -92,7 +92,8 @@ constexpr uint32_t indexOf(uint32_t id) {
 }
 
 // ---- Note maps -------------------------------------------------------------
-// Which note each lane plays, laid out for a drum instrument (Brian,
+// Which note each lane plays, laid out for a drum instrument: the "MIDI
+// Preset" in the settings menu (Brian,
 // 2026-12-10). Picking one in the settings menu sets the eight lane notes and
 // nothing else; it is not a parameter and is not saved with a project. The
 // last one picked is remembered (UserPrefs::noteMap) and a new Shoal starts

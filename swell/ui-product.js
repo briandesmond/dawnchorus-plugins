@@ -101,12 +101,20 @@ function effective(id){
    something you knew, on the knob you had just assigned it to. */
 function setIndication(){ /* nothing to draw */ }
 
-function setTuning(connected){
-  const el = document.getElementById("mts-status");
-  if (!el) return;
-  // Short enough not to set the width of the whole menu on its own.
-  el.textContent = connected ? "Master connected" : "No master · 12-TET";
-  el.style.color = connected ? "var(--move)" : "var(--ink-dim-text)";
+/* Whether an MTS-ESP master is answering, for the status line in the
+   MTS-ESP submenu. Read when the menu opens, so it is never stale.
+   Three states (Brian, 2026-12-10): off reads "Not connected" and on with no
+   master "No master found", on and answering "Connected". All three are
+   information, not choices, so all three are disabled entries, which macOS
+   draws grey. Brian asked for "Connected" in the normal colour; macOS greys
+   a disabled entry whatever colour it is given, and he chose to keep the
+   system's way over an enabled entry that does nothing (2026-12-10). */
+let tuningConnected = 0;
+function setTuning(connected){ tuningConnected = connected; }
+function tuningStatus(){
+  if (Math.round(state[P.MTS_ENABLE]) === 0) return { title: "Not connected", disabled: true };
+  if (!tuningConnected) return { title: "No master found", disabled: true };
+  return { title: "Connected", disabled: true };
 }
 window.Swell = Swell;
 
@@ -1177,8 +1185,8 @@ function buildPickers(){
   fit();
 }
 
-/* Declared HERE, not beside the call that builds the pickers. buildSize() runs
-   while the settings menu is constructed -- earlier in this file -- and reads
+/* Declared HERE, not beside the call that builds the pickers. The size
+   control used to be built while the settings menu was constructed -- earlier in this file -- and reads
    pickerLayout; with the declarations further down, that was a temporal dead
    zone ReferenceError which stopped the whole script. The symptom was both
    pattern banks empty AND the settings menu dead, because everything after the
@@ -1319,11 +1327,8 @@ function sizeHandleLine(k){
   handle.style.setProperty("--handle-line", snapped.toFixed(4) + "px");
 }
 
-// The web view's own menu -- Reload, Inspect, Back -- is not part of this
-// plugin and offering it is worse than offering nothing. Suppressed everywhere;
-// the handlers that DO have something to show call the host themselves and this
-// listener only stops the browser's default from following them.
-document.addEventListener("contextmenu", e => e.preventDefault());
+// The web view's own right-click menu is suppressed for the whole page in
+// ../seabed/ui/core.js, shared with Shoal.
 
 window.addEventListener("resize", fit);
 
@@ -1366,20 +1371,11 @@ makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--both)"
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
    the host, which already remembers how big you left it, and putting it in the
-   parameter list would offer to automate the size of a window.
-
-   So these buttons ask and do not tell. The host may refuse (200% does not fit
-   on a small screen), and the answer is read off the window afterwards rather
-   than assumed: whichever step matches the scale the page is actually drawn at
-   is the one shown as current, including when you got there by dragging. */
-/* The Size ladder is seabed's now -- see ../seabed/ui/size.js. Swell offered
-   four steps starting at the design size, which is too coarse and has nothing
-   to say to a laptop screen; the shared ladder runs 50% to 400%. */
-function buildSize(host){
-  const size = Seabed.settingsField(host, null);   // the section is "Interface Size"
-  sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
-  sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
-}
+   parameter list would offer to automate the size of a window. The ladder and
+   its submenu are seabed's (../seabed/ui/size.js), shared with Shoal; fit()
+   tells it the scale the window is actually at. */
+sizeCtl = Seabed.Size.build(scale => Swell.send({type:"resize", scale}),
+  (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100);
 
 /* Start: Retrigger and Sync to Song as the one question they answer together,
    which is where the pattern starts. While the song plays with Sync on,
@@ -1391,78 +1387,55 @@ function buildSize(host){
 
    Both stay parameters, so automation and old projects keep working. The one
    combination this leaves out (Sync on, Retrigger off) only differs while the
-   transport is stopped; it shows as Song with a dot. */
-function buildStart(host){
-  const f = Seabed.settingsField(host, null);   // the only Playback setting: no label
-  const MODES = [["Song",1,1],["Chord",0,1],["Continue",0,0]];
-  const seg = document.createElement("div"); seg.className = "seg";
-  seg.setAttribute("role", "group");
-  hostMenu(seg, P.SYNC_TO_SONG);
-  const btns = MODES.map(([label, sync, retrig]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label;
-    // Both in one gesture pair, so a host records one change, not two.
-    b.addEventListener("click", () => {
-      Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
-      Swell.send({type:"gestureBegin", id:P.RETRIG});
-      setValue(P.SYNC_TO_SONG, sync);
-      setValue(P.RETRIG, retrig);
-      Swell.send({type:"gestureEnd", id:P.RETRIG});
-      Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
-    });
-    hostMenu(b, P.SYNC_TO_SONG);
-    seg.appendChild(b); return b;
-  });
-  f.appendChild(seg);
-  const hint = document.createElement("div"); hint.className = "mhint";
-  hint.textContent = "Song follows the host's bar. Chord starts each new chord at step 1. Continue picks up where it stopped.";
-  host.appendChild(hint);
+   transport is stopped; it shows as Song with the menu's mixed mark (a dash).
 
-  const draw = () => {
-    const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
-    const at = sync ? 0 : (retrig ? 1 : 2);
-    btns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at)));
-    btns[0].classList.toggle("mixed", sync && !retrig);
-  };
-  draw(); onChange(P.SYNC_TO_SONG, draw); onChange(P.RETRIG, draw);
+   The sentence that explained the three used to sit under the buttons. A menu
+   has no room for a paragraph, so each entry carries its own part of it as a
+   tooltip, which is where macOS puts an entry's explanation. */
+const START_MODES = [
+  ["Song",     1, 1, "Follows the host's bar."],
+  ["Chord",    0, 1, "Starts each new chord at step 1."],
+  ["Continue", 0, 0, "Picks up where it stopped."],
+];
+function setStart(sync, retrig){
+  // Both in one gesture pair, so a host records one change, not two.
+  Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
+  Swell.send({type:"gestureBegin", id:P.RETRIG});
+  setValue(P.SYNC_TO_SONG, sync);
+  setValue(P.RETRIG, retrig);
+  Swell.send({type:"gestureEnd", id:P.RETRIG});
+  Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
+}
+function startItems(){
+  const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
+  const at = sync ? 0 : (retrig ? 1 : 2);
+  return START_MODES.map(([title, sync1, retrig1, tip], i) => ({
+    title, tip, checked: i === at, mixed: i === 0 && sync && !retrig,
+    pick: () => setStart(sync1, retrig1) }));
 }
 
+/* One parameter set from a menu, as one undo step. */
+const pickParam = id => v => gesture(id, () => setValue(id, v));
+
 /* Settings menu: what you set once and leave. The same sections in the same
-   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version -- built
-   from seabed's helpers so the two menus cannot drift apart. Anything that
-   changes the music belongs on the main panel instead; Seed left for that
-   reason, and Randoms stays here only because it is set per song, not per
-   pattern. */
-(function(){
-  const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
+   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version --
+   built by seabed's settingsMenu so the two menus cannot drift apart.
+   Anything that changes the music belongs on the main panel instead; Seed
+   left for that reason.
 
-  const play = Seabed.settingsGroup("Playback");
-  buildStart(play);
-  // Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each
-  // new Swell picks its own seed instead, and a new variation every loop is
-  // not the spirit of the plugin. The parameter stays, hidden, so old
-  // projects set to Evolve still play as saved.
-
-  const tune = Seabed.settingsGroup("MTS-ESP");
-  const mts = Seabed.settingsField(tune, null);
-  makeSeg(mts, P.MTS_ENABLE, ["Off","On"], [0,1]);
-  const st = document.createElement("div");
-  st.className = "clabel"; st.id = "mts-status";
-  mts.appendChild(st);
-  setTuning(0);
-
-  const look = Seabed.settingsGroup("Interface Size");
-  buildSize(look);
-
-  const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
-  gear.addEventListener("click", e => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    gear.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
-  });
-  document.addEventListener("click", e => { if (!menu.contains(e.target)) close(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
-})();
+   Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each new
+   Swell picks its own seed instead, and a new variation every loop is not the
+   spirit of the plugin. The parameter stays, hidden, so old projects set to
+   Evolve still play as saved. */
+Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
+  { title: "Playback", sub: startItems() },
+  { title: "MTS-ESP", sub: [
+      ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
+                            pickParam(P.MTS_ENABLE)),
+      "-",
+      tuningStatus() ] },
+  { title: "Interface Size", sub: sizeCtl.items() },
+]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
 
 buildPickers();

@@ -375,54 +375,39 @@ const drawKnobs = () => knobs.forEach(k => k.draw());
 /* ===== Header controls ===== */
 makeSeg(document.getElementById("s-rate"),  G.RATE,    ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"]);
 makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Dotted"]);
-/* Settings: Note Map and Interface Size. Shoal always follows the song and has
-   no tuning, so it has no Playback or MTS-ESP section. Realign used to sit here; see
+/* Settings: MIDI Preset and Interface Size, in a native macOS menu built by
+   seabed's settingsMenu (the menu itself is below, once the size control
+   exists). Shoal always follows the song and has no tuning, so it has no
+   Playback or MTS-ESP section. Realign used to sit here; see
    Global::REALIGN in parameters.h for why it went. */
-/* Note Map: lays the eight notes out for a drum instrument. Not a parameter:
+/* MIDI Preset (was "Note Map"): lays the eight notes out for a drum instrument. Not a parameter:
    it sets the lane notes and nothing else, and reads "Custom" once a note no
    longer matches a map. The plugin remembers the last pick, and a new Shoal
-   starts on it (UserPrefs::noteMap). */
-const setNotes = Seabed.settingsGroup("Note Map");
+   starts on it (UserPrefs::noteMap). The preset names are spelled as their
+   makers spell them (Brian, 2026-12-10), which a native menu does anyway. */
 const noteMapCtl = (() => {
-  const sel = document.createElement("select");
-  sel.className = "sb-select";
-  sel.setAttribute("aria-label", "Note map");
-  const custom = document.createElement("option");
-  custom.value = "custom"; custom.textContent = "Custom"; custom.hidden = true;
-  sel.appendChild(custom);
-  NOTE_MAPS.forEach((m, i) => {
-    const o = document.createElement("option");
-    o.value = String(i); o.textContent = m.name;
-    sel.appendChild(o);
-  });
   const noteIds = Array.from({length: LANES}, (_, L) => lp(L, LP.NOTE));
-  function refresh(){
-    const i = NOTE_MAPS.findIndex(m => m.notes.every((n, L) => Math.round(state[noteIds[L]]) === n));
-    custom.hidden = i >= 0;
-    sel.value = i >= 0 ? String(i) : "custom";
-  }
+  const current = () =>
+    NOTE_MAPS.findIndex(m => m.notes.every((n, L) => Math.round(state[noteIds[L]]) === n));
   /* A double-click on a lane's note puts back the remembered map's note. */
   function useAsDefault(i){
     NOTE_MAPS[i].notes.forEach((n, L) => { PARAMS[noteIds[L]].def = n; });
   }
-  sel.addEventListener("change", () => {
-    if (sel.value === "custom") return;
-    const i = +sel.value;
+  function choose(i){
     noteIds.forEach((id, L) => gesture(id, () => setValue(id, NOTE_MAPS[i].notes[L])));
     useAsDefault(i);
     Shoal.send({type:"noteMap", map:i});
-  });
-  noteIds.forEach(id => onChange(id, refresh));
-  const wrap = document.createElement("span");
-  wrap.className = "sb-selectwrap";
-  wrap.appendChild(sel);
-  Seabed.settingsField(setNotes, null).appendChild(wrap);
-  refresh();
-  return { refresh, useAsDefault };
+  }
+  /* The submenu: each map with a check on the one the lanes match, and
+     Custom, checked and greyed, above them once no map matches. */
+  function items(){
+    const at = current();
+    const list = at < 0 ? [{ title: "Custom", checked: true, disabled: true }, "-"] : [];
+    return list.concat(Seabed.choiceItems(NOTE_MAPS.map((m, i) => [m.name, i]), at, choose));
+  }
+  return { useAsDefault, items };
 })();
 Shoal.onNoteMap = i => { if (NOTE_MAPS[i]) noteMapCtl.useAsDefault(i); };
-const setInterface = Seabed.settingsGroup("Interface Size");
-const setSize = Seabed.settingsField(setInterface, null);
 applyAppearance();
 
 /* ===== Panels ===== */
@@ -592,33 +577,17 @@ function reportGround(){
 /* ===== Settings ===== */
 /* Size asks the HOST for a window; the host owns the window and may say no.
    Nothing here resizes anything directly -- the page follows its container.
+   The ladder and its submenu are seabed's (../seabed/ui/size.js), shared with
+   Swell; fit() tells it what size the window ACTUALLY is on every layout --
+   including sizes nobody picked from the menu. */
+sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
+  (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100);
 
-   A list rather than a few buttons, and it goes below 100%: Swell offers four
-   sizes from the design size up, which is too coarse and has no answer for a
-   laptop screen. This is the ladder every synth ships. */
-/* The ladder and the menu are seabed's -- see ../seabed/ui/size.js. */
-/* Kept, because fit() tells it what size the window ACTUALLY is on every
-   layout -- including sizes nobody picked from the menu. */
-sizeCtl = Seabed.Size.build(setSize,
-                  scale => Shoal.send({type:"resize", scale}), 100);
-
-(function(){
-  const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
-  const setOpen = open => {
-    menu.hidden = !open;
-    gear.setAttribute("aria-expanded", String(open));
-  };
-  gear.addEventListener("click", e => {
-    e.stopPropagation();
-    setOpen(menu.hidden);
-  });
-  // Anywhere else closes it, including Escape -- a menu you cannot dismiss
-  // without finding the button again is worse than no menu.
-  document.addEventListener("click", e => {
-    if (!menu.hidden && !menu.contains(e.target)) setOpen(false);
-  });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") setOpen(false); });
-})();
+/* The settings menu: the same shape as Swell's, from the same helper. */
+Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
+  { title: "MIDI Preset", sub: noteMapCtl.items() },
+  { title: "Interface Size", sub: sizeCtl.items() },
+]);
 
 /* ===== Ruler and the Length handle ===== */
 (function(){

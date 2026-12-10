@@ -289,12 +289,6 @@ def audit(root, peer=None):
                         and k not in ("--design-w", "--design-h", "--gutter", "--cell"))
         check(not differ, f"shared tokens match {pname}",
               f"differ: {differ[:4]}" if differ else f"{len(shared)} shared")
-        # The size dropdown is one control in one file; both must render it same.
-        a = re.search(r"\.sb-select\{[^}]*font-size:\s*([^;]+)", pcss + css)
-        both = re.findall(r"\.sb-select\{[^}]*font-size:\s*([^;]+)", css) + \
-               re.findall(r"\.sb-select\{[^}]*font-size:\s*([^;]+)", pcss)
-        check(len(set(both)) <= 1, f"the size dropdown matches {pname}",
-              f"{set(both)}")
 
         # (Each may floor it for 3:1 contrast -- max(floor, curve) -- and the
         # floors differ by ground; the curve itself must still match.)

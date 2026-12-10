@@ -51,24 +51,6 @@
   .panel.move   .power[aria-pressed="true"]{color:var(--move)}
   .panel.off .pbody{opacity:.3}
   .panel.off .ptitle{color:var(--ink-faint)}
-  /* The menu's frame, groups and spacing are seabed's (core.css), shared with
-     Shoal. Only what is Swell's own is here. */
-  /* Start's fourth state: Sync on with Retrigger off, set by a host. */
-  #gearmenu .seg button.mixed::after{content:"";display:inline-block;width:3px;height:3px;
-    border-radius:50%;background:currentColor;margin-left:4px;vertical-align:middle}
-  /* The MTS-ESP readout is a status, not a label: a dot and a line of text on
-     one baseline, so it reads as the panel reporting something rather than as
-     a stray caption under the switch. */
-  /* Mono, because this is reported state -- "No master", "12-TET" -- and every
-     other value the plugin reports is mono. It was the one piece of sans that
-     was neither a label nor a heading: same size, weight and tracking as a
-     label but not uppercased, which made it a typographic style of its own for
-     a single line. */
-  #mts-status{display:flex;align-items:center;gap:6px;
-    font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    color:var(--ink-dim-text);margin-top:1px}
-  #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
-    background:currentColor}
 
   /* ---------- masthead ----------
      Half its old height. It carries a name and nothing else, so it was the
