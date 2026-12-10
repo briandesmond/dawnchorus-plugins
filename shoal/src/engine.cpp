@@ -26,8 +26,11 @@ namespace {
 // you average a minute of it and clumpy if you listen to one bar.
 
 // Mutes, Accent, Ghosts and Flam are percent knobs, 0..50% of the hits each
-// can take (seabed::shareOf; Brian, 2026-12-10): Mutes of all the hits, Accent
-// and Flam of the hits that play, Ghosts of those Accent left.
+// can take (seabed::shareOf; Brian, 2026-12-10): Mutes, Accent and Flam of all
+// the hits, Ghosts of those Accent left. Mutes only turns hits into rests: it
+// never changes which hits are accents, ghosts or flams (Brian, 2026-12-10;
+// counting those over the PLAYING hits made a mute re-rank them, so muting a
+// ghost moved the ghost onto a plain hit).
 using seabed::shareOf;
 
 } // namespace
@@ -77,15 +80,15 @@ void Engine::readParams(const double* v) {
     ln.hits     = std::clamp(iv(laneParamId(L, LaneParam::HITS)), 0, STEPS_MAX);
     ln.mutes    = std::clamp(iv(laneParamId(L, LaneParam::MUTES)), 0, seabed::SHARE_MAX);     // % of the hits
     ln.rotate   = std::clamp(iv(laneParamId(L, LaneParam::ROTATE)), -16, 16);
-    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, seabed::SHARE_MAX);   // % of the hits that play
-    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, seabed::SHARE_MAX);    // % of the hits that play
+    ln.repeats  = std::clamp(iv(laneParamId(L, LaneParam::REPEATS)), 0, seabed::SHARE_MAX);   // % of all the hits
+    ln.accent   = std::clamp(iv(laneParamId(L, LaneParam::ACCENT)), 0, seabed::SHARE_MAX);    // % of all the hits
     ln.rate     = SPEED_TIME[std::clamp(iv(laneParamId(L, LaneParam::SPEED)), 0, SPEED_COUNT - 1)];
     ln.velocity = static_cast<uint8_t>(std::clamp(iv(laneParamId(L, LaneParam::VELOCITY)), 1, 127));
     ln.randVel  = std::clamp(iv(laneParamId(L, LaneParam::RAND_VELOCITY)), 0, 100);
     ln.swing    = std::clamp(iv(laneParamId(L, LaneParam::SWING)), 0, 100);
     ln.humanize = std::clamp(iv(laneParamId(L, LaneParam::HUMANIZE)), 0, 100);
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
-    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, seabed::SHARE_MAX);    // % of the playing hits Accent left
+    ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, seabed::SHARE_MAX);    // % of the hits Accent left
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
     cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
   }
@@ -160,7 +163,6 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const int nMute = shareOf(ln.mutes, k);
   auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
   if (muted(ord)) return;
-  const int playing = k - nMute;
 
   // Accent, Ghosts and Flam all ask the same question -- how many of the k
   // hits, and which -- and are all answered by the shared nested queue
@@ -174,22 +176,24 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // choosing by ord alone lets an accented hit stay accented as it travels.
   // These used to be re-chosen with every turn of Motion, so the hits slid
   // along and their accents, ghosts and flams jumped to different hits.
-  const int nAcc = shareOf(ln.accent, playing);
+  // Chosen over ALL k hits, never over the ones that play: a mute must only
+  // silence its hit, not re-rank the rest (Brian, 2026-12-10).
+  const int nAcc = shareOf(ln.accent, k);
   // Accent starts on the downbeat (Brian, 2026-12-10): 2 of 8 accents hits 1
   // and 5. Every lane does the same, so lanes accent together on the beat.
   auto accented = [&](int o) {
-    return seabed::nestedTake(nAcc, k, o, 0, [&](int x) { return !muted(x); });
+    return seabed::nestedTake(nAcc, k, o, 0, [](int) { return true; });
   };
   const bool hard = accented(ord);
 
-  // Ghosts: a share of the hits that play and Accent did not take, from its
+  // Ghosts: a share of the hits Accent did not take, from its
   // own queue. So more Ghosts only adds ghosts, and more Accent only takes the
   // one hit it accents. At full, every hit left is a ghost.
-  const int nGhost = shareOf(ln.ghosts, playing - nAcc);
+  const int nGhost = shareOf(ln.ghosts, k - nAcc);
   // Ghosts read the queue backwards like Mutes, from the last hit, so a ghost
   // falls on the hit before an accent: 2 of 8 ghosts hits 8 and 4.
   const bool ghost = !hard && seabed::nestedTakeBack(nGhost, k, ord,
-      [&](int x) { return !muted(x) && !accented(x); });
+      [&](int x) { return !accented(x); });
 
   s.firePos = pos;
   s.fireSeq++;
@@ -203,8 +207,8 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // the step. It was a centre that a Weyl walk spread +/-15%, so a flam at 50%
   // split off-centre and the readout lied (Brian, 2026-12-10).
   // Flam starts on the downbeat like Accent, so flams land on strong hits.
-  const bool flam = seabed::nestedTake(shareOf(ln.repeats, playing), k, ord, 0,
-                                       [&](int x) { return !muted(x); });
+  const bool flam = seabed::nestedTake(shareOf(ln.repeats, k), k, ord, 0,
+                                       [](int) { return true; });
   double split = 0.0;
   if (flam) {
     // Timing runs from the tightest audible flam to exactly half the step, and

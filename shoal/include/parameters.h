@@ -117,10 +117,11 @@ constexpr LaneShares sharesFromCounts(double hits, double mutes, double flam,
                                       double accent, double ghosts) {
   const int k = static_cast<int>(hits + 0.5);
   const int nMute = k <= 1 ? 0 : static_cast<int>(mutes > k - 1 ? k - 1 : (mutes < 0 ? 0 : mutes));
-  const int playing = k - nMute;
-  const int nAcc = static_cast<int>(accent > playing ? playing : (accent < 0 ? 0 : accent));
-  return { pctOf(nMute, k), pctOf(flam, playing), pctOf(nAcc, playing),
-           pctOf(ghosts, playing - nAcc) };
+  // Accent, Flam and Ghosts are shares of ALL the hits (not the playing
+  // ones) since Mutes stopped re-ranking them (2026-12-10).
+  const int nAcc = static_cast<int>(accent > k ? k : (accent < 0 ? 0 : accent));
+  return { pctOf(nMute, k), pctOf(flam, k), pctOf(nAcc, k),
+           pctOf(ghosts, k - nAcc) };
 }
 
 class ParameterManager {

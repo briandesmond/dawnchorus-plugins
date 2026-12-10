@@ -1397,7 +1397,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
-  {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the playing hits Accent left, 0..50 */
+  {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
@@ -1765,7 +1765,7 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
   /* Accent takes its hits first and Ghosts takes from what is left, so with
      Accent at full there is nothing to ghost. Greyed, the way Cycle greys
      when Rotate is Off, rather than a knob that silently does nothing. */
-  () => { const c = selCounts(); return c.playing - c.nAcc <= 0; });
+  () => { const c = selCounts(); return c.k - c.nAcc <= 0; });
 
 
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
@@ -2080,9 +2080,11 @@ function laneFigure(li){
 function laneCounts(k, st, li){
   const nMute   = shareOf(Math.round(st[lp(li,LP.MUTES)]), k);
   const playing = k - nMute;
-  const nAcc    = shareOf(Math.round(st[lp(li,LP.ACCENT)]), playing);
-  const nGhost  = shareOf(Math.round(st[lp(li,LP.GHOSTS)]), playing - nAcc);
-  const nFlam   = shareOf(Math.round(st[lp(li,LP.REPEATS)]), playing);
+  /* Over ALL the hits, not the playing ones, so a mute only silences its
+     hit and never re-ranks accents, ghosts or flams (Brian, 2026-12-10). */
+  const nAcc    = shareOf(Math.round(st[lp(li,LP.ACCENT)]), k);
+  const nGhost  = shareOf(Math.round(st[lp(li,LP.GHOSTS)]), k - nAcc);
+  const nFlam   = shareOf(Math.round(st[lp(li,LP.REPEATS)]), k);
   return {nMute, playing, nAcc, nGhost, nFlam};
 }
 /* The selected lane's counts, for the knob readouts: "3 of 8". */
@@ -2163,14 +2165,14 @@ function paint(){
         const isMuted = muted(ord);
         /* Accent and Flam start on the downbeat; Ghosts read the queue
            backwards like Mutes, so a ghost falls just before an accent. */
-        const accented = o => nestedTake(F.nAcc, F.k, o, 0, x => !muted(x));
+        const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
         const hard = accented(ord);
-        /* Ghosts: a share of the playing hits Accent left. */
-        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !muted(x) && !accented(x));
+        /* Ghosts: a share of the hits Accent left. */
+        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
-           plugin does not play. Which hits: a share of the playing hits, nested.
+           plugin does not play. Which hits: a share of all the hits, nested.
            Where the split falls: exactly the Timing, 15% to 50% of the step. */
-        const flam = nestedTake(F.nFlam, F.k, ord, 0, x => !muted(x));
+        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
         let split = 0;
         if (flam){
           split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */

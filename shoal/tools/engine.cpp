@@ -6,6 +6,7 @@
 #include "parameters.h"
 #include <cstdio>
 #include <vector>
+#include <map>
 #include <cmath>
 #include <algorithm>
 #include <string>
@@ -366,6 +367,48 @@ int main() {
     check(acc == 6 && gh == 6 && mid == 4, "full Ghosts (50%) ghosts half of what Accent left, rounded up", d);
   }
 
+  /* ---- Mutes only rests: it never re-ranks accents, ghosts or flams ------
+     Brian, 2026-12-10: turning Mutes up turned a plain hit into a ghost,
+     because Accent, Ghosts and Flam were shares of the PLAYING hits, so every
+     mute moved them. Now every hit that still plays keeps its exact velocity
+     and its flam, at every Mutes setting. His lane: 14 hits, Accent 22%,
+     Ghosts 32%, plus Flam 25%. */
+  {
+    auto loop = [&](int hits, int mutes, std::map<long, int>& ons) {
+      Engine e; e.setSampleRate(48000);
+      auto v = defaults();
+      v[laneParamId(0, LaneParam::HITS)] = hits;
+      v[laneParamId(0, LaneParam::MUTES)] = mutes;
+      v[laneParamId(0, LaneParam::ACCENT)] = 22;
+      v[laneParamId(0, LaneParam::GHOSTS)] = 32;
+      v[laneParamId(0, LaneParam::REPEATS)] = 25;
+      const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+      const int blocks = static_cast<int>(std::lround(8.0 / bpb));  /* one 32-step loop */
+      ons.clear();
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, i * bpb, true, out);
+        for (const Note& n : out) if (n.on && n.key == 36) ons[n.sampleOffset + i * 128L] = n.velocity;
+      }
+    };
+    int bad = 0, tried = 0; char d[128] = "every hit kept";
+    for (int hits : {5, 8, 14, 21, 32}) {
+      std::map<long, int> base, now;
+      loop(hits, 0, base);
+      for (int m = 1; m <= seabed::SHARE_MAX; m++) {
+        loop(hits, m, now); tried++;
+        bool ok = now.size() <= base.size();
+        for (auto& [t, vel] : now) {
+          auto it = base.find(t);
+          if (it == base.end() || it->second != vel) ok = false;
+        }
+        if (!ok && !bad++)
+          snprintf(d, sizeof d, "%d hits, Mutes %d%%: a playing hit changed", hits, m);
+      }
+    }
+    check(bad == 0, "Mutes only silences hits: the rest keep accent, ghost and flam", d);
+  }
+
   /* ---- An older state's counts become the shares that give them --------- */
   {
     std::vector<double> v(ParameterManager::TOTAL_PARAMS, 0.0);
@@ -376,10 +419,11 @@ int main() {
     ParameterManager::sharesFromCounts(v.data());
     auto back = [](double pct, int n) { return seabed::shareOf((int)lround(pct), n); };
     const int over = back(v[laneParamId(1, LaneParam::REPEATS)], 8);
-    const int m = back(v[laneParamId(0, LaneParam::MUTES)], 8), playing = 8 - m;
-    const int a = back(v[laneParamId(0, LaneParam::ACCENT)], playing);
-    const int g = back(v[laneParamId(0, LaneParam::GHOSTS)], playing - a);
-    const int f = back(v[laneParamId(0, LaneParam::REPEATS)], playing);
+    // Accent and Flam are shares of all 8 hits, Ghosts of what Accent left.
+    const int m = back(v[laneParamId(0, LaneParam::MUTES)], 8);
+    const int a = back(v[laneParamId(0, LaneParam::ACCENT)], 8);
+    const int g = back(v[laneParamId(0, LaneParam::GHOSTS)], 8 - a);
+    const int f = back(v[laneParamId(0, LaneParam::REPEATS)], 8);
     char d[96]; snprintf(d, sizeof d, "8 hits: mutes %d, accent %d, ghosts %d, flam %d (want 2 3 2 3)", m, a, g, f);
     check(m == 2 && a == 3 && g == 2 && f == 3, "an older state's counts load as the same counts", d);
     snprintf(d, sizeof d, "flam 6 of 8 loads as %d", over);

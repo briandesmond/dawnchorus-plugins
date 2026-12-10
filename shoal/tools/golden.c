@@ -79,13 +79,14 @@ int main(int argc, char** argv){
   /* ---- 2. states saved before a format change -------------------------- */
   /* State 1 held COUNTS of hits; they load as the percents that give the same
      counts, capped at 50% (2026-12-10). 8 hits: mutes 2, accent 3, ghosts 2,
-     flam 3 -> 25% of 8, 50% of 6, 50% of 3, 50% of 6. */
+     flam 3 -> 25% of 8, 38% of 8, 40% of 5, 38% of 8 (Accent and Flam
+     are shares of all the hits, Ghosts of what Accent left). */
   char got[128];
   hz_shutdown(); hz_boot(path);
   int ok = loadText("Shoal State 1\nlane1.hits 8\nlane1.mutes 2\nlane1.accent 3\n"
                     "lane1.ghosts 2\nlane1.repeats 3\n");
   shares(got, sizeof got);
-  hz_checkf(ok && strcmp(got, "mutes 25 accent 50 ghosts 50 flam 50") == 0,
+  hz_checkf(ok && strcmp(got, "mutes 25 accent 38 ghosts 40 flam 38") == 0,
             "a State 1 project's counts load as the same counts", "%s", got);
   ok = loadText("Shoal State 2\nlane1.hits 8\nlane1.mutes 80\nlane1.accent 100\n"
                 "lane1.ghosts 60\nlane1.repeats 51\n");
@@ -110,7 +111,7 @@ int main(int argc, char** argv){
   ok = pl && pl->from_location(hz_plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, pfile, NULL);
   hz_block();
   shares(got, sizeof got);
-  hz_checkf(ok && strcmp(got, "mutes 25 accent 50 ghosts 50 flam 50") == 0,
+  hz_checkf(ok && strcmp(got, "mutes 25 accent 38 ghosts 40 flam 38") == 0,
             "a version-1 preset file's counts load as the same counts", "%s", got);
   unlink(pfile); unlink(tmpl);
 
