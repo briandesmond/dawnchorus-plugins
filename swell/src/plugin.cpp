@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cstdlib>
+#include <random>
 #include "plugin.h"
 #include "seabed/window.h"
 #include "presets.h"
@@ -20,6 +23,25 @@ SwellPlugin::SwellPlugin(const clap_host* h)
   for (int i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
     paramValues[static_cast<size_t>(i)] = info.defaultValue;
+  }
+  // Each new Swell throws its own dice (Brian, 2026-12-10): one of the eight
+  // seeds, picked here and saved with the project like any parameter, so two
+  // instances on two tracks vary differently and a reopened song plays what
+  // it played. A loaded state or preset replaces it. Evolve is off the
+  // interface for the same reason -- a new variation every loop is not the
+  // spirit of the plugin. SWELL_TEST_SEED pins it for the test harnesses,
+  // which were all written against the default.
+  {
+    const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(ParamID::SEED));
+    const char* pinned = std::getenv("SWELL_TEST_SEED");
+    double seed;
+    if (pinned && *pinned) seed = std::atof(pinned);
+    else {
+      std::random_device rd;
+      const int span = static_cast<int>(info.maxValue - info.minValue) + 1;
+      seed = info.minValue + static_cast<double>(rd() % static_cast<unsigned>(span));
+    }
+    paramValues[static_cast<size_t>(ParamID::SEED)] = std::clamp(seed, info.minValue, info.maxValue);
   }
 }
 
@@ -427,9 +449,12 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // Wave Octave and Wave Root are off the interface for the same reason: the
   // product plays the Waves in the octave held, without the root. The engine
   // still honours them, and a saved value still loads.
+  // Randoms (Repeat/Evolve) too, since 2026-12-10: each new Swell picks its own
+  // seed instead; a saved Evolve still plays.
   // Appearance too, since the light theme was removed (2026-12-09): the window
   // is always dark, so the value does nothing, but a saved one still loads.
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::REROLL_PER_LOOP ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
       static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {

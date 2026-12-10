@@ -8,6 +8,8 @@ R="$(cd "$(dirname "$0")/.." && pwd)"
 # The harnesses live next to this script; running it from the repo root used to
 # find none of them and report a clean sweep of nothing.
 cd "$(dirname "$0")" || exit 1
+# A new Swell picks a random seed; every harness was written against seed 0.
+export SWELL_TEST_SEED=0
 INC=$R/../seabed/vendor/clap/include
 # Shared source lives outside the product repo -- see ../seabed. Every harness
 # that compiles Swell's own .cpp files needs it on the include path too, or
@@ -16,7 +18,7 @@ SEABED=$R/../seabed/include
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
 add rtsafe  "the audio thread never allocates"
-add load    "loads, and declares 31 usable parameters"
+add load    "loads, declares its parameters, picks its own seed"
 add voicing "Wave Octave and Wave Root place the Waves over the Anchor"
 add params  "what a host shows, and what typing into it does"
 add clapext "modulation, remote pages, indications, presets"
