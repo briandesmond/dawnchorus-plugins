@@ -16,6 +16,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include "../../seabed/tools/inpage.h"
 using namespace Shoal;
 
@@ -43,12 +44,51 @@ static std::string engineRow(const int* c) {
   const int blocks = (int)std::lround(8.0 / bpb);
   std::vector<std::pair<long, int>> at[32];
   std::vector<Note> out;
+  std::vector<std::pair<long, int>> ons;
   for (int i = 0; i < blocks; i++) {
     e.readParams(v.data()); out.clear();
     e.process(128, tempo, i * bpb, true, out);
     for (const Note& n : out)
-      if (n.on && e.firePos(0) >= 0 && e.firePos(0) < 32)
-        at[e.firePos(0)].push_back({ (long)i * 128 + n.sampleOffset, n.velocity });
+      if (n.on) ons.push_back({ (long)i * 128 + n.sampleOffset, n.velocity });
+  }
+  // Each attack to its step (no Rotate or Humanize here, so column = figure
+  // step). A flam is two attacks under 3/4 of a step apart: its main hit is ON
+  // its step and the grace just ahead, except the first flam after play,
+  // whose grace is on the step and main Timing later. The next loop's
+  // downbeat grace lands at step 32 and is left out.
+  std::sort(ons.begin(), ons.end());
+  const long S = (long)step;
+  auto onGrid = [&](long t) { const long r = ((t % S) + S) % S; return r <= 2 || r >= S - 2; };
+  auto stepOf = [&](long t) { return (t + 2) / S; };
+  // An off-grid attack is a flam's grace, played just ahead of the on-grid
+  // main hit it belongs to, at 70% of its velocity -- or, for a flam that had
+  // no step before it, the main hit Timing after an on-grid grace.
+  auto grace = [](int g, int m) { return g == std::max(1, (int)std::lround(m * 0.70)); };
+  std::vector<int> owner(ons.size(), -1);   // index of the main hit an attack belongs to
+  for (size_t j = 0; j < ons.size(); j++) {
+    if (onGrid(ons[j].first)) continue;
+    const size_t nx = j + 1, pv = j - 1;
+    if (nx < ons.size() && onGrid(ons[nx].first) && ons[nx].first - ons[j].first <= 0.55 * step &&
+        grace(ons[j].second, ons[nx].second))
+      owner[j] = (int)nx;
+    else if (j > 0 && onGrid(ons[pv].first) && ons[j].first - ons[pv].first <= 0.55 * step &&
+             grace(ons[pv].second, ons[j].second))
+      owner[pv] = (int)j, owner[j] = -2;   // fallback: the on-grid one is the grace
+    else owner[j] = -3;                     // a grace whose main is past the window
+  }
+  for (size_t j = 0; j < ons.size(); j++) {
+    if (owner[j] == -3 || owner[j] == -2) continue;
+    if (owner[j] >= 0) {                    // a grace, with its main
+      const size_t m = (size_t)owner[j];
+      const long gs = onGrid(ons[m].first) ? stepOf(ons[m].first) : stepOf(ons[j].first);
+      if (gs >= 0 && gs < 32) { at[gs].push_back(ons[std::min(j, m)]); at[gs].push_back(ons[std::max(j, m)]); }
+      continue;
+    }
+    bool isMainOfGrace = false;
+    for (size_t q = 0; q < ons.size(); q++) if (owner[q] == (int)j) isMainOfGrace = true;
+    if (isMainOfGrace) continue;
+    const long gs = stepOf(ons[j].first);
+    if (gs >= 0 && gs < 32) at[gs].push_back(ons[j]);
   }
   std::string row;
   for (int p = 0; p < 32; p++) {

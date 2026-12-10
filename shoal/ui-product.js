@@ -822,7 +822,9 @@ function paint(){
         if (flam){
           split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
         }
-        const reps = flam ? 2 : 1;
+        /* Brian, 2026-12-10: a flam is ONE step-sized square with a
+           cut where the second attack lands, not two squares. */
+        const reps = 1;
 
         const past = c >= LEN;
 
@@ -844,7 +846,7 @@ function paint(){
           if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
-          if (reps > 1) cls += " rep";
+          if (flam && !isMuted) cls += " flam";   // a muted hit shows no flam, as no accent or ghost
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
@@ -861,6 +863,12 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
+          if (flam && !isMuted){
+            n.style.setProperty("--split", String(split));
+            /* The first attack is the grace note at 70% of the hit (engine.cpp
+               FLAM_GRACE); drawn as the dimmer left part. */
+            n.dataset.grace = Math.max(1, Math.round(vel * 0.70));
+          }
           if (reps > 1){
             const sub = flam ? (r === 0 ? split : 1 - split) * span : span / reps;
             const off = flam ? (r === 0 ? 0 : split * span) : r * (span / reps);

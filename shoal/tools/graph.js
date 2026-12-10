@@ -17,7 +17,14 @@ function harness(input){
     for (const n of track.querySelectorAll('.note')){
       if (n.classList.contains('mute') || n.classList.contains('past')) continue;
       const left = parseFloat(/calc\(([-\d.e]+)%/.exec(n.style.left)[1]);
-      at[+n.dataset.p].push({ vel: Math.round(parseFloat(n.style.getPropertyValue('--vel')) * 127), left });
+      const vel = Math.round(parseFloat(n.style.getPropertyValue('--vel')) * 127);
+      if (n.classList.contains('flam')){
+        // One square for a flam: the grace (first) attack and the main one,
+        // split where the cut is.
+        const split = parseFloat(n.style.getPropertyValue('--split'));
+        at[+n.dataset.p].push({ vel: +n.dataset.grace, left },
+                              { vel, left: left + split * (100 / 32) });
+      } else at[+n.dataset.p].push({ vel, left });
     }
     out.push(at.map(a => {
       if (!a.length) return '.';

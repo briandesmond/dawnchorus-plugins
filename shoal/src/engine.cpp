@@ -33,6 +33,9 @@ namespace {
 // ghost moved the ghost onto a plain hit).
 using seabed::shareOf;
 
+// A flam's grace note (first attack) plays at this share of the hit's velocity.
+constexpr double FLAM_GRACE = 0.70;
+
 } // namespace
 
 
@@ -102,14 +105,11 @@ void Engine::closeLane(int lane, int32_t offset, std::vector<Note>& out) {
   s.remaining = 0.0;
 }
 
-void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
-                          std::vector<Note>& out) {
-  Lane& ln = lanes[lane];
-  LaneState& s = st[lane];
-  // Solo wins over mute, which is what every mixer does: soloing a muted lane
-  // is how you audition it without first remembering to unmute it.
-  const bool audible = anySolo ? ln.solo : !ln.mute;
-  if (!audible || ln.hits <= 0) return;
+Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
+                          double stepSamples) const {
+  const Lane& ln = lanes[lane];
+  Hit h;
+  if (ln.hits <= 0) return h;
 
   const int LEN = seqLength;
 
@@ -132,7 +132,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     // Counted on the MAIN grid, not the lane's own steps, so every lane turns
     // together whatever its Speed. Counting lane steps made a x2 lane turn
     // twice as often as its neighbours, and a /2 lane half as often.
-    const long long g = gridStep < 0 ? 0 : gridStep;
+    const long long g = grid < 0 ? 0 : grid;
     turn = g / perStep;
     rot += drift[lane] * static_cast<int>(turn);
   }
@@ -153,16 +153,16 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // length, so dragging the handle SHIFTED every note instead of simply
   // playing fewer of them. Truncation means column c is figure step c, at any
   // length.
-  const int inLoop = static_cast<int>(((s.step % LEN) + LEN) % LEN);
+  const int inLoop = static_cast<int>(((step % LEN) + LEN) % LEN);
   const int pos = ((inLoop - rot) % STEPS_MAX + STEPS_MAX) % STEPS_MAX;
-  if (!seabed::hit(figure, pos)) return;
+  if (!seabed::hit(figure, pos)) return h;
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
   // Nested, like the choosers below: more Mutes only adds rests, never the
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
   const int nMute = shareOf(ln.mutes, k);
   auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
-  if (muted(ord)) return;
+  if (muted(ord)) return h;
 
   // Accent, Ghosts and Flam all ask the same question -- how many of the k
   // hits, and which -- and are all answered by the shared nested queue
@@ -195,9 +195,6 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   const bool ghost = !hard && seabed::nestedTakeBack(nGhost, k, ord,
       [&](int x) { return !accented(x); });
 
-  s.firePos = pos;
-  s.fireSeq++;
-
   // Flam: a DOUBLE, never a burst.
   //
   // WHICH hits flam is the shared nested queue from the downbeat -- the same
@@ -223,55 +220,121 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     const double t     = ln.flamTime / 100.0;
     split = std::clamp(floor + (half - floor) * t, floor, half) / stepSamples;
   }
-  const int reps = flam ? 2 : 1;
-#ifdef SHOAL_TRACE
-  fprintf(stderr, "fire lane=%d step=%lld pos=%d k=%d ord=%d hits=%d repeats=%d ghosts=%d flam=%d split=%.3f\n",
-          lane, s.step, pos, k, ord, ln.hits, ln.repeats, ln.ghosts, (int)flam, split);
-#endif
-  // A drum is a one-shot and the instrument owns the decay, so the gate is
-  // short. A flam's first note is capped before its second, or a sustaining
-  // patch renders the pair as one held note.
-  const double gate = flam ? std::max(1.0, split * stepSamples * 0.9)
-                           : std::max(1.0, stepSamples * 0.5);
-
   // Humanize moves the whole HIT late, both attacks of a flam together. It used
   // to move only the first, so a late enough first attack landed after the
   // second: the pair played backwards, and the second's note-off for the
   // first came before the first had started (found by the fuzz test).
-  int32_t late = 0;
+  int32_t late = 0;   // (kept as a local; stored in h.late below)
   if (ln.humanize > 0) {
     // Low-discrepancy jitter, never negative: a note may only ever be late,
     // because early would mean scheduling before the block it belongs to.
     const double h = weyl01(WEYL_B, weylIndex(
-        static_cast<int>(Stream::HUMANIZE) * LANES + lane, s.step));
+        static_cast<int>(Stream::HUMANIZE) * LANES + lane, step));
     late = static_cast<int32_t>(
         std::lround(h * (ln.humanize / 100.0) * stepSamples * 0.33));   // a third, as Swell
   }
-  for (int r = 0; r < reps; r++) {
-    const int32_t at = offset + late + (r == 0 ? 0 :
-        static_cast<int32_t>(std::lround(split * stepSamples)));
-    if (r == 0) retireLane(lane, at, out);
-    if (r > 0 || s.noteId >= 0) closeLane(lane, at, out);
+  int vel = hard  ? ln.velocity + 30
+          : ghost ? std::max(1, static_cast<int>(std::lround(ln.velocity * 0.35)))
+          :         ln.velocity;
+  // Random spreads around whatever Accent or Ghosts gave. Swell's Random
+  // Velocity, brought over whole: evenly spread rather than hashed. Keyed on
+  // the HIT (pos), so a flam's grace and main share it.
+  if (ln.randVel > 0) {
+    const double w = weyl01(WEYL_A, weylIndex(
+        static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos)) * 2.0 - 1.0;
+    vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
+  }
+  h.hit = true; h.pos = pos; h.hard = hard; h.ghost = ghost; h.flam = flam;
+  h.split = split; h.vel = std::clamp(vel, 1, 127); h.late = late;
+  return h;
+}
 
-    // Accent first, then Random spreads around whatever that gave. Swell's
-    // Random Velocity, brought over whole: evenly spread rather than hashed, so
-    // the amount you dial is the range you actually hear used instead of a
-    // range the draws happen to clump in. Keyed on the HIT (pos), not the
-    // attack, so both halves of a flam share one velocity.
-    int vel = hard  ? ln.velocity + 30
-            : ghost ? std::max(1, static_cast<int>(std::lround(ln.velocity * 0.35)))
-            :         ln.velocity;
-    if (ln.randVel > 0) {
-      const double w = weyl01(WEYL_A, weylIndex(
-          static_cast<int>(Stream::RAND_VEL) * LANES + lane, pos)) * 2.0 - 1.0;
-      vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
+void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
+                          std::vector<Note>& out) {
+  Lane& ln = lanes[lane];
+  LaneState& s = st[lane];
+  // Solo wins over mute, which is what every mixer does: soloing a muted lane
+  // is how you audition it without first remembering to unmute it.
+  const bool audible = anySolo ? ln.solo : !ln.mute;
+  if (!audible || ln.hits <= 0) return;
+
+  // The hit itself, on its step (plus Humanize). A flam's MAIN attack lands
+  // here, on the beat; its grace was played early, from the step before
+  // (Brian, 2026-12-10: a flam's strong note is on the beat, the grace a
+  // little ahead). A drum is a one-shot and the instrument owns the decay, so
+  // the gate is short.
+  const Hit h = hitAt(lane, s.step, gridStep, stepSamples);
+  if (h.hit) {
+    s.firePos = h.pos;
+    s.fireSeq++;
+#ifdef SHOAL_TRACE
+    fprintf(stderr, "fire lane=%d step=%lld pos=%d flam=%d split=%.3f\n",
+            lane, s.step, h.pos, (int)h.flam, h.split);
+#endif
+    int32_t at = offset + h.late;
+    retireLane(lane, at, out, true);
+    if (s.noteId >= 0) closeLane(lane, at, out);   // the grace, if still sounding
+    // A flam whose grace could not go early -- the first hit after play or a
+    // jump, or a swung or humanized step that left no room -- plays the grace
+    // on its step and the main hit Timing later, so every flam is two attacks.
+    if (h.flam && s.graceFor != s.step) {
+      s.key       = ln.note;
+      s.noteId    = nextNoteId++;
+      s.onIn      = static_cast<double>(h.late);
+      s.remaining = static_cast<double>(h.late) + std::max(1.0, h.split * stepSamples * 0.9);
+      out.push_back(Note{ s.key, static_cast<uint8_t>(std::max(1, static_cast<int>(std::lround(h.vel * FLAM_GRACE)))),
+                          s.noteId, 0, at, true, static_cast<int8_t>(lane) });
+      at += static_cast<int32_t>(std::lround(h.split * stepSamples));
+      closeLane(lane, at, out);
     }
-    const uint8_t velOut = static_cast<uint8_t>(std::clamp(vel, 1, 127));
+    s.graceFor  = LaneState::NO_GRACE; s.graceId = -1;
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
-    s.remaining = static_cast<double>(at - offset) + gate;   // from the attack, which may be late
-    out.push_back(Note{ s.key, velOut, s.noteId, 0, at, true, static_cast<int8_t>(lane) });
+    s.onIn      = static_cast<double>(at - offset);
+    s.remaining = static_cast<double>(at - offset) + std::max(1.0, stepSamples * 0.5);
+    out.push_back(Note{ s.key, static_cast<uint8_t>(h.vel), s.noteId, 0, at, true,
+                        static_cast<int8_t>(lane) });
   }
+
+  // Look one step ahead: if the NEXT step is a flam, its grace note plays now,
+  // Timing ahead of that step's start (and moved by its Humanize, like the
+  // whole hit), at 70% of its velocity. The first flam after play or a jump
+  // has no step before it, so it plays without a grace.
+  const double rate = ln.rate;
+  const long long next = s.step + 1;
+  const long long gNext = gridStep +
+      (static_cast<long long>(std::floor(static_cast<double>(next) * rate + 1e-9)) -
+       static_cast<long long>(std::floor(static_cast<double>(s.step) * rate + 1e-9)));
+  const Hit n = hitAt(lane, next, gNext, stepSamples);
+  if (!n.hit || !n.flam) return;
+  // Swing pushes odd lane steps late; the next step's start moves with it.
+  const double sw = ln.swing / 100.0;
+  auto swung = [&](long long idx) { return (idx & 1) ? sw * 0.5 : 0.0; };
+  const double nextStart = offset + stepSamples * (1.0 + swung(next) - swung(s.step));
+  const int32_t graceAt = static_cast<int32_t>(std::lround(
+      nextStart + n.late - n.split * stepSamples));
+  // Never before the note sounding now has started (a late Humanize on this
+  // step, a swung step before an unswung one): the grace would cut a note that
+  // has not begun. That flam plays without its grace.
+  if (graceAt <= offset) return;
+  if (s.noteId >= 0 && graceAt <= offset + static_cast<int32_t>(std::lround(s.onIn))) return;
+  // The hit sounding now ends at its own gate or at the grace, whichever is
+  // first; the grace's gate stops short of the main attack, or a sustaining
+  // patch renders the pair as one held note.
+  if (s.noteId >= 0) {
+    const int32_t endAt = std::min(graceAt, static_cast<int32_t>(
+        offset + std::lround(std::max(0.0, s.remaining))));
+    closeLane(lane, std::max(offset, endAt), out);
+  }
+  const int graceVel = std::max(1, static_cast<int>(std::lround(n.vel * FLAM_GRACE)));
+  s.key       = ln.note;
+  s.noteId    = nextNoteId++;
+  s.graceFor  = next; s.graceId = s.noteId;
+  s.onIn      = static_cast<double>(graceAt - offset);
+  s.remaining = static_cast<double>(graceAt - offset) +
+                std::max(1.0, n.split * stepSamples * 0.9);
+  out.push_back(Note{ s.key, static_cast<uint8_t>(graceVel), s.noteId, 0, graceAt, true,
+                      static_cast<int8_t>(lane) });
 }
 
 // A lane fires again before its last hit has played out: a flam's second
@@ -281,7 +344,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
 // dropped note-on was the lane's note, so forget it, or the new attack would
 // close a note that never started while the one sounding hung. Found by the
 // fuzz test.
-void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out) {
+void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out, bool atToo) {
   LaneState& s = st[lane];
   // Note-ons first: each one dropped never sounded, so its note-off (if one is
   // scheduled too) must go with it. A lane has at most a flam's worth.
@@ -292,11 +355,13 @@ void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out) {
   };
   auto drop = [&](const Note& n) {
     if (n.noteId == s.noteId) { s.noteId = -1; s.remaining = 0.0; }
+    if (n.noteId == s.graceId) { s.graceFor = LaneState::NO_GRACE; s.graceId = -1; }   // its flam plays it late instead
     if (nGone < 8) gone[nGone++] = n.noteId;
   };
   // Pending notes are already counted from the start of the NEXT block.
   auto later = [&](const Note& n, bool pend) {
-    return n.lane == lane && n.sampleOffset + (pend ? curFrames : 0) > at;
+    const int32_t t = n.sampleOffset + (pend ? curFrames : 0);
+    return n.lane == lane && (t > at || (atToo && t == at));
   };
   for (size_t i = 0; i < out.size();)
     if (out[i].on && later(out[i], false)) { drop(out[i]); out[i] = out.back(); out.pop_back(); }
@@ -338,7 +403,7 @@ void Engine::allNotesOff(std::vector<Note>& out) {
     if (started) { Note now = n; now.sampleOffset = 0; out.push_back(now); }
   }
   pending.clear();
-  for (int L = 0; L < LANES; L++) closeLane(L, 0, out);
+  for (int L = 0; L < LANES; L++) { closeLane(L, 0, out); st[L].graceFor = LaneState::NO_GRACE; st[L].graceId = -1; }
 }
 
 void Engine::process(uint32_t frames, double tempo, double songBeats,
@@ -392,6 +457,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
 
     for (int L = 0; L < LANES; L++) {
       if (st[L].noteId >= 0) {
+        st[L].onIn -= 1.0;
         st[L].remaining -= 1.0;
         if (st[L].remaining <= 0.0) closeLane(L, static_cast<int32_t>(i), out);
       }
