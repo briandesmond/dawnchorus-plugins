@@ -1373,7 +1373,7 @@ makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--ink)")
    four steps starting at the design size, which is too coarse and has nothing
    to say to a laptop screen; the shared ladder runs 50% to 400%. */
 function buildSize(host){
-  const size = Seabed.settingsField(host, "Size");
+  const size = Seabed.settingsField(host, null);   // the section is "Interface Size"
   sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
   sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
 }
@@ -1425,7 +1425,7 @@ function buildStart(host){
 }
 
 /* Settings menu: what you set once and leave. The same sections in the same
-   order as Shoal's -- Playback, Tuning, Interface, then the version -- built
+   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version -- built
    from seabed's helpers so the two menus cannot drift apart. Anything that
    changes the music belongs on the main panel instead; Seed left for that
    reason, and Randoms stays here only because it is set per song, not per
@@ -1443,15 +1443,15 @@ function buildStart(host){
     "Evolve gives a new one each loop.";
   play.appendChild(rhint);
 
-  const tune = Seabed.settingsGroup("Tuning");
-  const mts = Seabed.settingsField(tune, "MTS-ESP");
+  const tune = Seabed.settingsGroup("MTS-ESP");
+  const mts = Seabed.settingsField(tune, null);
   makeSeg(mts, P.MTS_ENABLE, ["Off","On"], [0,1]);
   const st = document.createElement("div");
   st.className = "clabel"; st.id = "mts-status";
   mts.appendChild(st);
   setTuning(0);
 
-  const look = Seabed.settingsGroup("Interface");
+  const look = Seabed.settingsGroup("Interface Size");
   buildSize(look);
 
   const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };

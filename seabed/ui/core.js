@@ -322,7 +322,7 @@ const Seabed = (() => {
 
   /* ---- The settings menu's two building blocks. ------------------------
      Both plugins build their menus from these, so the two read as one family:
-     named sections in one order (Playback, Tuning, Interface), a small label
+     named sections in one order (Playback, MTS-ESP, Interface Size), a small label
      over each control, the version ruled off at the foot. A section a product
      has no use for is left out, never shown empty. */
   function settingsGroup(title){
@@ -336,11 +336,16 @@ const Seabed = (() => {
     menu.insertBefore(g, menu.querySelector(".sb-version"));
     return g;
   }
+  /* A field with no label (label null) when the section title already says
+     what it is: "Interface Size" over the size ladder, not "Size" again. */
   function settingsField(host, label){
     const f = document.createElement("div"); f.className = "field";
-    const l = document.createElement("div"); l.className = "clabel";
-    l.textContent = label;
-    f.appendChild(l); host.appendChild(f);
+    if (label){
+      const l = document.createElement("div"); l.className = "clabel";
+      l.textContent = label;
+      f.appendChild(l);
+    }
+    host.appendChild(f);
     return f;
   }
 

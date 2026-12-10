@@ -370,8 +370,8 @@ makeSeg(document.getElementById("s-div"),   G.DIVISION,["Straight","Triplet","Do
 /* Settings: only Interface. Shoal always follows the song and has no tuning,
    so it has no Playback or Tuning section. Realign used to sit here; see
    Global::REALIGN in parameters.h for why it went. */
-const setInterface = Seabed.settingsGroup("Interface");
-const setSize = Seabed.settingsField(setInterface, "Size");
+const setInterface = Seabed.settingsGroup("Interface Size");
+const setSize = Seabed.settingsField(setInterface, null);
 applyAppearance();
 
 /* ===== Panels ===== */
