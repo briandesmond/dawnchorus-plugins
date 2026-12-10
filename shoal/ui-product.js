@@ -236,7 +236,7 @@ function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = o;
+    b.type = "button"; b.textContent = o; b.dataset.label = o;
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });

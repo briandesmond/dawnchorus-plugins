@@ -1002,7 +1002,7 @@ function makeSeg(host, id, labels, values){
   hostMenu(box, id);            // the gaps between the buttons count too
   const btns = labels.map((L, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = L;
+    b.type = "button"; b.textContent = L; b.dataset.label = L;
     b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
     hostMenu(b, id);
     box.appendChild(b); return b;
