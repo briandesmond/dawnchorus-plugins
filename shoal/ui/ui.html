@@ -1284,8 +1284,10 @@ const Seabed = (() => {
 
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
      in a plugin window. Controls that offer the host's menu stop the event
-     themselves before it gets here. */
-  document.addEventListener("contextmenu", e => e.preventDefault());
+     themselves before it gets here. (Guarded: the parity test loads this
+     file in Node, which has no document.) */
+  if (typeof document !== "undefined")
+    document.addEventListener("contextmenu", e => e.preventDefault());
 
   /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
      one number every RULER_EVERY steps, whatever the rate. Swell used to
