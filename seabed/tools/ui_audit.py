@@ -273,6 +273,12 @@ def audit(root, peer=None):
     check(row == want if want else (row[:1] == ["Steps"] and row[-2:] == ["Motion", "Feel"]),
           "bottom row reads Steps, note panels, Motion, Feel", " ".join(row))
 
+    # The top panel has no title; its header opens on Rate (Brian, 2026-12-10).
+    head = re.search(r'id="seq"[^>]*>\s*<div class="phead">\s*(<div class="[^"]+">)', load(root)[0])
+    check(bool(head) and "ptitle" not in head.group(1),
+          "the top panel has no title; its header opens on Rate",
+          head.group(1) if head else "no #seq header")
+
     if peer:
         pname = pathlib.Path(peer).name
         _, pcss, pjs = load(peer)
