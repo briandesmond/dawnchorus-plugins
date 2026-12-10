@@ -684,7 +684,7 @@ function buildLanes(){
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
     const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
-    sg.append(sRot, sRate);
+    sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);

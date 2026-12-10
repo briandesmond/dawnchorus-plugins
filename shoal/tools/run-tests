@@ -23,6 +23,9 @@ add golden  "factory presets play what they did; old files load right"
 add graph   "the graph draws what the engine plays (headless Chrome)"
 add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
 add fuzz    "ten minutes of random knobs and transport: no hung notes"
+add cpu     "the busiest setting stays inside its CPU budget"
+add resize  "any window size: fits, centred, settles, same however reached"
+add snap    "the editor looks as approved (ask before accepting new pictures)"
 
 # The two audits: what the interface promises, and what the format expects.
 AUDIT=0
@@ -61,10 +64,13 @@ for i in "${!NAMES[@]}"; do
   elif [ -f "$t.c" ]; then
     cc -o "$t" "$t.c" -I"$INC" -I"$SEABED/include" 2>/dev/null
   fi
-  if [ ! -x "$t" ]; then
+  if [ -f "$t.py" ]; then          # nothing to build; runs against ui/ui.html
+    ( python3 "$t.py" >"out.$t" 2>&1; echo $? >"rc.$t" )
+  elif [ ! -x "$t" ]; then
     printf "%-8s %-52s BUILD FAILED\n" "$t" "${DESCS[$i]}"; fail=$((fail+1)); failed="$failed $t"; continue
+  else
+    ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
   fi
-  ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
   if [ "$(cat "rc.$t")" = "0" ]; then
     printf "%-8s %-52s pass\n" "$t" "${DESCS[$i]}"; pass=$((pass+1))
   else

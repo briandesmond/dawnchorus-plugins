@@ -77,6 +77,18 @@ jobs:
         run: shoal/tools/run-tests
         env:
           HARNESS_REQUIRE_BROWSER: "1"
+      # Editor screenshots that differ from, or have no, approved picture.
+      # Look at them; accept only with Brian's OK (tools/snap.py --update on a
+      # Mac, or commit these into tools/snapshots/darwin/).
+      - name: Editor screenshots to review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-screenshots
+          path: |
+            swell/tools/snapshots/darwin/new/
+            shoal/tools/snapshots/darwin/new/
+          if-no-files-found: ignore
 
       - name: Fetch clap-validator
         env:
