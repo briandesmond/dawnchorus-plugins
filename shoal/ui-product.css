@@ -271,17 +271,19 @@
     /* Moves smoothly with Timing (no pixel snapping: that left it three
      positions). 15% to 50% maps onto 2px-in-from-the-border to the exact
      centre, so at 15% the line no longer crowds the border and draws thin
-     (Brian, 2026-12-10). --cut is set on .note.flam. */
-    left:calc(var(--cut) - var(--hair,1px) / 2 - var(--fr));width:0;
-    border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
+     (Brian, 2026-12-10). --cut is set on .note.flam.
+     The line is 1px, the note border's own width, at every scale (it was a
+     device hairline, thinner than the border at most sizes; Brian). */
+    left:calc(var(--cut) - 0.5px - var(--fr));width:0;
+    border-left:calc(2 * var(--fr) + 1px) solid;border-left-color:inherit;
     -webkit-mask:
-      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
+      linear-gradient(#000,#000) 50% 0 / 1px 100% no-repeat,
       radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
       radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
       radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
       radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat;
     mask:
-      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
+      linear-gradient(#000,#000) 50% 0 / 1px 100% no-repeat,
       radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
       radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
       radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
