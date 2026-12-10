@@ -869,6 +869,7 @@ function makeKnob(host, id, label, tint){
   wrap.append(lab, svg, val); host.appendChild(wrap);
 
   const bipolar = p.min < 0 && p.max > 0;
+  const widest = [fmt(id, p.min), fmt(id, p.max)].sort((a, b) => b.length - a.length)[0];
   function draw(v){
     const n = (v - p.min) / (p.max - p.min), a = A0 + n * (A1 - A0);
     if (bipolar){
@@ -878,7 +879,7 @@ function makeKnob(host, id, label, tint){
     } else arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), widest);
     svg.setAttribute("aria-valuenow", v); svg.setAttribute("aria-valuetext", fmt(id, v));
     drawMod(v);
   }
@@ -946,7 +947,7 @@ function makeMini(host, id, label){
       const lo = Math.min(n, .5), hi = Math.max(n, .5);
       fill.style.left = (lo * 100) + "%"; fill.style.width = ((hi - lo) * 100) + "%";
     } else { fill.style.left = "0%"; fill.style.width = (n * 100) + "%"; }
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), fmt(id, p.max));
     track.setAttribute("aria-valuetext", fmt(id, v));
   }
   draw(state[id]); onChange(id, draw);

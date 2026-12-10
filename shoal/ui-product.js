@@ -325,7 +325,8 @@ function makeKnob(host, label, which, tint, fmt, inert){
     }
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(v);
+    { const a = fmt(p.min), b = fmt(p.max);
+      Seabed.showValue(val, fmt(v), a.length > b.length ? a : b); }
     wrap.classList.toggle("inert", inert ? inert() : false);
     svg.setAttribute("aria-valuemin", p.min);
     svg.setAttribute("aria-valuemax", p.max);

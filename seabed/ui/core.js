@@ -138,6 +138,26 @@ const Seabed = (() => {
            ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
   };
 
+  /* ---- A value with a percent sign (Brian, 2026-12-10) ------------------
+     A space between the number and its %, and the % holding still while the
+     number changes width: the digits sit right-aligned in a box as wide as
+     the widest value the control can show, so 5 % and 50 % put the sign in
+     the same place. `widest` is that widest text (fmt at min or max). Any
+     other text is shown as it is. */
+  const PCT_RE = /^([+-]?\d+(?:\.\d+)?)\s*%$/;
+  function pctDigits(text){ const m = PCT_RE.exec(text); return m ? m[1].length : 0; }
+  function showValue(el, text, widest){
+    const m = PCT_RE.exec(text);
+    if (!m){ el.textContent = text; return; }
+    const digits = Math.max(m[1].length, pctDigits(widest || ""));
+    el.textContent = "";
+    const n = document.createElement("span"); n.className = "vnum";
+    n.style.minWidth = digits + "ch"; n.textContent = m[1];
+    const u = document.createElement("span"); u.className = "vunit";
+    u.textContent = "\u00A0%";
+    el.append(n, u);
+  }
+
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
      is a fraction of a device pixel at almost every size. Whole CSS numbers
@@ -358,7 +378,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
 })();

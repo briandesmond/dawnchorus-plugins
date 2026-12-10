@@ -79,7 +79,10 @@
 
     --mod:#45C484;
 
-    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    /* SF Pro for everything (Brian, 2026-12-10): numbers used to be SF Mono.
+       --mono is kept as the token values use, so they can part again in one
+       place; tabular figures (on body) keep a changing number from jittering. */
+    --mono:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 
     --gap:8px; --pad:10px; --knob:30px; --row:24px;
@@ -92,6 +95,8 @@
   *{box-sizing:border-box;margin:0;padding:0;
     -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
   html,body{height:100%;overflow:hidden}
+  body{font-variant-numeric:tabular-nums}
+  .cval .vnum{display:inline-block;text-align:right}
   body{background:var(--ground);color:var(--ink);font-family:var(--sans);
     padding:0}
   /* The stage is what fit() measures; #plugin is positioned inside it. */
@@ -1051,6 +1056,26 @@ const Seabed = (() => {
            ((a1 - a0) > Math.PI ? 1 : 0) + " 1 " + x1 + " " + y1;
   };
 
+  /* ---- A value with a percent sign (Brian, 2026-12-10) ------------------
+     A space between the number and its %, and the % holding still while the
+     number changes width: the digits sit right-aligned in a box as wide as
+     the widest value the control can show, so 5 % and 50 % put the sign in
+     the same place. `widest` is that widest text (fmt at min or max). Any
+     other text is shown as it is. */
+  const PCT_RE = /^([+-]?\d+(?:\.\d+)?)\s*%$/;
+  function pctDigits(text){ const m = PCT_RE.exec(text); return m ? m[1].length : 0; }
+  function showValue(el, text, widest){
+    const m = PCT_RE.exec(text);
+    if (!m){ el.textContent = text; return; }
+    const digits = Math.max(m[1].length, pctDigits(widest || ""));
+    el.textContent = "";
+    const n = document.createElement("span"); n.className = "vnum";
+    n.style.minWidth = digits + "ch"; n.textContent = m[1];
+    const u = document.createElement("span"); u.className = "vunit";
+    u.textContent = "\u00A0%";
+    el.append(n, u);
+  }
+
   /* ---- Device pixels ----------------------------------------------------
      A plugin window is scaled by an arbitrary factor, so an integer CSS pixel
      is a fraction of a device pixel at almost every size. Whole CSS numbers
@@ -1271,7 +1296,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
 })();
@@ -1326,7 +1351,7 @@ Seabed.Size = (() => {
 
     LADDER.forEach(pct => {
       const o = document.createElement("option");
-      o.value = pct; o.textContent = pct + "%";
+      o.value = pct; o.textContent = pct + "\u00A0%";
       sel.appendChild(o);
     });
     sel.addEventListener("change", () => {
@@ -1341,7 +1366,7 @@ Seabed.Size = (() => {
         sel.value = String(n);
       } else {
         custom.hidden = false;
-        custom.textContent = n + "%";
+        custom.textContent = n + "\u00A0%";
         sel.value = "custom";
       }
     }
@@ -2229,6 +2254,7 @@ function makeKnob(host, id, label, tint){
   wrap.append(lab, svg, val); host.appendChild(wrap);
 
   const bipolar = p.min < 0 && p.max > 0;
+  const widest = [fmt(id, p.min), fmt(id, p.max)].sort((a, b) => b.length - a.length)[0];
   function draw(v){
     const n = (v - p.min) / (p.max - p.min), a = A0 + n * (A1 - A0);
     if (bipolar){
@@ -2238,7 +2264,7 @@ function makeKnob(host, id, label, tint){
     } else arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
     ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
     ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), widest);
     svg.setAttribute("aria-valuenow", v); svg.setAttribute("aria-valuetext", fmt(id, v));
     drawMod(v);
   }
@@ -2306,7 +2332,7 @@ function makeMini(host, id, label){
       const lo = Math.min(n, .5), hi = Math.max(n, .5);
       fill.style.left = (lo * 100) + "%"; fill.style.width = ((hi - lo) * 100) + "%";
     } else { fill.style.left = "0%"; fill.style.width = (n * 100) + "%"; }
-    val.textContent = fmt(id, v);
+    Seabed.showValue(val, fmt(id, v), fmt(id, p.max));
     track.setAttribute("aria-valuetext", fmt(id, v));
   }
   draw(state[id]); onChange(id, draw);
