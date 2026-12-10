@@ -487,8 +487,10 @@ function ladderRow(e){
 function jumpClass(j){
   return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
 }
+/* The distance only: which way it went is the bar on the note's edge
+   (Brian, 2026-12-10). */
 function jumpLabel(j){
-  return j === 0 ? "" : (j > 0 ? "+" : "\u2212") + Math.abs(j);
+  return j === 0 ? "" : String(Math.abs(j));
 }
 
 // One line per step, at exactly the position a note on that step will take.

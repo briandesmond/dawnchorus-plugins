@@ -1711,7 +1711,7 @@ makeKnob(document.getElementById("c-steps"), "Mutes", {lane:LP.MUTES}, ACC, pct,
    from the thing it changes, which is why it read as doing nothing. */
 makeKnob(document.getElementById("c-dyn"), "Velocity", {lane: LP.VELOCITY, link: "dyn"}, ACC, String);
 makeKnob(document.getElementById("c-dyn"), "Random", {lane: LP.RANDVEL, link: "dyn"}, ACC, pct);
-makeKnob(document.getElementById("c-dyn"), "Accent", {lane: LP.ACCENT, link: "dyn"}, ACC, pct,
+makeKnob(document.getElementById("c-dyn"), "Accents", {lane: LP.ACCENT, link: "dyn"}, ACC, pct,
          () => selCounts().playing === 0);
 makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dyn"}, ACC, pct,
   /* Accent takes its hits first and Ghosts takes from what is left, so with
@@ -1723,7 +1723,7 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
+makeKnob(document.getElementById("c-flam"), "Amount", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
          () => selCounts().playing === 0);
 /* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
    Mirrors parameters.cpp. */

@@ -46,8 +46,8 @@ constexpr LaneSpec LANE_SPEC[] = {
   // Shown as Shift: the figure's fixed offset. Motion's Rotate is the walk.
   // The id stays "rotate" so saved states and automation still find it.
   { "rotate",   "Shift",     0, -16,  16,   true  },   // signed: left or right of where the figure sits
-  { "repeats",  "Flam Count",   0,   0,  50,   true  },
-  { "accent",   "Accent",    0,   0,  50,   true  },
+  { "repeats",  "Flam Amount",   0,   0,  50,   true  },
+  { "accent",   "Accents",   0,   0,  50,   true  },
   { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
   { "randvel",  "Random",    0,   0, 100,   false },

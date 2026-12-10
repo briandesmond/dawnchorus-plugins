@@ -295,7 +295,9 @@
      distance. The note pads by the bar's width on that side so the digits sit
      centred in the space left over rather than nudged off-centre by the bar. */
   .note.jumped{display:flex;align-items:center;justify-content:center;
-    font-family:var(--mono);font-size:var(--label);line-height:1;
+    /* Half a pixel under the label size (Brian, 2026-12-10): the smallest
+       step that seats the digit inside the note. */
+    font-family:var(--mono);font-size:calc(var(--label) - .5px);line-height:1;
     overflow:hidden;white-space:nowrap;font-weight:600}
   /* the hatch is what says "Movement"; under a number it just makes it muddy */
   .note.m.jumped{color:var(--move);background-image:none;background:var(--move-soft)}
