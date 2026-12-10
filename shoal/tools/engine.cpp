@@ -261,7 +261,12 @@ int main() {
       for (int i = 0; i < blocks; i++) {
         e.readParams(v.data()); out.clear();
         e.process(128, tempo, i * bpb, true, out);
-        for (const Note& n : out) if (n.on && n.key == 36) ons.push_back((long)i * 128 + n.sampleOffset);
+        for (const Note& n : out) if (n.on && n.key == 36) {
+          const long at = (long)i * 128 + n.sampleOffset;
+          // A flam's grace plays ahead of its step, so the next loop's
+          // downbeat grace falls inside this window: count by nearest step.
+          if (std::lround(at / 6000.0) < 32) ons.push_back(at);
+        }
       }
       gaps.clear();
       for (size_t i = 1; i < ons.size(); i++)
@@ -308,6 +313,17 @@ int main() {
           pairs++;
           if (ons[i-1].second != std::max(1, (int)std::lround(ons[i].second * 0.70))) differ++;
         }
+      // The main hit lands ON its step and the grace just ahead of it (Brian,
+      // 2026-12-10), except the very first flam after play, which has no step
+      // before it and plays the grace on the beat instead.
+      int onBeat = 0, offBeat = 0;
+      for (size_t i = 1; i < ons.size(); i++)
+        if (ons[i].first - ons[i-1].first < 4000 && ons[i-1].first > 0)
+          (ons[i].first % 6000 == 0 ? onBeat : offBeat)++;
+      if (dyn == 0) {
+        char t[96]; snprintf(t, sizeof t, "%d main hits on the beat, %d off it", onBeat, offBeat);
+        check(onBeat >= 1 && offBeat == 0, "a flam's main hit lands on the beat, its grace just ahead", t);
+      }
       snprintf(d, sizeof d, "%d flams, %d with the wrong grace", pairs, differ);
       check(pairs >= 2 && differ == 0, dyn ? "and on accented and ghosted flams too"
                                            : "a flam's first attack is the grace note, 70% of the hit", d);
@@ -543,12 +559,15 @@ int main() {
       for (const Note& n : out) {
         if (!n.on || n.key != 36) continue;
         const long at = (long)i * 128 + n.sampleOffset;
-        const int lp2 = (int)(at / loopSamples);
+        /* Nearest step: a flam's grace plays just AHEAD of its step (in the
+           previous loop, for a downbeat), and belongs to it. */
+        const long gs = std::lround(at / 6000.0);
+        const int lp2 = (int)(gs / 32);
         /* By STEP, not by sample: a flam's second attack is spread a little
            either side of the Timing centre, so its exact sample is not the
            point. What must repeat is WHICH hits are accented, ghosted and
            doubled. */
-        if (lp2 < 3) pass[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
+        if (lp2 < 3) pass[lp2].push_back({ gs % 32, n.velocity });
       }
     }
     char d[128];
@@ -565,9 +584,9 @@ int main() {
       e2.process(128, tempo, i * bpb, true, out);
       for (const Note& n : out) {
         if (!n.on || n.key != 36) continue;
-        const long at = (long)i * 128 + n.sampleOffset;
-        const int lp2 = (int)(at / loopSamples);
-        if (lp2 < 2) moved[lp2].push_back({ (long)((at - (long)(lp2 * loopSamples)) / 6000), n.velocity });
+        const long gs = std::lround(((long)i * 128 + n.sampleOffset) / 6000.0);
+        const int lp2 = (int)(gs / 32);
+        if (lp2 < 2) moved[lp2].push_back({ gs % 32, n.velocity });
       }
     }
     check(moved[0] != moved[1], "and Motion on still moves it");
@@ -585,10 +604,10 @@ int main() {
       e3.process(128, tempo, i * bpb, true, out);
       for (const Note& n : out) {
         if (!n.on || n.key != 36) continue;
-        const long at = (long)i * 128 + n.sampleOffset;
-        const int lp2 = (int)(at / loopSamples);
+        const long gs = std::lround(((long)i * 128 + n.sampleOffset) / 6000.0);
+        const int lp2 = (int)(gs / 32);
         if (lp2 >= 2) continue;
-        long st = (at - (long)(lp2 * loopSamples)) / 6000;
+        long st = gs % 32;
         if (lp2 == 1) st = (st + 31) % 32;          /* undo the one-step turn */
         carried[lp2].push_back({ st, n.velocity });
       }

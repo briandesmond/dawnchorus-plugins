@@ -54,15 +54,34 @@ private:
     long long lastIdx  = -1;    // so a step fires once, on the sample it starts
     int32_t  noteId    = -1;    // the note currently sounding, if any
     double   remaining = 0.0;   // samples until it must be closed
+    double   onIn      = 0.0;   // samples until it starts (Humanize can put it ahead)
+    static constexpr long long NO_GRACE = -(1LL << 62);
+    long long graceFor = NO_GRACE;   // the step whose flam grace was played early, if any
+    int32_t  graceId   = -1;
     uint8_t  key       = 0;
     uint32_t fireSeq   = 0;
     int      firePos   = -1;
   };
 
+  // Everything about one lane step that does not depend on WHEN it is asked:
+  // whether it is a hit, and if so its rank, dynamics, flam, velocity and
+  // Humanize delay. A pure function of the parameters, the step and the main
+  // grid step (for Motion), so the step BEFORE a flam can ask about it and
+  // play its grace note early.
+  struct Hit {
+    bool hit = false, hard = false, ghost = false, flam = false;
+    int pos = -1;
+    double split = 0.0;    // flam Timing as a share of the step
+    int vel = 0;           // the hit's velocity, after Accent/Ghosts/Random
+    int32_t late = 0;      // Humanize, in samples
+  };
+  Hit hitAt(int lane, long long step, long long grid, double stepSamples) const;
   void fireLaneStep(int lane, int32_t offset, double stepSamples,
                     std::vector<Note>& out);
   void closeLane(int lane, int32_t offset, std::vector<Note>& out);
-  void retireLane(int lane, int32_t at, std::vector<Note>& out);
+  // atToo: also drop a note-on AT `at` (a flam grace the main hit caught up
+  // with, after a tempo change).
+  void retireLane(int lane, int32_t at, std::vector<Note>& out, bool atToo = false);
 
   double  sampleRate = 48000.0;
   Lane    lanes[LANES];
