@@ -148,6 +148,7 @@ private:
   std::vector<Note>    scratchAnchorEvents, scratchMovementEvents;
   int waveRanks[3] = {0, 0, 0}, waveSlots[3] = {0, 0, 0};   // per Waves note this step
   double waveNextStart[3] = {0, 0, 0};   // where the note's own line plays next; see stepSequencer
+  double waveNextGrid[3]  = {0, 0, 0};   // the same, on the grid: no swing, no Humanise
   std::vector<Note> scratchProbe;        // reserved; the look-ahead's answer
 
   // Notes the sequencer has decided on but that are not due yet. A step is one

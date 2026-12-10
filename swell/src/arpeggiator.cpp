@@ -450,6 +450,7 @@ void Arpeggiator::stepSequencer() {
   };
   for (size_t i = 0; i < movementEvents.size(); i++) {
     waveNextStart[i] = -1.0;
+    waveNextGrid[i] = -1.0;
     const int shiftHere = effRotate + rowShift[std::clamp(waveSlots[i], 0, 2)];
     for (int d = 1; d <= patternLength; d++) {
       const int c2 = (currentStep + d) % patternLength;
@@ -458,6 +459,7 @@ void Arpeggiator::stepSequencer() {
                                0, 0, scratchProbe);
       if (scratchProbe.empty()) continue;
       waveNextStart[i] = d * samplesPerStep + delayAt(c2);
+      waveNextGrid[i]  = d * samplesPerStep;
       break;
     }
   }
@@ -472,7 +474,8 @@ void Arpeggiator::stepSequencer() {
   // rather than a ratchet's repeats of one note.
   auto emit = [&](std::vector<Note>& events, float lengthScale, Voice voice,
                   int noteStep, const int* perNote = nullptr,
-                  const int* lanes = nullptr, const double* nextStart = nullptr) {
+                  const int* lanes = nullptr, const double* nextStart = nullptr,
+                  const double* nextGrid = nullptr) {
     if (events.empty()) return;
 
     int slots = 1;
@@ -572,6 +575,14 @@ void Arpeggiator::stepSequencer() {
       // Scheduled, not emitted. `delay` is measured from this step boundary and
       // is routinely larger than the whole host buffer, so the note has to wait
       // for the buffer it actually belongs in.
+      // Two caps. The note's LENGTH is capped on the grid, at the gap to its
+      // line's next note -- so Swing and Humanise, which only move starts,
+      // never make a note longer or shorter by moving its neighbour (Brian,
+      // 2026-12-10: Swing lengthened some mid notes). Then it still ends where
+      // the next note actually starts, so the line stays one voice: a swung
+      // offbeat before an on-beat note is shorter, which is what swing is.
+      if (nextGrid && nextGrid[i] > 0.0)
+        len = std::min(len, nextGrid[i]);
       if (nextStart && nextStart[i] > 0.0)
         len = std::min(len, nextStart[i] - delay);
       scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
@@ -582,7 +593,7 @@ void Arpeggiator::stepSequencer() {
 
   emit(anchorEvents,   anchorNoteLength,   Voice::ANCHOR,   anchorStep);
   emit(movementEvents, movementNoteLength, Voice::MOVEMENT, 0, waveRanks, waveSlots,
-       waveNextStart);
+       waveNextStart, waveNextGrid);
 
   settling = false;          // the pattern is under way; stop gathering
   lastFired = currentStep;

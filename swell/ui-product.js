@@ -367,14 +367,16 @@ function buildSequence(){
       // Shift -- plays its next note, in any row. The note ends there, as it
       // always has, and then moves with its row, so no other row's Shift can
       // change its length. Mirrors waveNextStart in Arpeggiator::stepSequencer.
-      let cut = 100;
+      let cut = 100, grid = 100;
       for (let c = s + 1; c < COLS; c++){
         const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
         if (!nx || nx.muted) continue;
         cut = (c + nudgeAt(c)) * (100 / COLS);
+        grid = c * (100 / COLS);     // the same, on the grid (waveNextGrid)
         break;
       }
       ev[ev.length - 1].cutAt = cut;
+      ev[ev.length - 1].gridAt = grid;
     }
   }
   return ev;
@@ -695,7 +697,11 @@ function renderSequence(){
     // Length 2. The height is half a cell, so a full step is still exactly
     // twice as wide as tall; longer notes are out by that one hairline, which
     // is the line itself.
-    const drawnW = Math.min(unitW * lenSteps, untilStolen, 100 - left);
+    // A Waves note's length is capped on the GRID, at the gap to its line's
+    // next note, so Swing and Humanise never stretch or shrink it by moving a
+    // neighbour; it still stops where that neighbour really starts.
+    const gridCap = e.gridAt === undefined ? 100 : e.gridAt - e.step * w;
+    const drawnW = Math.min(unitW * lenSteps, gridCap, untilStolen, 100 - left);
     // The hairline comes off ONCE, at the end, so every note ends exactly on a
     // column line and the space to the next one is that line, whatever the
     // length. Scaling the hairline with the length instead made the gap after
