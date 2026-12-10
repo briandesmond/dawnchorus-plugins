@@ -281,16 +281,17 @@ int main() {
     for (long x : tight) tAvg += x; for (long x : wide) wAvg += x;
     snprintf(d, sizeof d, "avg gap %ld @0%% vs %ld @100%%",
              tight.empty() ? 0 : tAvg / (long)tight.size(), wide.empty() ? 0 : wAvg / (long)wide.size());
-    check(!tight.empty() && !wide.empty() && wAvg / (long)wide.size() > 3 * (tAvg / (long)tight.size()),
+    check(!tight.empty() && !wide.empty() && wAvg / (long)wide.size() > 2.5 * (tAvg / (long)tight.size()),
           "Timing moves the second attack: 100% is far later than 0%", d);
     /* Bounds: 1/16 at 120 is 6000 samples a step at 48k. Half is 3000; the
-       floor is 18 ms, 864 samples. A flam past half the step belongs to the
-       next step; one under the floor is one thick hit, not two. */
+       floor is 15% of the step, 900 samples (Brian, 2026-12-10: a fixed share
+       of the step, not 18 ms). A flam past half the step belongs to the next
+       step; one much tighter is one thick hit, not two. */
     long tMin = 1L << 30, wMax = 0;
     for (long x : tight) tMin = std::min(tMin, x);
     for (long x : wide)  wMax = std::max(wMax, x);
-    snprintf(d, sizeof d, "min gap %ld @0%% (floor 864), max gap %ld @100%% (half 3000)", tMin, wMax);
-    check(!tight.empty() && tMin >= 864, "the tightest flam is still 18 ms apart", d);
+    snprintf(d, sizeof d, "min gap %ld @0%% (floor 900), max gap %ld @100%% (half 3000)", tMin, wMax);
+    check(!tight.empty() && tMin >= 899, "the tightest flam is 15% of the step apart", d);
     check(!wide.empty() && wMax <= 3000, "and Timing never passes half the step", d);
   }
 

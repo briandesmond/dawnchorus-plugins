@@ -5,6 +5,10 @@
 
 namespace Shoal {
 
+// Flam Timing's bottom, as a share of the lane step. parameters.cpp and
+// the page read the knob as FLAM_MIN..50%; keep the three together.
+constexpr double FLAM_MIN = 0.15;
+
 namespace {
 
 // Choose n of the k hits, spread EUCLIDEAN across the hits themselves, with the
@@ -222,8 +226,11 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     // never past it: past half, the second attack is nearer the NEXT step than
     // its own. The floor is in milliseconds, not step fractions -- 6% of a
     // 1/16 at 120 was 7ms, which the ear hears as one thick hit, not a flam.
+    // A share of the STEP, 15% to 50%, whatever the tempo, so the readout is
+    // the truth (Brian, 2026-12-10). It had an 18 ms floor, which read as "0%".
+    // 15% is 18.75 ms at 120 BPM on a 1/16 lane.
     const double half  = 0.5 * stepSamples;
-    const double floor = std::min(half, 0.018 * sampleRate);        // 18 ms
+    const double floor = FLAM_MIN * stepSamples;
     const double t     = ln.flamTime / 100.0;
     const double centre = floor + (half - floor) * t;
     const double w = weyl01(WEYL_B, weylIndex(

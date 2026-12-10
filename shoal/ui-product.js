@@ -419,10 +419,10 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC,
          () => { const c = selCounts(); return c.nFlam + " of " + c.playing; },
          () => selCounts().playing === 0);
-/* Timing reads as the share of the step: full travel is half a step, so 50%.
+/* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
    Mirrors parameters.cpp. */
 makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC,
-         v => Math.round(v / 2) + "%",
+         v => Math.round(15 + 0.35 * v) + "%",
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
 makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);
@@ -824,9 +824,9 @@ function paint(){
         const flam = nestedTake(F.nFlam, F.k, ord, rotOf(WEYL_A, STREAM.REPEATS), x => !muted(x));
         let split = 0;
         if (flam){
-          const centre = 0.06 + 0.44 * (F.flamTime / 100);
+          const centre = 0.15 + 0.35 * (F.flamTime / 100);   /* engine.cpp FLAM_MIN .. half */
           const w = weyl01(WEYL_B, weylIndex(STREAM.FLAM_TIME * LANES + li, pos)) * 2 - 1;
-          split = Math.max(0.10, Math.min(0.5, centre * (1 + 0.15 * w)));   /* drawing only: the engine floors in ms */
+          split = Math.max(0.15, Math.min(0.5, centre * (1 + 0.15 * w)));
         }
         const reps = flam ? 2 : 1;
 

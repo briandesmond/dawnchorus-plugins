@@ -157,10 +157,10 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::SPEED:
         snprintf(out, n, "%s", SPEED_TEXT[iv < 0 ? 0 : (iv >= SPEED_COUNT ? SPEED_COUNT - 1 : iv)]); return;
       // Flam Timing is stored 0..100 but reads as the share of the STEP the
-      // second attack lands at: full travel is half a step, so 50% (Brian,
-      // 2026-12-10: "looks like 25% at 50%").
+      // second attack lands at: 15% to 50%, whatever the tempo (Brian,
+      // 2026-12-10). engine.cpp FLAM_MIN.
       case LaneParam::FLAM_TIME:
-        snprintf(out, n, "%ld%%", std::lround(iv / 2.0)); return;
+        snprintf(out, n, "%ld%%", std::lround(15.0 + 0.35 * iv)); return;
       // A host formats one parameter knowing nothing of Hits, so it shows the
       // share; Shoal's own readout shows the count ("3 of 8"), as Swell's does.
       case LaneParam::MUTES: case LaneParam::REPEATS:
@@ -230,10 +230,10 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
   char* end = nullptr;
   double v = strtod(str, &end);
   if (end == str) return false;
-  // Typed as the share of the step it shows ("25%"), stored doubled.
+  // Typed as the share of the step it shows ("25%"), 15..50, stored 0..100.
   if (id >= GLOBAL_COUNT &&
       static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS) == LaneParam::FLAM_TIME)
-    v *= 2.0;
+    v = (v - 15.0) / 0.35;
   out = v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
   return true;
 }
