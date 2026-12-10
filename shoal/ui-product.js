@@ -186,8 +186,8 @@ function driftPhaseKey(step, loop){
   for (let li = 0; li < LANES; li++){
     const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
     const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * 32));
     const LEN = Math.round(state[G.LENGTH]);
+    const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
     key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
   }
@@ -781,7 +781,7 @@ function paint(){
       /* The engine walks by MAIN grid step: rot += drift * floor(g / perStep),
          counting every step, not every loop, and the same for every lane
          whatever its Speed, so the lanes turn together. */
-      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * 32));
+      const perStep = Math.max(1, Math.round(DRIFT_CYCLES[F.cycle] * F.LEN));   /* a loop is Length steps */
       const laneStep = Math.max(0, playLoop) * F.LEN + Math.max(0, playStep);   /* main-grid steps: all lanes turn together */
       turn = Math.floor(laneStep / perStep);
       rot += F.drift * turn;

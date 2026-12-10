@@ -256,7 +256,7 @@ static signed char base[288], moved[288];
      every other step, and says nothing. */
   {
     static signed char still[288], turning[288];
-    const int per = PER_STEP[2];                     /* 1 grid = 32 steps */
+    const int per = PER_STEP[2];                     /* 1 loop at Length 32 = 32 steps */
     const double starts[2] = { 0.0, 1.0 };           /* on the bar, and a beat late */
     double turnBeat[2] = { -1, -1 };
 
@@ -292,7 +292,7 @@ static signed char base[288], moved[288];
      stopped agreeing the moment you turned either dial. */
   {
     static signed char plainL[288], rotL[288];
-    const int per = PER_STEP[2];                     /* 1 grid = 32 steps */
+    const int per = PER_STEP[2];                     /* 1 loop at Length 32 = 32 steps */
     double turnBeat = -1;
 
     for (int pass = 0; pass < 2; pass++){
@@ -318,9 +318,12 @@ static signed char base[288], moved[288];
         turnBeat = beatAt[st]; break;
       }
 
-    const double cycleBeats = per * 0.5;
+    /* Cycle counts loops of Length since 2026-12-10, so after the change to
+       16 steps "1 loop" is 16 steps: the turn must land on a whole loop of
+       the NEW length, counted from the song's start. */
+    const double cycleBeats = 16 * 0.5;
     hz_checkf(turnBeat > 0 && fabs(fmod(turnBeat + 1e-6, cycleBeats)) < 0.05,
-              "a Length change mid-flight does not move where Rotate turns",
+              "after a Length change, Rotate turns on whole loops of the new Length",
               "turned at beat %.2f; the cycle is %.0f beats, so it should land "
               "on a multiple of that", turnBeat, cycleBeats);
   }

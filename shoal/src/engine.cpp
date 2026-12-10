@@ -131,7 +131,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   long long turn = 0;
   if (drift[lane] != 0) {
     const int perStep = std::max(1, static_cast<int>(
-        std::lround(DRIFT_CYCLES[cycle[lane]] * STEPS_MAX)));
+        std::lround(DRIFT_CYCLES[cycle[lane]] * LEN)));   // a loop is Length steps, as in Swell (Brian, 2026-12-10)
     // Counted on the MAIN grid, not the lane's own steps, so every lane turns
     // together whatever its Speed. Counting lane steps made a x2 lane turn
     // twice as often as its neighbours, and a /2 lane half as often.

@@ -205,7 +205,7 @@ int main() {
     Engine e; e.setSampleRate(48000);
     auto v = defaults();
     v[laneParamId(0, LaneParam::DRIFT)] = 1;      /* Fwd */
-    v[laneParamId(0, LaneParam::CYCLE)] = 2;      /* "1 loop" = 32 steps */
+    v[laneParamId(0, LaneParam::CYCLE)] = 2;      /* "1 loop" = Length steps (32 here) */
     const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
     const int blocks = static_cast<int>(std::lround(8.0 / bpb));
     long first[3] = {-1, -1, -1};
@@ -221,6 +221,30 @@ int main() {
     check(first[1] - first[0] == step && first[2] - first[1] == step,
           "Motion Fwd moves the figure one step later each loop", d);
   }
+  /* ---- and a loop is Length steps (Brian, 2026-12-10) ------------------- */
+  {
+    /* At Length 16, Cycle "1 loop" turns every 16 steps, not every 32. */
+    Engine e; e.setSampleRate(48000);
+    auto v = defaults();
+    v[globalId(Global::LENGTH)] = 16;
+    v[laneParamId(0, LaneParam::DRIFT)] = 1;
+    v[laneParamId(0, LaneParam::CYCLE)] = 2;
+    const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0;
+    const int blocks = static_cast<int>(std::lround(4.0 / bpb));   /* 16 steps */
+    long first[4] = {-1, -1, -1, -1};
+    for (int loop = 0; loop < 4; loop++)
+      for (int i = 0; i < blocks; i++) {
+        e.readParams(v.data()); out.clear();
+        e.process(128, tempo, (loop * blocks + i) * bpb, true, out);
+        for (const Note& n : out)
+          if (n.on && n.key == 36 && first[loop] < 0) first[loop] = (long)i * 128 + n.sampleOffset;
+      }
+    /* Loops 1..3: loop 0 starts the transport, and Length 32 is checked above. */
+    char d[96]; snprintf(d, sizeof d, "first hits at %ld, %ld, %ld", first[1], first[2], first[3]);
+    check(first[2] - first[1] == 6000 && first[3] - first[2] == 6000,
+          "at Length 16, Cycle 1 loop turns every 16 steps", d);
+  }
+
 
   /* ---- Flam: a double, spread Euclidean, split by Weyl ------------------- */
   {

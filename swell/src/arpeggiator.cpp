@@ -954,18 +954,13 @@ void Arpeggiator::wrapAtHostLoop() {
 int Arpeggiator::driftOffset() const {
   if (waveDrift == 0) return 0;
 
-  // Reckoned against the 32-step GRID, like the gate and Steps are -- not
-  // against the Length setting. Measuring it in loops meant one dial changed
-  // the meaning of another: at Length 16 a quarter-cycle was half a bar, at
-  // Length 32 it was a whole one, so the same setting turned at a different
-  // place depending on a control that is supposed to decide only where the
-  // pattern repeats. A quarter of the grid is a quarter of the grid.
-  // Counted in steps elapsed, NOT in loops. Reckoning it as
-  // loopCount * patternLength meant the Length handle was inside the sum, so
-  // dragging it changed how far Rotate had walked and the whole wave jumped.
-  // Length decides where the loop ends; it has no business moving the wave.
+  // Cycle counts LOOPS of the Length setting, in both products (Brian,
+  // 2026-12-10: "1 loop" should be one pass of what you hear). It counted
+  // passes of the 32-step grid, which at Length 16 turned every two loops.
+  // Still counted in steps elapsed, not in loops, so the turn lands on a loop
+  // boundary while Length holds still; moving Length re-reckons the walk.
   const int perStep = std::max(1,
-      static_cast<int>(std::lround(DRIFT_CYCLES[waveCycle] * PATTERN_LENGTH_MAX)));
+      static_cast<int>(std::lround(DRIFT_CYCLES[waveCycle] * patternLength)));
 
   // Reckoned against the SONG when there is one, and only against steps
   // elapsed when there is not.
