@@ -110,9 +110,15 @@ inline void fill(NSMenu* menu, NSArray* items, SEABED_MENU_TARGET* target,
 // pixels, which are the web view's points), and return the picked entry's tag,
 // or -1 when the menu closed without a pick. Main thread only.
 inline NSInteger popUp(NSView* view, NSDictionary* msg) {
-  if (view == nil || view.window == nil || ![NSThread isMainThread]) return -1;
+  if (view == nil || view.window == nil || ![NSThread isMainThread]) {
+    NSLog(@"Seabed: settings menu not shown (no view, no window, or not the main thread)");
+    return -1;
+  }
   id items = msg[@"items"];
-  if (![items isKindOfClass:[NSArray class]]) return -1;
+  if (![items isKindOfClass:[NSArray class]]) {
+    NSLog(@"Seabed: settings menu not shown (no items)");
+    return -1;
+  }
 
   SEABED_MENU_TARGET* target = [[SEABED_MENU_TARGET alloc] init];
   target.picked = -1;
@@ -130,6 +136,10 @@ inline NSInteger popUp(NSView* view, NSDictionary* msg) {
   const NSPoint at = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
 
   [menu popUpMenuPositioningItem:nil atLocation:at inView:view];
+  // In Console (filter "Seabed"), so a menu that does not appear can be told
+  // apart from one that was never asked for.
+  NSLog(@"Seabed: settings menu closed, %ld items, picked %ld",
+        (long)menu.numberOfItems, (long)target.picked);
   return target.picked;
 }
 

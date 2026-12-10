@@ -403,14 +403,12 @@ const Seabed = (() => {
       gear.setAttribute("aria-expanded", "true");
       send({ type: "menu", x: Math.round(r.left), y: Math.round(r.bottom + 3), items });
     };
-    // Opened on press, like a native pop-up button, so press-drag-release
-    // picks an entry in one movement. A click with no pointer behind it
-    // (Space or Return on the focused gear) opens it too.
-    gear.addEventListener("pointerdown", e => {
-      if (e.button !== 0) return;
-      e.preventDefault(); open();
-    });
-    gear.addEventListener("click", e => { if (e.detail === 0) open(); });
+    // Opened on click, after the button is released. Opening it on press
+    // (like a native pop-up button) failed in the plugin: the press reaches
+    // the plugin only after WebKit has passed it to the page, so the release
+    // was already waiting when the menu appeared, and the menu took it as a
+    // release over nothing and closed at once. Return and Space click too.
+    gear.addEventListener("click", e => { e.preventDefault(); open(); });
   }
 
   /* The plugin's answer once the menu has closed: the entry picked, or -1. */
