@@ -612,7 +612,11 @@
      square's own corners turn: a border masked to a hairline plus four
      concave corners. */
   .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
-    left:calc(var(--split,.5) * 100% - var(--fr) - var(--hair,1px) / 2);width:0;
+    /* The line's left edge sits on a whole device pixel (--hair is one) and
+     at least 2px in from the left border: at 15% it fell between pixels and
+     against the border, and drew thin (Brian, 2026-12-10). */
+    left:calc(max(2px, round(nearest, var(--split,.5) * (var(--nh,15px) - 2px)
+      - var(--hair,1px) / 2, var(--hair,1px))) - var(--fr));width:0;
     border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
     -webkit-mask:
       linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
@@ -2250,7 +2254,7 @@ function paint(){
           if (ghost && !isMuted) cls += " ghost";
           if (isMuted) cls += " mute";
           if (past) cls += " past";
-          if (flam) cls += " flam";
+          if (flam && !isMuted) cls += " flam";   // a muted hit shows no flam, as no accent or ghost
           n.className = cls;
           n.dataset.p = pos;
           const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
@@ -2267,7 +2271,7 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
-          if (flam){
+          if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp
                FLAM_GRACE); drawn as the dimmer left part. */

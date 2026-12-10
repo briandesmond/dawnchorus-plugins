@@ -265,7 +265,11 @@
      square's own corners turn: a border masked to a hairline plus four
      concave corners. */
   .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
-    left:calc(var(--split,.5) * 100% - var(--fr) - var(--hair,1px) / 2);width:0;
+    /* The line's left edge sits on a whole device pixel (--hair is one) and
+     at least 2px in from the left border: at 15% it fell between pixels and
+     against the border, and drew thin (Brian, 2026-12-10). */
+    left:calc(max(2px, round(nearest, var(--split,.5) * (var(--nh,15px) - 2px)
+      - var(--hair,1px) / 2, var(--hair,1px))) - var(--fr));width:0;
     border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
     -webkit-mask:
       linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
