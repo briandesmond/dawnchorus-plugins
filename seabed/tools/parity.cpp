@@ -48,6 +48,8 @@ int main(){
       for (int o = 0; o < k; o++)
         printf(" %d%d", seabed::nestedMuted(n, k, o) ? 1 : 0,
                seabed::nestedTake(n, k, o, k / 3, [&](int x){ return x % 3 != 1; }) ? 1 : 0);
+      for (int o = 0; o < k; o++)
+        printf("%s%d", o ? "" : " ", seabed::nestedTakeBack(n, k, o, [&](int x){ return x % 4 != 2; }) ? 1 : 0);
       printf("\n");
     }
   return 0;

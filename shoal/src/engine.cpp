@@ -24,12 +24,6 @@ namespace {
 //
 // The threshold this replaced was low-discrepancy over TIME, which is even if
 // you average a minute of it and clumpy if you listen to one bar.
-// A stream's fixed rotation of the shared queue (see seabed::nestedPlace):
-// each control turns it by its own Weyl offset, so Accent, Ghosts and Flam
-// do not all start on the same hit.
-int streamRot(int k, double alpha, int stream) {
-  return static_cast<int>(weyl01(alpha, weylIndex(stream, 0)) * k);
-}
 
 // Mutes, Accent, Ghosts and Flam are SHARES, 0..100% of the hits each can take
 // (Brian, 2026-12-10): Mutes of the hits (full leaves one), Accent and Flam of
@@ -172,16 +166,12 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   if (muted(ord)) return;
   const int playing = k - nMute;
 
-  // Chance, Accent and Repeats all ask the same question -- how many of the k
-  // hits, and which -- and are all answered by seabed::nestedTake. Each takes its own
-  // Weyl stream so they rotate independently; Chance and Accent additionally
-  // take different SLOPES, because two controls sharing one slope are rotations
-  // of a single walk and rise and fall together audibly.
-  //
-  // Indexing by the loop, which is derived from the host's position, keeps the
-  // whole thing a pure function of where you are in the song: the same bar
-  // renders identically whether you played into it or dropped the playhead on
-  // it, and identically again offline, with no random state to save.
+  // Accent, Ghosts and Flam all ask the same question -- how many of the k
+  // hits, and which -- and are all answered by the shared nested queue
+  // (seabed::nestedTake / nestedTakeBack). Each starts at a fixed hit, so the
+  // whole thing is a pure function of the figure: the same bar renders
+  // identically whether you played into it, dropped the playhead on it, or
+  // bounced it offline, with no random state to save.
 
   // Dynamics and Flam belong to the HIT, not to the cell or the turn. ord is
   // the hit's rank in the figure, and the figure is what Rotate moves, so
@@ -189,9 +179,10 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // These used to be re-chosen with every turn of Motion, so the hits slid
   // along and their accents, ghosts and flams jumped to different hits.
   const int nAcc = shareOf(ln.accent, playing);
-  const int rotA = streamRot(k, WEYL_B, static_cast<int>(Stream::ACCENT) * LANES + lane);
+  // Accent starts on the downbeat (Brian, 2026-12-10): 2 of 8 accents hits 1
+  // and 5. Every lane does the same, so lanes accent together on the beat.
   auto accented = [&](int o) {
-    return seabed::nestedTake(nAcc, k, o, rotA, [&](int x) { return !muted(x); });
+    return seabed::nestedTake(nAcc, k, o, 0, [&](int x) { return !muted(x); });
   };
   const bool hard = accented(ord);
 
@@ -199,8 +190,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // own queue. So more Ghosts only adds ghosts, and more Accent only takes the
   // one hit it accents. At full, every hit left is a ghost.
   const int nGhost = shareOf(ln.ghosts, playing - nAcc);
-  const int rotG = streamRot(k, WEYL_A, static_cast<int>(Stream::GHOSTS) * LANES + lane);
-  const bool ghost = !hard && seabed::nestedTake(nGhost, k, ord, rotG,
+  // Ghosts read the queue backwards like Mutes, from the last hit, so a ghost
+  // falls on the hit before an accent: 2 of 8 ghosts hits 8 and 4.
+  const bool ghost = !hard && seabed::nestedTakeBack(nGhost, k, ord,
       [&](int x) { return !muted(x) && !accented(x); });
 
   s.firePos = pos;
@@ -208,17 +200,16 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
 
   // Flam: a DOUBLE, never a burst.
   //
-  // WHICH hits flam is nested Euclid over the hits, rotated per loop by Weyl --
-  // the same chooser as Mutes and Accent, so "3 of 8" means three evenly
-  // spread hits become doubles, and which three walks from pass to pass.
+  // WHICH hits flam is the shared nested queue from the downbeat -- the same
+  // chooser as Accent, so "3 of 8" means three evenly spread hits double.
   //
   // WHERE the second attack lands is the Timing knob, and it is a centre, not
   // a position: a Weyl walk on the step spreads each flam a little either side
   // of it, so no two flams in a bar are the same length. 0% is a tight grace
   // note at 6% of the step; 100% is a full half-step. It used to be a 2/3/4
   // burst with the count drawn at random, which is a roll, not a flam.
-  const int rotF = streamRot(k, WEYL_A, static_cast<int>(Stream::REPEATS) * LANES + lane);
-  const bool flam = seabed::nestedTake(shareOf(ln.repeats, playing), k, ord, rotF,
+  // Flam starts on the downbeat like Accent, so flams land on strong hits.
+  const bool flam = seabed::nestedTake(shareOf(ln.repeats, playing), k, ord, 0,
                                        [&](int x) { return !muted(x); });
   double split = 0.0;
   if (flam) {

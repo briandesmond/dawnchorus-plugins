@@ -362,7 +362,8 @@ int main() {
     struct { int k, m; const char* want; } even[] = {
       { 16, 1, "xxxxxxxxxxxxxxx." }, { 16, 2, "xxxxxxx.xxxxxxx." },
       { 16, 4, "xxx.xxx.xxx.xxx." }, { 16, 8, "x.x.x.x.x.x.x.x." },
-      { 8, 2, "xxx.xxx." }, { 8, 4, "x.x.x.x." }, { 12, 4, "xx.xx.xx.xx." } };
+      { 16, 12, "x...x...x...x..." }, { 16, 14, "x.......x......." },
+      { 8, 2, "xxx.xxx." }, { 8, 6, "x...x..." }, { 8, 4, "x.x.x.x." }, { 12, 4, "xx.xx.xx.xx." } };
     for (auto& c : even) {
       char got[33];
       for (int o = 0; o < c.k; o++) got[o] = seabed::nestedMuted(c.m, c.k, o) ? '.' : 'x';
@@ -375,6 +376,19 @@ int main() {
     bool downbeat = true;
     for (int k = 2; k <= 32; k++) for (int m = 0; m < k; m++) downbeat &= !seabed::nestedMuted(m, k, 0);
     check(downbeat, "Mutes never rests the downbeat", "k 2..32, every count");
+    /* Accent and Flam start on the downbeat; Ghosts read backwards like Mutes. */
+    auto pat = [](int n, int k, bool back) {
+      std::string p;
+      for (int o = 0; o < k; o++) {
+        auto all = [](int) { return true; };
+        p += (back ? seabed::nestedTakeBack(n, k, o, all) : seabed::nestedTake(n, k, o, 0, all)) ? 'X' : '.';
+      }
+      return p;
+    };
+    check(pat(2, 8, false) == "X...X..." && pat(4, 16, false) == "X...X...X...X...",
+          "Accent and Flam start on the downbeat", (pat(2, 8, false) + " " + pat(4, 16, false)).c_str());
+    check(pat(2, 8, true) == "...X...X" && pat(4, 16, true) == "...X...X...X...X",
+          "Ghosts start from the last hit, before the accents", (pat(2, 8, true) + " " + pat(4, 16, true)).c_str());
   }
 
   /* ---- Nested: a count turned up only ADDS (Brian, 2026-12-10) ----------- */

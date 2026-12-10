@@ -874,25 +874,37 @@ const Seabed = (() => {
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
   /* Nested choice of n of k: item 0, then each next item in the middle of
-     the largest gap left (earliest on a tie), so a count turned up only adds
-     items. Mirrors seabed::nestedPlace (euclid.h). */
+     the largest gap left; ties spread each round (farthest from this round's
+     items, then from the last of them, then lowest). Mirrors
+     seabed::nestedPlace (euclid.h). */
   const placeCache = {};
+  const ringDist = (a, b, k) => { const d = Math.abs(a - b); return Math.min(d, k - d); };
   function nestedPlace(pos, k){
     if (k <= 0 || k > 32) return -1;
     let q = placeCache[k];
     if (!q){
       q = new Array(k).fill(-1); q[0] = 0;
+      const round = []; let lastBest = -1;
       for (let n = 1; n < k; n++){
-        let bestStart = 0, bestGap = -1, prev = -1, first = -1;
-        for (let p = 0; p < k; p++){
-          if (q[p] < 0) continue;
-          if (first < 0) first = p;
-          if (prev >= 0 && p - prev > bestGap){ bestGap = p - prev; bestStart = prev; }
-          prev = p;
+        const pts = [];
+        for (let p = 0; p < k; p++) if (q[p] >= 0) pts.push(p);
+        const gapAt = i => (i + 1 < pts.length ? pts[i + 1] : pts[0] + k) - pts[i];
+        let best = 0;
+        for (let i = 0; i < pts.length; i++) best = Math.max(best, gapAt(i));
+        if (best !== lastBest){ round.length = 0; lastBest = best; }
+        let at = -1, bestMin = -1, bestLast = -1;
+        for (let i = 0; i < pts.length; i++){
+          if (gapAt(i) !== best) continue;
+          const c = (pts[i] + Math.floor(best / 2)) % k;
+          if (!round.length){ at = c; break; }
+          let m = k;
+          for (const r of round) m = Math.min(m, ringDist(c, r, k));
+          const l = ringDist(c, round[round.length - 1], k);
+          if (m > bestMin || (m === bestMin && (l > bestLast || (l === bestLast && c < at)))){
+            at = c; bestMin = m; bestLast = l;
+          }
         }
-        const wrapGap = first + k - prev;
-        if (wrapGap > bestGap){ bestGap = wrapGap; bestStart = prev; }
-        q[(bestStart + Math.floor(bestGap / 2)) % k] = n;
+        q[at] = n; round.push(at);
       }
       placeCache[k] = q;
     }
@@ -905,9 +917,18 @@ const Seabed = (() => {
     return pl >= 0 && pl < n;
   }
 
-  /* Mutes: m of k, nested, never the first hit; the queue starts at the last
-     hit and skips the downbeat. Mirrors seabed::nestedMuted. */
-  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTake(m, k, ord, 1, o => o !== 0);
+  /* Mutes: m of k, nested, never the first hit; the queue is read backwards
+     from the last hit. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
+  /* nestedTake read backwards, hit k-1 first. Mirrors seabed::nestedTakeBack. */
+  function nestedTakeBack(n, k, ord, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(k - 1 - ord, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
   /* The first n of k in the queue (rotated by rot) among the hits allowed()
      lets in. Mirrors seabed::nestedTake. */
   function nestedTake(n, k, ord, rot, allowed){
@@ -1152,7 +1173,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
@@ -1396,7 +1417,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -2053,17 +2074,16 @@ function paint(){
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const muted = o => nestedMuted(F.nMute, F.k, o);
         const isMuted = muted(ord);
-        const rotOf = (alpha, stream) => Math.floor(weyl01(alpha, weylIndex(stream * LANES + li, 0)) * F.k);
-        const rotA = rotOf(WEYL_B, STREAM.ACCENT);
-        const accented = o => nestedTake(F.nAcc, F.k, o, rotA, x => !muted(x));
+        /* Accent and Flam start on the downbeat; Ghosts read the queue
+           backwards like Mutes, so a ghost falls just before an accent. */
+        const accented = o => nestedTake(F.nAcc, F.k, o, 0, x => !muted(x));
         const hard = accented(ord);
-        /* Ghosts: a share of the playing hits Accent left, its own queue. */
-        const ghost = !hard && nestedTake(F.nGhost, F.k, ord, rotOf(WEYL_A, STREAM.GHOSTS),
-                                          x => !muted(x) && !accented(x));
+        /* Ghosts: a share of the playing hits Accent left. */
+        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !muted(x) && !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of the playing hits, nested.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
-        const flam = nestedTake(F.nFlam, F.k, ord, rotOf(WEYL_A, STREAM.REPEATS), x => !muted(x));
+        const flam = nestedTake(F.nFlam, F.k, ord, 0, x => !muted(x));
         let split = 0;
         if (flam){
           const centre = 0.15 + 0.35 * (F.flamTime / 100);   /* engine.cpp FLAM_MIN .. half */

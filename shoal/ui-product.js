@@ -154,7 +154,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -811,17 +811,16 @@ function paint(){
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const muted = o => nestedMuted(F.nMute, F.k, o);
         const isMuted = muted(ord);
-        const rotOf = (alpha, stream) => Math.floor(weyl01(alpha, weylIndex(stream * LANES + li, 0)) * F.k);
-        const rotA = rotOf(WEYL_B, STREAM.ACCENT);
-        const accented = o => nestedTake(F.nAcc, F.k, o, rotA, x => !muted(x));
+        /* Accent and Flam start on the downbeat; Ghosts read the queue
+           backwards like Mutes, so a ghost falls just before an accent. */
+        const accented = o => nestedTake(F.nAcc, F.k, o, 0, x => !muted(x));
         const hard = accented(ord);
-        /* Ghosts: a share of the playing hits Accent left, its own queue. */
-        const ghost = !hard && nestedTake(F.nGhost, F.k, ord, rotOf(WEYL_A, STREAM.GHOSTS),
-                                          x => !muted(x) && !accented(x));
+        /* Ghosts: a share of the playing hits Accent left. */
+        const ghost = !hard && nestedTakeBack(F.nGhost, F.k, ord, x => !muted(x) && !accented(x));
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of the playing hits, nested.
            Where the split falls: the Timing centre, spread by a Weyl walk. */
-        const flam = nestedTake(F.nFlam, F.k, ord, rotOf(WEYL_A, STREAM.REPEATS), x => !muted(x));
+        const flam = nestedTake(F.nFlam, F.k, ord, 0, x => !muted(x));
         let split = 0;
         if (flam){
           const centre = 0.15 + 0.35 * (F.flamTime / 100);   /* engine.cpp FLAM_MIN .. half */

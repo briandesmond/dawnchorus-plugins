@@ -33,35 +33,53 @@ inline uint32_t euclid(int k, int n) {
 // A NESTED choice of n of k, for every "how many of them" control (Mutes,
 // Accent, Ghosts, Flam, Spread). Each of the k items on the ring has a fixed
 // place in a queue: item 0 first, then each next one in the middle of the
-// largest gap left (the earliest, on a tie). Choosing n takes places 0..n-1,
-// so turning a count up only ADDS items and never moves the ones already
-// chosen (Brian, 2026-12-10).
+// largest gap left. Choosing n takes places 0..n-1, so turning a count up only
+// ADDS items and never moves the ones already chosen (Brian, 2026-12-10).
+//
+// Ties: while the largest gap stays the same size (a "round"), take the gap
+// whose middle is farthest from the items this round already took, then
+// farthest from the last of them, then the lowest position; the first of a
+// round takes the earliest gap from 0. That spreads each round the way van
+// der Corput does, so the queue is even read from EITHER end: at k = 16 it is
+// exactly 0 8 4 12 2 10 6 14 1 9 5 13 3 11 7 15. Plain earliest-gap ties
+// filled each round left to right, so the last items bunched (heavy Mutes
+// rested 12 of 16 as x.........x.x.x.; now x...x...x...x...).
 //
 // Euclid(n, k) re-spreads the whole set at every n: at k = 16, 12 of the 15
 // one-click steps moved an item that was already chosen. The price is
-// evenness: Euclid's gaps never differ by more than one; here no gap is more
-// than twice another, give or take the one step a whole grid forces (gaps of
-// 1, 2 and 3 at some counts). Van der Corput order was tried first and is
-// worse off powers of two (gaps 1 to 4 at k = 31).
+// evenness at some counts, never more than nesting forces.
+constexpr int ringDist(int a, int b, int k) {
+  const int d = a > b ? a - b : b - a;
+  return d < k - d ? d : k - d;
+}
 struct NestedTable {
   signed char place[33][32] = {};  // k up to 32, the grid of both products
   constexpr NestedTable() {
     for (int k = 1; k <= 32; k++) {
       for (int i = 0; i < 32; i++) place[k][i] = -1;
       place[k][0] = 0;
+      int round[32] = {}, nr = 0, lastBest = -1;
       for (int n = 1; n < k; n++) {
-        // Walk the ring from 0: the chosen items in position order.
-        int bestStart = 0, bestGap = -1, prev = -1, first = -1;
-        for (int p = 0; p < k; p++) {
-          if (place[k][p] < 0) continue;
-          if (first < 0) first = p;
-          if (prev >= 0 && p - prev > bestGap) { bestGap = p - prev; bestStart = prev; }
-          prev = p;
+        int pts[32] = {}, np = 0;
+        for (int p = 0; p < k; p++) if (place[k][p] >= 0) pts[np++] = p;
+        auto gapAt = [&](int i) { return (i + 1 < np ? pts[i + 1] : pts[0] + k) - pts[i]; };
+        int best = 0;
+        for (int i = 0; i < np; i++) if (gapAt(i) > best) best = gapAt(i);
+        if (best != lastBest) { nr = 0; lastBest = best; }
+        int at = -1, bestMin = -1, bestLast = -1;
+        for (int i = 0; i < np; i++) {
+          if (gapAt(i) != best) continue;
+          const int c = (pts[i] + best / 2) % k;
+          if (nr == 0) { at = c; break; }
+          int m = k;
+          for (int r = 0; r < nr; r++) { const int d = ringDist(c, round[r], k); if (d < m) m = d; }
+          const int l = ringDist(c, round[nr - 1], k);
+          if (m > bestMin || (m == bestMin && (l > bestLast || (l == bestLast && c < at)))) {
+            at = c; bestMin = m; bestLast = l;
+          }
         }
-        const int wrapGap = first + k - prev;
-        if (wrapGap > bestGap) { bestGap = wrapGap; bestStart = prev; }
-        const int at = (bestStart + bestGap / 2) % k;
         place[k][at] = static_cast<signed char>(n);
+        round[nr++] = at;
       }
     }
   }
@@ -81,16 +99,16 @@ inline bool nestedChosen(int n, int k, int pos) {
   return place >= 0 && place < n;
 }
 
-// Mutes: m of the k hits, nested, and never the FIRST hit. The queue runs
-// over the whole ring of k hits starting at the LAST hit (rot 1 puts queue
-// place 0 on hit k-1) and skips the downbeat, so the first rest is the last
-// hit and m that divides k gives the even Euclidean rests: 4 of 16 rests every
-// 4th hit, 8 of 16 every other. m is at most k-1: full Mutes leaves one.
-// Both products use this, so Mutes acts the same in each (Brian, 2026-12-10).
+// Mutes: m of the k hits, nested, and never the FIRST hit. The queue is read
+// BACKWARDS over the ring (hit k-1 takes place 0, hit 0 place k-1), so the
+// first rest is the last hit, the downbeat is the very last in line and is
+// skipped, and both light and heavy Mutes come out even: 4 of 16 rests
+// xxx.xxx.xxx.xxx., 12 of 16 x...x...x...x.... m is at most k-1: full Mutes
+// leaves the downbeat. Both products use this (Brian, 2026-12-10).
 template <class Allowed>
-bool nestedTake(int n, int k, int ord, int rot, Allowed allowed);
+bool nestedTakeBack(int n, int k, int ord, Allowed allowed);
 inline bool nestedMuted(int m, int k, int ord) {
-  return ord > 0 && ord < k && nestedTake(m, k, ord, 1, [](int o) { return o != 0; });
+  return ord > 0 && ord < k && nestedTakeBack(m, k, ord, [](int o) { return o != 0; });
 }
 
 // Is hit `ord` among the first n of the k in the queue (rotated by rot),
@@ -105,6 +123,19 @@ bool nestedTake(int n, int k, int ord, int rot, Allowed allowed) {
   int ahead = 0;
   for (int o = 0; o < k; o++)
     if (o != ord && allowed(o) && nestedPlace(o + rot, k) < mine && ++ahead >= n)
+      return false;
+  return true;
+}
+
+// nestedTake read backwards: hit k-1 first. Mutes and Ghosts use it, so a
+// ghost falls on the hit before an accent, where a drummer puts one.
+template <class Allowed>
+bool nestedTakeBack(int n, int k, int ord, Allowed allowed) {
+  if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+  const int mine = nestedPlace(k - 1 - ord, k);
+  int ahead = 0;
+  for (int o = 0; o < k; o++)
+    if (o != ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n)
       return false;
   return true;
 }

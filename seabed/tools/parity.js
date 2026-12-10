@@ -43,6 +43,8 @@ for (let k = 1; k <= 20; k++)
     let row = `muted/take ${n} ${k} =`;
     for (let o = 0; o < k; o++)
       row += ` ${Seabed.nestedMuted(n, k, o) ? 1 : 0}${Seabed.nestedTake(n, k, o, Math.floor(k / 3), x => x % 3 !== 1) ? 1 : 0}`;
+    row += ' ';
+    for (let o = 0; o < k; o++) row += Seabed.nestedTakeBack(n, k, o, x => x % 4 !== 2) ? 1 : 0;
     out.push(row);
   }
 process.stdout.write(out.join("\n") + "\n");

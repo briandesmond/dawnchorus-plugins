@@ -44,25 +44,37 @@ const Seabed = (() => {
   const popcount = fig => fig.reduce((a, b) => a + (b ? 1 : 0), 0);
 
   /* Nested choice of n of k: item 0, then each next item in the middle of
-     the largest gap left (earliest on a tie), so a count turned up only adds
-     items. Mirrors seabed::nestedPlace (euclid.h). */
+     the largest gap left; ties spread each round (farthest from this round's
+     items, then from the last of them, then lowest). Mirrors
+     seabed::nestedPlace (euclid.h). */
   const placeCache = {};
+  const ringDist = (a, b, k) => { const d = Math.abs(a - b); return Math.min(d, k - d); };
   function nestedPlace(pos, k){
     if (k <= 0 || k > 32) return -1;
     let q = placeCache[k];
     if (!q){
       q = new Array(k).fill(-1); q[0] = 0;
+      const round = []; let lastBest = -1;
       for (let n = 1; n < k; n++){
-        let bestStart = 0, bestGap = -1, prev = -1, first = -1;
-        for (let p = 0; p < k; p++){
-          if (q[p] < 0) continue;
-          if (first < 0) first = p;
-          if (prev >= 0 && p - prev > bestGap){ bestGap = p - prev; bestStart = prev; }
-          prev = p;
+        const pts = [];
+        for (let p = 0; p < k; p++) if (q[p] >= 0) pts.push(p);
+        const gapAt = i => (i + 1 < pts.length ? pts[i + 1] : pts[0] + k) - pts[i];
+        let best = 0;
+        for (let i = 0; i < pts.length; i++) best = Math.max(best, gapAt(i));
+        if (best !== lastBest){ round.length = 0; lastBest = best; }
+        let at = -1, bestMin = -1, bestLast = -1;
+        for (let i = 0; i < pts.length; i++){
+          if (gapAt(i) !== best) continue;
+          const c = (pts[i] + Math.floor(best / 2)) % k;
+          if (!round.length){ at = c; break; }
+          let m = k;
+          for (const r of round) m = Math.min(m, ringDist(c, r, k));
+          const l = ringDist(c, round[round.length - 1], k);
+          if (m > bestMin || (m === bestMin && (l > bestLast || (l === bestLast && c < at)))){
+            at = c; bestMin = m; bestLast = l;
+          }
         }
-        const wrapGap = first + k - prev;
-        if (wrapGap > bestGap){ bestGap = wrapGap; bestStart = prev; }
-        q[(bestStart + Math.floor(bestGap / 2)) % k] = n;
+        q[at] = n; round.push(at);
       }
       placeCache[k] = q;
     }
@@ -75,9 +87,18 @@ const Seabed = (() => {
     return pl >= 0 && pl < n;
   }
 
-  /* Mutes: m of k, nested, never the first hit; the queue starts at the last
-     hit and skips the downbeat. Mirrors seabed::nestedMuted. */
-  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTake(m, k, ord, 1, o => o !== 0);
+  /* Mutes: m of k, nested, never the first hit; the queue is read backwards
+     from the last hit. Mirrors seabed::nestedMuted. */
+  const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
+  /* nestedTake read backwards, hit k-1 first. Mirrors seabed::nestedTakeBack. */
+  function nestedTakeBack(n, k, ord, allowed){
+    if (n <= 0 || k <= 0 || ord < 0 || ord >= k || !allowed(ord)) return false;
+    const mine = nestedPlace(k - 1 - ord, k);
+    let ahead = 0;
+    for (let o = 0; o < k; o++)
+      if (o !== ord && allowed(o) && nestedPlace(k - 1 - o, k) < mine && ++ahead >= n) return false;
+    return true;
+  }
   /* The first n of k in the queue (rotated by rot) among the hits allowed()
      lets in. Mirrors seabed::nestedTake. */
   function nestedTake(n, k, ord, rot, allowed){
@@ -322,7 +343,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, A0, A1, arcPath, dpr,
+           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, A0, A1, arcPath, dpr,
            fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsGroup, settingsField,
            RULER_EVERY, rulerLabel };
