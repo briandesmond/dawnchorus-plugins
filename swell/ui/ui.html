@@ -881,17 +881,6 @@
       </div></div>
     </div>
 
-    <!-- And how it travels on its own. The row reads pattern, then note,
-         then time: Steps and Motion shape the pattern, Voices and Range shape
-         each note (and travel with it), Feel places notes on the grid. Shoal's
-         row follows the same order. -->
-    <div class="panel" id="chance">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
-      <div class="pbody"><div class="ctlrow">
-        <div id="k-drift"></div><div id="k-cycle"></div>
-      </div></div>
-    </div>
-
     <div class="panel" id="note">
       <div class="phead"><div class="ptitle">Voices</div></div>
       <div class="pbody">
@@ -909,6 +898,18 @@
       <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-spread"></div><div id="k-roct"></div>
+      </div></div>
+    </div>
+
+    <!-- And how it travels on its own. The row reads Steps, then the note
+         panels, then Motion, then Feel: Rotate carries each note's own settings
+         (Voices, Range) with it, so it acts on finished notes and sits after
+         them (Brian, 2026-12-10). Feel places notes on the grid. Shoal's row
+         follows the same order. -->
+    <div class="panel" id="chance">
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-mot"></span>Motion</div></div>
+      <div class="pbody"><div class="ctlrow">
+        <div id="k-drift"></div><div id="k-cycle"></div>
       </div></div>
     </div>
 

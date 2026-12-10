@@ -262,6 +262,15 @@ def audit(root, peer=None):
           "the chassis size is declared as tokens")
 
     # ---- 8. parity ------------------------------------------------------
+    # The bottom row reads Steps, the note panels, Motion, then Feel, in both
+    # products (Brian, 2026-12-10): Rotate carries each note's own settings,
+    # so it acts on finished notes and comes after them.
+    titles = [re.sub(r"<[^>]+>", "", t).strip()
+              for t in re.findall(r'class="ptitle">(.*?)</div>', load(root)[0])]
+    row = titles[-5:]
+    check(len(row) == 5 and row[0] == "Steps" and row[-2:] == ["Motion", "Feel"],
+          "bottom row reads Steps, note panels, Motion, Feel", " ".join(row))
+
     if peer:
         pname = pathlib.Path(peer).name
         _, pcss, pjs = load(peer)
