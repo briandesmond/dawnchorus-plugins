@@ -355,51 +355,83 @@ const Seabed = (() => {
     row.style.marginRight = ((rr.right * d - end) / unit).toFixed(4) + "px";
   }
 
-  /* ---- The version, at the foot of the settings menu. -------------------
-     The plugin calls this once the page has loaded, with the version it was
-     built as, so what the menu says is what is running -- not what the page
-     was assembled with. A page opened on its own (a preview) never gets the
-     call and shows no line at all, rather than a made-up one. */
-  function showVersion(text){
-    const menu = document.getElementById("gearmenu");
-    if (!menu) return;
-    let line = menu.querySelector(".sb-version");
-    if (!line){
-      line = document.createElement("div");
-      line.className = "sb-version";
-      menu.appendChild(line);
-    }
-    line.textContent = text;
+  /* ---- The settings menu: a native macOS menu. ------------------------
+     The gear opens a real NSMenu with submenus and checkmarks (Brian,
+     2026-12-10), drawn by the system outside the page, the way a Mac app's
+     pop-up works. The page still decides what is in it: a product passes
+     its sections to settingsMenu() as plain data, and the plugin's ObjC side
+     (seabed/include/seabed/menu_mac.h) only draws what it is given and says
+     which entry was picked. So both plugins build the same shape from the
+     same helper, and what each entry does stays next to the controls it
+     shares code with.
+
+     An entry is { title, checked, mixed, disabled, tip, pick } or
+     { title, sub: [...] }, and "-" is a separator. `pick` runs when the entry
+     is chosen. `tip` is the tooltip macOS shows when the pointer rests on it.
+
+     The menu is modal: the plugin answers once it closes, with the picked
+     entry's number or -1, through menuDone(). Picks are numbered afresh on
+     every opening, so an answer can only ever reach the menu it belongs to. */
+  let version = "", picks = [], gearBtn = null;
+
+  /* The plugin calls this once the page has loaded, with the version it was
+     built as, so the line at the foot of the menu is what is running. A page
+     opened on its own (a preview) never gets the call and shows no line. */
+  function showVersion(text){ version = String(text || ""); }
+
+  function settingsMenu(gear, send, sections){
+    gearBtn = gear;
+    const open = () => {
+      picks = [];
+      const wire = list => list.map(it => {
+        if (it === "-") return { sep: 1 };
+        const o = { title: String(it.title) };
+        if (it.checked)  o.checked = 1;
+        if (it.mixed)    o.mixed = 1;
+        if (it.disabled) o.disabled = 1;
+        if (it.tip)      o.tip = String(it.tip);
+        if (it.sub) o.sub = wire(it.sub);
+        else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }
+        return o;
+      });
+      const items = wire(typeof sections === "function" ? sections() : sections);
+      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      // Just under the gear, its left edge on the gear's, in the page's own
+      // pixels -- which are the web view's points, scaled or not, because the
+      // plugin is scaled with a transform and this rect includes it.
+      const r = gear.getBoundingClientRect();
+      gear.setAttribute("aria-expanded", "true");
+      send({ type: "menu", x: Math.round(r.left), y: Math.round(r.bottom + 3), items });
+    };
+    // Opened on press, like a native pop-up button, so press-drag-release
+    // picks an entry in one movement. A click with no pointer behind it
+    // (Space or Return on the focused gear) opens it too.
+    gear.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); open();
+    });
+    gear.addEventListener("click", e => { if (e.detail === 0) open(); });
   }
 
-  /* ---- The settings menu's two building blocks. ------------------------
-     Both plugins build their menus from these, so the two read as one family:
-     named sections in one order (Playback, MTS-ESP, MIDI Preset, Interface Size), a small label
-     over each control, the version ruled off at the foot. A section a product
-     has no use for is left out, never shown empty. */
-  function settingsGroup(title){
-    const menu = document.getElementById("gearmenu");
-    const g = document.createElement("div");
-    g.className = "mgroup";
-    const h = document.createElement("div");
-    h.className = "mtitle"; h.textContent = title;
-    g.appendChild(h);
-    // Before the version line, if the plugin has already sent it.
-    menu.insertBefore(g, menu.querySelector(".sb-version"));
-    return g;
+  /* The plugin's answer once the menu has closed: the entry picked, or -1. */
+  function menuDone(tag){
+    if (gearBtn) gearBtn.setAttribute("aria-expanded", "false");
+    const f = picks[tag];
+    picks = [];
+    if (f) f();
   }
-  /* A field with no label (label null) when the section title already says
-     what it is: "Interface Size" over the size ladder, not "Size" again. */
-  function settingsField(host, label){
-    const f = document.createElement("div"); f.className = "field";
-    if (label){
-      const l = document.createElement("div"); l.className = "clabel";
-      l.textContent = label;
-      f.appendChild(l);
-    }
-    host.appendChild(f);
-    return f;
+
+  /* One list of entries with a check on the current one: the shape of every
+     settings submenu. `options` is [[title, value, tip?], ...]. */
+  function choiceItems(options, current, set){
+    return options.map(([title, value, tip]) => ({
+      title, tip, checked: value === current, pick: () => set(value) }));
   }
+
+  /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
+     in a plugin window. Controls that offer the host's menu stop the event
+     themselves before it gets here. */
+  document.addEventListener("contextmenu", e => e.preventDefault());
 
   /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
      one number every RULER_EVERY steps, whatever the rate. Swell used to
@@ -411,6 +443,6 @@ const Seabed = (() => {
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion, settingsGroup, settingsField,
+           snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();

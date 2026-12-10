@@ -7,6 +7,11 @@
 #include <cmath>
 
 #include "gui.h"
+
+// The settings menu, shared with the other product. The class name is ours
+// so both plugins can live in one host process.
+#define SEABED_MENU_TARGET ShoalMenuTarget
+#include "seabed/menu_mac.h"
 #include "plugin.h"
 
 using Shoal::ShoalPlugin;
@@ -24,6 +29,11 @@ using Shoal::ParameterManager;
 @end
 @implementation ShoalWebView
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { (void)event; return YES; }
+// WebKit's own right-click menu (Reload and the rest) is no part of a plugin.
+- (void)willOpenMenu:(NSMenu*)menu withEvent:(NSEvent*)event {
+  (void)event;
+  seabed::menu::stripWebKitMenu(menu);
+}
 @end
 
 @interface ShoalBridge : NSObject <WKScriptMessageHandler, WKNavigationDelegate>
@@ -76,6 +86,19 @@ using Shoal::ParameterManager;
   NSString* type  = d[@"type"];
   if (![type isKindOfClass:[NSString class]]) return;
 
+  // The settings menu (seabed/menu_mac.h). popUp() returns only once the
+  // menu has closed, so the editor may have been destroyed meanwhile: keep
+  // this bridge and the web view alive across it, and answer the page only
+  // if the editor is still there (destroy() clears owner).
+  if ([type isEqualToString:@"menu"]) {
+    __attribute__((objc_precise_lifetime)) ShoalBridge* keep = self;
+    WKWebView* web = message.webView;
+    const NSInteger tag = seabed::menu::popUp(web, d);
+    if (keep.owner == nullptr || web == nil) return;
+    [web evaluateJavaScript:[NSString stringWithFormat:@"Seabed.menuDone(%ld);", (long)tag]
+          completionHandler:nil];
+    return;
+  }
   // The messages that are about the window or the person rather than a
   // parameter, so they carry no parameter id and are answered before one is
   // required.

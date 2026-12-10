@@ -11,5 +11,4 @@ const SCENES = {
     sel = 2; paint();
     Shoal.onPlayhead(5, 0);
   },
-  settings: function(){ document.getElementById("gear").click(); },
 };

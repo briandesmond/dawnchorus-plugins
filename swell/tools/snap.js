@@ -12,5 +12,4 @@ const SCENES = {
     Swell.onParam(P.RAND_VELOCITY, 0.4); Swell.onParam(P.RAND_LENGTH, 0.6);
     Swell.onPlayhead(5, 0, 0);
   },
-  settings: function(){ document.getElementById("gear").click(); },
 };

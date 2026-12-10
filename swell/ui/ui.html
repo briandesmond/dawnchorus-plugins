@@ -100,9 +100,6 @@
      window read as two systems. */
   body{font-variant-numeric:tabular-nums;text-transform:uppercase}
   button,select,input,option{text-transform:inherit}   /* the UA resets them */
-  /* Names spelled as their makers spell them (General MIDI, Microtonic):
-     the one exception to capitals besides sentences (Brian, 2026-12-10). */
-  .sb-keepcase,.sb-keepcase option{text-transform:none}
   .cval .vnum{display:inline-grid;justify-items:end}
   .cval .vnum > *{grid-area:1/1}
   .cval .vghost{visibility:hidden}
@@ -254,70 +251,13 @@
   .hfield .cval:focus-visible{outline:1px solid var(--ink-dim);outline-offset:2px}
   #s-feel{display:flex;align-items:center}
 
-  /* ---------- settings menu ---------- */
+  /* ---------- settings menu ----------
+     The gear opens a native macOS menu (Seabed.popupMenu, menu_mac.h), so
+     only the button is styled here. It lights while its menu is open. */
   #gearwrap{position:relative;flex:none}
   #gear{color:var(--ink-faint-icon)}
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
-  #gearmenu{position:absolute;right:0;top:20px;z-index:20;width:206px;
-    background:var(--panel);border:1px solid var(--line);
-    border-radius:var(--radius-panel);padding:8px;
-    display:flex;flex-direction:column;gap:8px;
-    box-shadow:0 8px 24px rgba(0,0,0,.6)}
-  #gearmenu[hidden]{display:none}
-  #gearmenu .mgroup{display:flex;flex-direction:column;gap:6px}
-  #gearmenu .mgroup + .mgroup{border-top:1px solid var(--line-soft);padding-top:8px}
-  /* Group headings are categories, exactly like the panel titles below, so
-     they take that style rather than one of their own. */
-  #gearmenu .mtitle{font-size:var(--title);letter-spacing:var(--track-title);
-    text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
-    white-space:nowrap}
-  /* width:max-content, not align-self. The seg sits inside a plain block, and
-     align-self does nothing to a non-flex-item -- so it stretched to the menu
-     while its buttons kept their own widths, leaving an empty cell on the end
-     that looked like a fifth option. */
-  #gearmenu .seg{width:max-content}
-  /* Same for the Size box: a flex column stretches its children, and the box
-     ran the width of the menu with its caret stranded at the far edge. */
-  #gearmenu .field{align-items:flex-start}
-  #gearmenu .mgroup .field + .field{margin-top:4px}
-  /* SEABED CLASSES ARE PREFIXED sb-. A checkmark here was once class="tick",
-     and Shoal's ruler already defines .tick as an absolutely-positioned beat
-     mark -- so it escaped its row and pinned itself to the menu corner. Shared
-     CSS cannot know what a product has already named, so it must not compete
-     for names.
-
-     A dropdown, styled to belong: appearance cleared (a native <select> keeps
-     its platform chrome otherwise, the same trap the lane buttons hit), with
-     the caret drawn as a border triangle rather than an image. */
-  /* The box reads at the value size, like every other value (Brian,
-     2026-12-10). Its options stay 12px: the popup is drawn by the OS OUTSIDE
-     the page and does not scale with the plugin, so 10px there would be 10
-     real pixels however large the window is. */
-  .sb-select{appearance:none;-webkit-appearance:none;
-    font-family:var(--mono);font-size:var(--value);color:var(--ink);
-    background:var(--inset);border:1px solid var(--line);
-    border-radius:var(--radius-part);padding:3px 20px 3px 7px;
-    cursor:pointer;width:max-content}
-  .sb-select option{font-size:12px}
-  .sb-select:hover{color:var(--on);border-color:var(--ink-faint)}
-  .sb-select:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
-  .sb-selectwrap{position:relative;display:inline-flex;align-items:center}
-  .sb-selectwrap::after{content:"";position:absolute;right:7px;pointer-events:none;
-    border-left:3px solid transparent;border-right:3px solid transparent;
-    border-top:3px solid var(--ink-dim)}
-  /* A line of explanation under a control whose name cannot carry it on its
-     own. Sized to the menu rather than to the text, so the menu keeps one
-     width whatever it says. */
-  #gearmenu .mhint{text-transform:none;   /* sentences stay in sentence case (Brian) */
-    font-size:var(--label);color:var(--ink-dim-text);line-height:1.45;
-    max-width:190px}
-  #gearmenu .seg button{flex:none;min-width:34px;padding:4px 6px}
-  /* What is running, for a bug report. Last, ruled off like a group, and
-     faint: it is read once in a while, never set. */
-  #gearmenu .sb-version{border-top:1px solid var(--line-soft);padding-top:8px;
-    font-family:var(--mono);font-size:var(--label);color:var(--ink-dim-text);
-    white-space:nowrap}
 
   
 
@@ -401,24 +341,6 @@
   .panel.move   .power[aria-pressed="true"]{color:var(--move)}
   .panel.off .pbody{opacity:.3}
   .panel.off .ptitle{color:var(--ink-faint)}
-  /* The menu's frame, groups and spacing are seabed's (core.css), shared with
-     Shoal. Only what is Swell's own is here. */
-  /* Start's fourth state: Sync on with Retrigger off, set by a host. */
-  #gearmenu .seg button.mixed::after{content:"";display:inline-block;width:3px;height:3px;
-    border-radius:50%;background:currentColor;margin-left:4px;vertical-align:middle}
-  /* The MTS-ESP readout is a status, not a label: a dot and a line of text on
-     one baseline, so it reads as the panel reporting something rather than as
-     a stray caption under the switch. */
-  /* Mono, because this is reported state -- "No master", "12-TET" -- and every
-     other value the plugin reports is mono. It was the one piece of sans that
-     was neither a label nor a heading: same size, weight and tracking as a
-     label but not uppercased, which made it a typographic style of its own for
-     a single line. */
-  #mts-status{display:flex;align-items:center;gap:6px;
-    font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    color:var(--ink-dim-text);margin-top:1px}
-  #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
-    background:currentColor}
 
   /* ---------- masthead ----------
      Half its old height. It carries a name and nothing else, so it was the
@@ -838,13 +760,13 @@
     <div id="brand">SWELL</div>
     <div class="clabel">Duophonic note generator</div>
     <div class="spacer"></div>
-<div id="gearwrap"><button id="gear" class="power" aria-label="Settings"
+<div id="gearwrap"><button id="gear" class="power" aria-label="Settings" aria-haspopup="menu"
         aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
         stroke-width="1.15" stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2
         l1.5-1.1-1.4-2.4-1.8.6a5.5 5.5 0 0 0-1.9-1.1L9.5 1h-3l-.3 1.9a5.5 5.5 0 0 0-1.9 1.1
         l-1.8-.6L1.1 5.8l1.5 1.1a5.5 5.5 0 0 0 0 2.2l-1.5 1.1 1.4 2.4 1.8-.6a5.5 5.5 0 0 0 1.9 1.1
         L6.5 15h3l.3-1.9a5.5 5.5 0 0 0 1.9-1.1l1.8.6 1.4-2.4z"/>
-        <circle cx="8" cy="8" r="2.1"/></svg></button><div id="gearmenu" hidden></div></div>
+        <circle cx="8" cy="8" r="2.1"/></svg></button></div>
   </div>
 
   <!-- No title: the header row opens on Rate (Brian, 2026-12-10). The panel
@@ -1305,51 +1227,83 @@ const Seabed = (() => {
     row.style.marginRight = ((rr.right * d - end) / unit).toFixed(4) + "px";
   }
 
-  /* ---- The version, at the foot of the settings menu. -------------------
-     The plugin calls this once the page has loaded, with the version it was
-     built as, so what the menu says is what is running -- not what the page
-     was assembled with. A page opened on its own (a preview) never gets the
-     call and shows no line at all, rather than a made-up one. */
-  function showVersion(text){
-    const menu = document.getElementById("gearmenu");
-    if (!menu) return;
-    let line = menu.querySelector(".sb-version");
-    if (!line){
-      line = document.createElement("div");
-      line.className = "sb-version";
-      menu.appendChild(line);
-    }
-    line.textContent = text;
+  /* ---- The settings menu: a native macOS menu. ------------------------
+     The gear opens a real NSMenu with submenus and checkmarks (Brian,
+     2026-12-10), drawn by the system outside the page, the way a Mac app's
+     pop-up works. The page still decides what is in it: a product passes
+     its sections to settingsMenu() as plain data, and the plugin's ObjC side
+     (seabed/include/seabed/menu_mac.h) only draws what it is given and says
+     which entry was picked. So both plugins build the same shape from the
+     same helper, and what each entry does stays next to the controls it
+     shares code with.
+
+     An entry is { title, checked, mixed, disabled, tip, pick } or
+     { title, sub: [...] }, and "-" is a separator. `pick` runs when the entry
+     is chosen. `tip` is the tooltip macOS shows when the pointer rests on it.
+
+     The menu is modal: the plugin answers once it closes, with the picked
+     entry's number or -1, through menuDone(). Picks are numbered afresh on
+     every opening, so an answer can only ever reach the menu it belongs to. */
+  let version = "", picks = [], gearBtn = null;
+
+  /* The plugin calls this once the page has loaded, with the version it was
+     built as, so the line at the foot of the menu is what is running. A page
+     opened on its own (a preview) never gets the call and shows no line. */
+  function showVersion(text){ version = String(text || ""); }
+
+  function settingsMenu(gear, send, sections){
+    gearBtn = gear;
+    const open = () => {
+      picks = [];
+      const wire = list => list.map(it => {
+        if (it === "-") return { sep: 1 };
+        const o = { title: String(it.title) };
+        if (it.checked)  o.checked = 1;
+        if (it.mixed)    o.mixed = 1;
+        if (it.disabled) o.disabled = 1;
+        if (it.tip)      o.tip = String(it.tip);
+        if (it.sub) o.sub = wire(it.sub);
+        else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }
+        return o;
+      });
+      const items = wire(typeof sections === "function" ? sections() : sections);
+      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      // Just under the gear, its left edge on the gear's, in the page's own
+      // pixels -- which are the web view's points, scaled or not, because the
+      // plugin is scaled with a transform and this rect includes it.
+      const r = gear.getBoundingClientRect();
+      gear.setAttribute("aria-expanded", "true");
+      send({ type: "menu", x: Math.round(r.left), y: Math.round(r.bottom + 3), items });
+    };
+    // Opened on press, like a native pop-up button, so press-drag-release
+    // picks an entry in one movement. A click with no pointer behind it
+    // (Space or Return on the focused gear) opens it too.
+    gear.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); open();
+    });
+    gear.addEventListener("click", e => { if (e.detail === 0) open(); });
   }
 
-  /* ---- The settings menu's two building blocks. ------------------------
-     Both plugins build their menus from these, so the two read as one family:
-     named sections in one order (Playback, MTS-ESP, MIDI Preset, Interface Size), a small label
-     over each control, the version ruled off at the foot. A section a product
-     has no use for is left out, never shown empty. */
-  function settingsGroup(title){
-    const menu = document.getElementById("gearmenu");
-    const g = document.createElement("div");
-    g.className = "mgroup";
-    const h = document.createElement("div");
-    h.className = "mtitle"; h.textContent = title;
-    g.appendChild(h);
-    // Before the version line, if the plugin has already sent it.
-    menu.insertBefore(g, menu.querySelector(".sb-version"));
-    return g;
+  /* The plugin's answer once the menu has closed: the entry picked, or -1. */
+  function menuDone(tag){
+    if (gearBtn) gearBtn.setAttribute("aria-expanded", "false");
+    const f = picks[tag];
+    picks = [];
+    if (f) f();
   }
-  /* A field with no label (label null) when the section title already says
-     what it is: "Interface Size" over the size ladder, not "Size" again. */
-  function settingsField(host, label){
-    const f = document.createElement("div"); f.className = "field";
-    if (label){
-      const l = document.createElement("div"); l.className = "clabel";
-      l.textContent = label;
-      f.appendChild(l);
-    }
-    host.appendChild(f);
-    return f;
+
+  /* One list of entries with a check on the current one: the shape of every
+     settings submenu. `options` is [[title, value, tip?], ...]. */
+  function choiceItems(options, current, set){
+    return options.map(([title, value, tip]) => ({
+      title, tip, checked: value === current, pick: () => set(value) }));
   }
+
+  /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
+     in a plugin window. Controls that offer the host's menu stop the event
+     themselves before it gets here. */
+  document.addEventListener("contextmenu", e => e.preventDefault());
 
   /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
      one number every RULER_EVERY steps, whatever the rate. Swell used to
@@ -1361,7 +1315,7 @@ const Seabed = (() => {
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion, settingsGroup, settingsField,
+           snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();
 
@@ -1377,70 +1331,33 @@ Seabed.Size = (() => {
      screens these run on. The ladder is what a person would actually pick. */
   const LADDER = [90, 100, 110, 125, 133, 150, 175, 200];
 
-  /* host: the element to fill. send: given a scale (1 = 100%), asks the plugin
-     to ask the HOST for a window -- the host owns the window and may say no,
-     so nothing here resizes anything directly. */
-  /* A dropdown, not a list. Fourteen rows expanded the settings menu to the
-     height of the window for a control that is used once and then left alone;
-     a collapsed control that says its current value is what this is.
+  /* send: given a scale (1 = 100%), asks the plugin to ask the HOST for a
+     window -- the host owns the window and may say no, so nothing here
+     resizes anything directly.
 
-     A real <select>, so the popup is drawn by the OS OUTSIDE the page: it
-     cannot push the menu around however many entries it has, and it arrives
-     with keyboard support and scrolling already working. */
-  /* A dropdown, not a list. Fourteen rows expanded the settings menu to the
-     height of the window for a control used once and then left alone.
+     The Interface Size submenu of the native settings menu, one entry per
+     step with a check on the current one.
 
-     A real <select>, so the popup is drawn by the OS OUTSIDE the page: it
-     cannot push the menu around however many entries it has, and it arrives
-     with keyboard support and scrolling already working.
-
-     It REPORTS the size, it does not merely request one. The window can end up
-     at a size nobody picked -- the user dragged the corner, the host restored a
-     project, the host refused what was asked for and gave something else -- and
-     a control that always said "100%" while the window sat at 150 was lying,
-     and then appeared to shrink the window when 100 was chosen again. So the
-     product calls set() from fit() with the scale it actually has, and a value
-     that is not one of the steps gets shown as its own entry rather than
-     rounded away. */
-  function build(host, send, startPct){
-    const sel = document.createElement("select");
-    sel.className = "sb-select";
-    sel.setAttribute("aria-label", "Window size");
-
-    // The odd-size entry: hidden until the window is at a size that is not one
-    // of the steps, so the menu is the ladder in the normal case.
-    const custom = document.createElement("option");
-    custom.value = "custom"; custom.hidden = true;
-    sel.appendChild(custom);
-
-    LADDER.forEach(pct => {
-      const o = document.createElement("option");
-      o.value = pct; o.textContent = pct + "\u00A0%";
-      sel.appendChild(o);
-    });
-    sel.addEventListener("change", () => {
-      if (sel.value === "custom") return;
-      send(+sel.value / 100);
-    });
-
-    function set(pct){
-      const n = Math.round(pct);
-      if (LADDER.indexOf(n) >= 0){
-        custom.hidden = true;
-        sel.value = String(n);
-      } else {
-        custom.hidden = false;
-        custom.textContent = n + "\u00A0%";
-        sel.value = "custom";
-      }
-    }
-    set(startPct || 100);
-
-    const wrap = document.createElement("span");
-    wrap.className = "sb-selectwrap";
-    wrap.appendChild(sel);
-    host.appendChild(wrap);
-    return { set };
+     It REPORTS the size, it does not merely request one. The window can end
+     up at a size nobody picked -- the user dragged the corner, the host
+     restored a project, the host refused what was asked for and gave
+     something else -- and a menu that always said "100%" while the window
+     sat at 150 was lying. So the product calls set() from fit() with the
+     scale it actually has, and a value that is not one of the steps shows as
+     its own checked entry, greyed, above the ladder, rather than rounded
+     away. */
+  function build(send, startPct){
+    let now = Math.round(startPct || 100);
+    const set = pct => { now = Math.round(pct); };
+    const items = () => {
+      const list = [];
+      if (LADDER.indexOf(now) < 0)
+        list.push({ title: now + "%", checked: true, disabled: true }, "-");
+      LADDER.forEach(pct => list.push({
+        title: pct + "%", checked: pct === now, pick: () => send(pct / 100) }));
+      return list;
+    };
+    return { set, items };
   }
 
   return { LADDER, build };
@@ -1550,13 +1467,11 @@ function effective(id){
    something you knew, on the knob you had just assigned it to. */
 function setIndication(){ /* nothing to draw */ }
 
-function setTuning(connected){
-  const el = document.getElementById("mts-status");
-  if (!el) return;
-  // Short enough not to set the width of the whole menu on its own.
-  el.textContent = connected ? "Master connected" : "No master · 12-TET";
-  el.style.color = connected ? "var(--move)" : "var(--ink-dim-text)";
-}
+/* Whether an MTS-ESP master is answering, for the status line in the
+   MTS-ESP submenu. Read when the menu opens, so it is never stale. */
+let tuningConnected = 0;
+function setTuning(connected){ tuningConnected = connected; }
+const tuningText = () => tuningConnected ? "Master connected" : "No master \u00B7 12-TET";
 window.Swell = Swell;
 
 /* ===== State ===== */
@@ -2626,8 +2541,8 @@ function buildPickers(){
   fit();
 }
 
-/* Declared HERE, not beside the call that builds the pickers. buildSize() runs
-   while the settings menu is constructed -- earlier in this file -- and reads
+/* Declared HERE, not beside the call that builds the pickers. The size
+   control used to be built while the settings menu was constructed -- earlier in this file -- and reads
    pickerLayout; with the declarations further down, that was a temporal dead
    zone ReferenceError which stopped the whole script. The symptom was both
    pattern banks empty AND the settings menu dead, because everything after the
@@ -2768,11 +2683,8 @@ function sizeHandleLine(k){
   handle.style.setProperty("--handle-line", snapped.toFixed(4) + "px");
 }
 
-// The web view's own menu -- Reload, Inspect, Back -- is not part of this
-// plugin and offering it is worse than offering nothing. Suppressed everywhere;
-// the handlers that DO have something to show call the host themselves and this
-// listener only stops the browser's default from following them.
-document.addEventListener("contextmenu", e => e.preventDefault());
+// The web view's own right-click menu is suppressed for the whole page in
+// ../seabed/ui/core.js, shared with Shoal.
 
 window.addEventListener("resize", fit);
 
@@ -2815,20 +2727,11 @@ makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--both)"
 /* Size: the plugin asking the host for a window, which is the other half of
    CLAP's resize protocol. Deliberately NOT a parameter -- the window belongs to
    the host, which already remembers how big you left it, and putting it in the
-   parameter list would offer to automate the size of a window.
-
-   So these buttons ask and do not tell. The host may refuse (200% does not fit
-   on a small screen), and the answer is read off the window afterwards rather
-   than assumed: whichever step matches the scale the page is actually drawn at
-   is the one shown as current, including when you got there by dragging. */
-/* The Size ladder is seabed's now -- see ../seabed/ui/size.js. Swell offered
-   four steps starting at the design size, which is too coarse and has nothing
-   to say to a laptop screen; the shared ladder runs 50% to 400%. */
-function buildSize(host){
-  const size = Seabed.settingsField(host, null);   // the section is "Interface Size"
-  sizeCtl = Seabed.Size.build(size, scale => Swell.send({type:"resize", scale}), 100);
-  sizeCtl.set(DESIGN_H ? (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100 : 100);
-}
+   parameter list would offer to automate the size of a window. The ladder and
+   its submenu are seabed's (../seabed/ui/size.js), shared with Shoal; fit()
+   tells it the scale the window is actually at. */
+sizeCtl = Seabed.Size.build(scale => Swell.send({type:"resize", scale}),
+  (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100);
 
 /* Start: Retrigger and Sync to Song as the one question they answer together,
    which is where the pattern starts. While the song plays with Sync on,
@@ -2840,78 +2743,55 @@ function buildSize(host){
 
    Both stay parameters, so automation and old projects keep working. The one
    combination this leaves out (Sync on, Retrigger off) only differs while the
-   transport is stopped; it shows as Song with a dot. */
-function buildStart(host){
-  const f = Seabed.settingsField(host, null);   // the only Playback setting: no label
-  const MODES = [["Song",1,1],["Chord",0,1],["Continue",0,0]];
-  const seg = document.createElement("div"); seg.className = "seg";
-  seg.setAttribute("role", "group");
-  hostMenu(seg, P.SYNC_TO_SONG);
-  const btns = MODES.map(([label, sync, retrig]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label;
-    // Both in one gesture pair, so a host records one change, not two.
-    b.addEventListener("click", () => {
-      Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
-      Swell.send({type:"gestureBegin", id:P.RETRIG});
-      setValue(P.SYNC_TO_SONG, sync);
-      setValue(P.RETRIG, retrig);
-      Swell.send({type:"gestureEnd", id:P.RETRIG});
-      Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
-    });
-    hostMenu(b, P.SYNC_TO_SONG);
-    seg.appendChild(b); return b;
-  });
-  f.appendChild(seg);
-  const hint = document.createElement("div"); hint.className = "mhint";
-  hint.textContent = "Song follows the host's bar. Chord starts each new chord at step 1. Continue picks up where it stopped.";
-  host.appendChild(hint);
+   transport is stopped; it shows as Song with the menu's mixed mark (a dash).
 
-  const draw = () => {
-    const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
-    const at = sync ? 0 : (retrig ? 1 : 2);
-    btns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at)));
-    btns[0].classList.toggle("mixed", sync && !retrig);
-  };
-  draw(); onChange(P.SYNC_TO_SONG, draw); onChange(P.RETRIG, draw);
+   The sentence that explained the three used to sit under the buttons. A menu
+   has no room for a paragraph, so each entry carries its own part of it as a
+   tooltip, which is where macOS puts an entry's explanation. */
+const START_MODES = [
+  ["Song",     1, 1, "Follows the host's bar."],
+  ["Chord",    0, 1, "Starts each new chord at step 1."],
+  ["Continue", 0, 0, "Picks up where it stopped."],
+];
+function setStart(sync, retrig){
+  // Both in one gesture pair, so a host records one change, not two.
+  Swell.send({type:"gestureBegin", id:P.SYNC_TO_SONG});
+  Swell.send({type:"gestureBegin", id:P.RETRIG});
+  setValue(P.SYNC_TO_SONG, sync);
+  setValue(P.RETRIG, retrig);
+  Swell.send({type:"gestureEnd", id:P.RETRIG});
+  Swell.send({type:"gestureEnd", id:P.SYNC_TO_SONG});
+}
+function startItems(){
+  const sync = state[P.SYNC_TO_SONG] > 0.5, retrig = state[P.RETRIG] > 0.5;
+  const at = sync ? 0 : (retrig ? 1 : 2);
+  return START_MODES.map(([title, sync1, retrig1, tip], i) => ({
+    title, tip, checked: i === at, mixed: i === 0 && sync && !retrig,
+    pick: () => setStart(sync1, retrig1) }));
 }
 
+/* One parameter set from a menu, as one undo step. */
+const pickParam = id => v => gesture(id, () => setValue(id, v));
+
 /* Settings menu: what you set once and leave. The same sections in the same
-   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version -- built
-   from seabed's helpers so the two menus cannot drift apart. Anything that
-   changes the music belongs on the main panel instead; Seed left for that
-   reason, and Randoms stays here only because it is set per song, not per
-   pattern. */
-(function(){
-  const gear = document.getElementById("gear"), menu = document.getElementById("gearmenu");
+   order as Shoal's -- Playback, MTS-ESP, Interface Size, then the version --
+   built by seabed's settingsMenu so the two menus cannot drift apart.
+   Anything that changes the music belongs on the main panel instead; Seed
+   left for that reason.
 
-  const play = Seabed.settingsGroup("Playback");
-  buildStart(play);
-  // Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each
-  // new Swell picks its own seed instead, and a new variation every loop is
-  // not the spirit of the plugin. The parameter stays, hidden, so old
-  // projects set to Evolve still play as saved.
-
-  const tune = Seabed.settingsGroup("MTS-ESP");
-  const mts = Seabed.settingsField(tune, null);
-  makeSeg(mts, P.MTS_ENABLE, ["Off","On"], [0,1]);
-  const st = document.createElement("div");
-  st.className = "clabel"; st.id = "mts-status";
-  mts.appendChild(st);
-  setTuning(0);
-
-  const look = Seabed.settingsGroup("Interface Size");
-  buildSize(look);
-
-  const close = () => { menu.hidden = true; gear.setAttribute("aria-expanded","false"); };
-  gear.addEventListener("click", e => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    gear.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
-  });
-  document.addEventListener("click", e => { if (!menu.contains(e.target)) close(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
-})();
+   Randoms (Repeat/Evolve) is off the interface (Brian, 2026-12-10): each new
+   Swell picks its own seed instead, and a new variation every loop is not the
+   spirit of the plugin. The parameter stays, hidden, so old projects set to
+   Evolve still play as saved. */
+Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
+  { title: "Playback", sub: startItems() },
+  { title: "MTS-ESP", sub: [
+      ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
+                            pickParam(P.MTS_ENABLE)),
+      "-",
+      { title: tuningText(), disabled: true } ] },
+  { title: "Interface Size", sub: sizeCtl.items() },
+]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
 
 buildPickers();
