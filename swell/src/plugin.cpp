@@ -24,24 +24,18 @@ SwellPlugin::SwellPlugin(const clap_host* h)
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
     paramValues[static_cast<size_t>(i)] = info.defaultValue;
   }
-  // Each new Swell throws its own dice (Brian, 2026-12-10): one of the eight
-  // seeds, picked here and saved with the project like any parameter, so two
-  // instances on two tracks vary differently and a reopened song plays what
-  // it played. A loaded state or preset replaces it. Evolve is off the
-  // interface for the same reason -- a new variation every loop is not the
-  // spirit of the plugin. SWELL_TEST_SEED pins it for the test harnesses,
-  // which were all written against the default.
+  // Each new Swell throws its own dice (Brian, 2026-12-10): one of eight seed
+  // offsets, picked here and saved with the project (see `dice` in plugin.h),
+  // so two instances on two tracks vary differently and a reopened song plays
+  // what it played. Evolve is off the interface for the same reason -- a new
+  // variation every loop is not the spirit of the plugin. SWELL_TEST_SEED pins
+  // it for the test harnesses, which were all written against seed 0.
   {
-    const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(ParamID::SEED));
     const char* pinned = std::getenv("SWELL_TEST_SEED");
-    double seed;
-    if (pinned && *pinned) seed = std::atof(pinned);
-    else {
-      std::random_device rd;
-      const int span = static_cast<int>(info.maxValue - info.minValue) + 1;
-      seed = info.minValue + static_cast<double>(rd() % static_cast<unsigned>(span));
-    }
-    paramValues[static_cast<size_t>(ParamID::SEED)] = std::clamp(seed, info.minValue, info.maxValue);
+    int d;
+    if (pinned && *pinned) d = std::atoi(pinned);
+    else { std::random_device rd; d = static_cast<int>(rd() % SEEDS); }
+    dice.store(((d % SEEDS) + SEEDS) % SEEDS, std::memory_order_relaxed);
   }
 }
 
@@ -596,7 +590,7 @@ void SwellPlugin::syncAllParameters() {
     static_cast<int>(std::lround(p(ParamID::SPREAD))),
     p(ParamID::REROLL_PER_LOOP) > 0.5);
 
-  arpeggiator.setChanceSeed(static_cast<int>(std::lround(p(ParamID::SEED))));
+  arpeggiator.setChanceSeed(playingSeed(p(ParamID::SEED)));
 
   arpeggiator.updateDriftParams(
     static_cast<int>(std::lround(p(ParamID::WAVE_DRIFT))),
@@ -853,6 +847,7 @@ bool SwellPlugin::loadPresetByKey(const char* loadKey) {
   if (!Presets::apply(static_cast<uint32_t>(idx), next.data(), next.size()))
     return false;
   // A preset sets values; it does not carry anyone's modulation with it.
+  dice.store(0, std::memory_order_relaxed);   // a preset plays as it was made
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
@@ -872,6 +867,7 @@ bool SwellPlugin::loadPresetFile(const char* path) {
     hostLog(CLAP_LOG_WARNING, msg);
     return false;
   }
+  dice.store(0, std::memory_order_relaxed);   // a preset plays as it was made
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
@@ -1030,6 +1026,8 @@ namespace {
 // because a host reads a false from stateLoad as the plugin itself being
 // broken, and refuses to instantiate it at all.
 constexpr char STATE_HEADER[] = "Swell State";
+// The dice (plugin.h) ride along in the state under their own key.
+constexpr char DICE_KEY[] = "instance.dice";
 constexpr int STATE_VERSION = 2;
 
 // The previous format, read so projects saved before the change keep their
@@ -1086,6 +1084,12 @@ bool SwellPlugin::stateSave(const clap_ostream* stream) {
     text += seabed::formatNumber(values[i]);
     text += '\n';
   }
+  // Not a parameter (see `dice`), so not in the loop. Older builds skip a key
+  // they do not know.
+  text += DICE_KEY;
+  text += ' ';
+  text += std::to_string(dice.load(std::memory_order_relaxed));
+  text += '\n';
 
   const char* p = text.data();
   uint64_t left = text.size();
@@ -1153,6 +1157,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   Values next;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     next[i] = ParameterManager::getInfo(i).defaultValue;
+  // A project saved before the dice existed carries its seed in Seed alone:
+  // dice 0 plays it exactly as saved.
+  int loadedDice = 0;
 
   uint32_t magic = 0;
   if (data.size() >= sizeof magic) memcpy(&magic, data.data(), sizeof magic);
@@ -1193,6 +1200,10 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
       line[sp] = 0;
       double v = 0.0;
       if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
+      if (strcmp(line.c_str(), DICE_KEY) == 0) {
+        loadedDice = ((static_cast<int>(std::lround(v)) % SEEDS) + SEEDS) % SEEDS;
+        continue;
+      }
       const char* key = currentKey(line.c_str(), v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
         if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
@@ -1207,6 +1218,7 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
        next[(size_t)ParamID::RATE],
        next[(size_t)ParamID::SEED],
        next[(size_t)ParamID::STEPS]);
+  dice.store(loadedDice, std::memory_order_relaxed);
   applyFromMain(next, false);
   // Tell the host every value just moved. Without this a host opening a project
   // keeps showing the values it had before the load -- clap-validator reports it

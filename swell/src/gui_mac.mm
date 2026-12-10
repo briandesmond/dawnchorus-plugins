@@ -171,7 +171,7 @@ void pumpToPage(Gui* g) {
 
   NSMutableString* js = nil;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-    const double v = g->owner->mirrorValue(i);
+    const double v = g->owner->pageValue(i);
     if (std::fabs(v - g->lastSent[i]) < 1e-9) continue;
     g->lastSent[i] = v;
     if (js == nil) js = [NSMutableString string];
@@ -301,7 +301,7 @@ static void startTimer(Gui* g) {
             (CFAbsoluteTimeGetCurrent() - g->started) * 1000.0);
       NSMutableString* js = [NSMutableString string];
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-        const double v = g->owner->mirrorValue(i);
+        const double v = g->owner->pageValue(i);
         g->lastSent[i] = v;
         [js appendFormat:@"Swell.onParam(%u,%.10g);", i, v];
       }
@@ -361,7 +361,7 @@ Gui* create(SwellPlugin* owner) {
   [g->web loadFileURL:g->bridge.pageURL allowingReadAccessToURL:g->bridge.readURL];
 
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-    g->lastSent[i] = owner->mirrorValue(i);
+    g->lastSent[i] = owner->pageValue(i);
     g->lastInd[i]  = 0xFF;                 // force one send after the page loads
   }
 

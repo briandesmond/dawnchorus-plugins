@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 #include <clap/clap.h>
 #include "types.h"
@@ -146,8 +147,27 @@ public:
     return id < ParameterManager::TOTAL_PARAMS
              ? mirror[id].load(std::memory_order_relaxed) : 0.0;
   }
+  // What the page is told. The same as mirrorValue except Seed, which the page
+  // reads as the seed actually PLAYING: the parameter plus this instance's
+  // dice (see dice below), so the graph draws what sounds.
+  double pageValue(uint32_t id) const {
+    const double v = mirrorValue(id);
+    return id == static_cast<uint32_t>(ParamID::SEED) ? playingSeed(v) : v;
+  }
+  static constexpr int SEEDS = 8;
+  int playingSeed(double seedParam) const {
+    return (static_cast<int>(std::lround(seedParam)) + dice.load(std::memory_order_relaxed)) % SEEDS;
+  }
 
 private:
+  // Each new Swell throws its own dice (Brian, 2026-12-10): an offset 0..7
+  // added to Seed, picked in the constructor and saved with the project. It
+  // is NOT the Seed parameter itself, because a parameter must start at its
+  // declared default and two fresh instances must hold the same values (the
+  // CLAP contract; clap-validator checks both). Old projects and presets
+  // load with dice 0, so they play exactly as they did.
+  std::atomic<int> dice{0};
+
   [[maybe_unused]] const clap_host* host;
   clap_plugin plugin_info;
 

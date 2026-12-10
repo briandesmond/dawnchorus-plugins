@@ -7,6 +7,35 @@
  */
 #include "harness.h"
 
+/* State in and out, just enough to read the dice line. */
+static char ld_buf[65536]; static uint64_t ld_len = 0, ld_pos = 0;
+static int64_t ld_write(const clap_ostream_t* st, const void* b, uint64_t n){
+  (void)st; if (ld_len + n > sizeof ld_buf - 1) return -1;
+  memcpy(ld_buf + ld_len, b, n); ld_len += n; ld_buf[ld_len] = 0; return (int64_t)n;
+}
+static int64_t ld_read(const clap_istream_t* st, void* b, uint64_t n){
+  (void)st; if (ld_pos >= ld_len) return 0;
+  if (n > ld_len - ld_pos) n = ld_len - ld_pos;
+  memcpy(b, ld_buf + ld_pos, n); ld_pos += n; return (int64_t)n;
+}
+static void ld_save(void){
+  const clap_plugin_state_t* st = (const clap_plugin_state_t*)
+      hz_plugin->get_extension(hz_plugin, CLAP_EXT_STATE);
+  clap_ostream_t os = { NULL, ld_write };
+  if (st) st->save(hz_plugin, &os);
+}
+static void ld_load(void){
+  const clap_plugin_state_t* st = (const clap_plugin_state_t*)
+      hz_plugin->get_extension(hz_plugin, CLAP_EXT_STATE);
+  clap_istream_t is = { NULL, ld_read };
+  ld_pos = 0;
+  if (st) st->load(hz_plugin, &is);
+}
+static int ld_dice(void){
+  const char* k = strstr(ld_buf, "\ninstance.dice ");
+  return k ? atoi(k + 15) : -1;
+}
+
 int main(int argc, char** argv){
   (void)argc;
   hz_boot(argv[1]);
@@ -65,26 +94,41 @@ int main(int argc, char** argv){
 
   hz_shutdown();
 
-  /* Each new Swell picks its own seed (Brian, 2026-12-10), so two on two
-     tracks vary differently. The harnesses pin it with SWELL_TEST_SEED;
-     without it, twenty fresh instances must not all land on one seed. */
+  /* Each new Swell throws its own dice (Brian, 2026-12-10), so two on two
+     tracks vary differently. The dice are NOT the Seed parameter: every
+     parameter must start at its default and two fresh instances must agree
+     (clap-validator checks both). They ride in the state as "instance.dice".
+     The harnesses pin them with SWELL_TEST_SEED; without it, twenty fresh
+     instances must not all throw the same, Seed must read its default in
+     every one, and the dice must survive a save and reload. */
   {
     const char* pinned = getenv("SWELL_TEST_SEED");
     char keep[16] = ""; if (pinned) snprintf(keep, sizeof keep, "%s", pinned);
     unsetenv("SWELL_TEST_SEED");
-    int seen[8] = {0}, distinct = 0, outside = 0;
+    int seen[8] = {0}, distinct = 0, notDefault = 0, lost = 0;
     for (int i = 0; i < 20; i++){
       hz_boot(argv[1]);
       const clap_plugin_params_t* p2 = (const clap_plugin_params_t*)
           hz_plugin->get_extension(hz_plugin, CLAP_EXT_PARAMS);
       double v = -1; if (p2) p2->get_value(hz_plugin, HZ_SEED, &v);
-      const int s2 = (int)(v + 0.5);
-      if (s2 < 0 || s2 > 7) outside++; else if (!seen[s2]++) distinct++;
+      if (v != 0.0) notDefault++;
+      ld_len = 0; ld_save();
+      const int d = ld_dice();
+      if (d >= 0 && d < 8 && !seen[d]++) distinct++;
+      hz_shutdown();
+      /* A fresh instance loading that state plays the same dice. */
+      hz_boot(argv[1]);
+      ld_load();
+      ld_len = 0; ld_save();
+      if (ld_dice() != d) lost++;
       hz_shutdown();
     }
     if (keep[0]) setenv("SWELL_TEST_SEED", keep, 1);
-    hz_checkf(outside == 0 && distinct >= 2, "a new Swell picks its own seed",
-              "%d different seeds in 20 new instances", distinct);
+    hz_checkf(notDefault == 0, "Seed starts at its default in every new Swell",
+              "%d of 20 did not", notDefault);
+    hz_checkf(distinct >= 2, "a new Swell throws its own dice",
+              "%d different dice in 20 new instances", distinct);
+    hz_checkf(lost == 0, "the dice survive a save and reload", "%d of 20 changed", lost);
   }
   return hz_report();
 }
