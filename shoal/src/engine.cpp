@@ -277,7 +277,13 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
     // A flam whose grace could not go early -- the first hit after play or a
     // jump, or a swung or humanized step that left no room -- plays the grace
     // on its step and the main hit Timing later, so every flam is two attacks.
-    if (h.flam && s.graceFor != s.step) {
+    // Its grace already sounded if it was played for this very step, or just
+    // before a jump: a host loop wrap lands here right after the grace at the
+    // loop end, and the jump's reset must not make this hit play a second
+    // grace (Brian, 2026-12-10: three attacks on the downbeat every pass).
+    const bool gracePlayed = s.graceFor == s.step ||
+        (s.graceKept && s.graceIn <= 0.0 && s.graceIn > -stepSamples);
+    if (h.flam && !gracePlayed) {
       s.key       = ln.note;
       s.noteId    = nextNoteId++;
       s.onIn      = static_cast<double>(h.late);
@@ -287,7 +293,7 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
       at += static_cast<int32_t>(std::lround(h.split * stepSamples));
       closeLane(lane, at, out);
     }
-    s.graceFor  = LaneState::NO_GRACE; s.graceId = -1;
+    s.graceFor  = LaneState::NO_GRACE; s.graceId = -1; s.graceKept = false;
     s.key       = ln.note;
     s.noteId    = nextNoteId++;
     s.onIn      = static_cast<double>(at - offset);
@@ -301,10 +307,28 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // whole hit), at 70% of its velocity. The first flam after play or a jump
   // has no step before it, so it plays without a grace.
   const double rate = ln.rate;
-  const long long next = s.step + 1;
-  const long long gNext = gridStep +
+  long long next = s.step + 1;
+  long long gNext = gridStep +
       (static_cast<long long>(std::floor(static_cast<double>(next) * rate + 1e-9)) -
        static_cast<long long>(std::floor(static_cast<double>(s.step) * rate + 1e-9)));
+  // At the host's loop end the next step is the one at the loop START: the
+  // grace belongs to that step, not to the step past the end that never
+  // plays. Only when both loop edges fall on this lane's steps; otherwise
+  // the step after the wrap plays its own grace on the beat.
+  if (hostLoop) {
+    const double laneBeats = hostGridBeats * rate;
+    const double endAt = static_cast<double>(next) * laneBeats;
+    if (endAt >= hostLoopEnd - 1e-9 * laneBeats) {
+      auto onStep = [&](double b) {
+        const double f = b / laneBeats;
+        return std::fabs(f - std::round(f)) < 1e-6;
+      };
+      if (!onStep(hostLoopStart) || !onStep(hostLoopEnd) ||
+          endAt > hostLoopEnd + 1e-6 * laneBeats) return;
+      next  = static_cast<long long>(std::llround(hostLoopStart / laneBeats));
+      gNext = static_cast<long long>(std::floor(hostLoopStart / hostGridBeats + 1e-9));
+    }
+  }
   const Hit n = hitAt(lane, next, gNext, stepSamples);
   if (!n.hit || !n.flam) return;
   // Swing pushes odd lane steps late; the next step's start moves with it.
@@ -330,6 +354,8 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   s.key       = ln.note;
   s.noteId    = nextNoteId++;
   s.graceFor  = next; s.graceId = s.noteId;
+  s.graceKept = true;
+  s.graceIn   = static_cast<double>(graceAt - offset);
   s.onIn      = static_cast<double>(graceAt - offset);
   s.remaining = static_cast<double>(graceAt - offset) +
                 std::max(1.0, n.split * stepSamples * 0.9);
@@ -355,7 +381,7 @@ void Engine::retireLane(int lane, int32_t at, std::vector<Note>& out, bool atToo
   };
   auto drop = [&](const Note& n) {
     if (n.noteId == s.noteId) { s.noteId = -1; s.remaining = 0.0; }
-    if (n.noteId == s.graceId) { s.graceFor = LaneState::NO_GRACE; s.graceId = -1; }   // its flam plays it late instead
+    if (n.noteId == s.graceId) { s.graceFor = LaneState::NO_GRACE; s.graceId = -1; s.graceKept = false; }   // its flam plays it late instead
     if (nGone < 8) gone[nGone++] = n.noteId;
   };
   // Pending notes are already counted from the start of the NEXT block.
@@ -403,7 +429,13 @@ void Engine::allNotesOff(std::vector<Note>& out) {
     if (started) { Note now = n; now.sampleOffset = 0; out.push_back(now); }
   }
   pending.clear();
-  for (int L = 0; L < LANES; L++) { closeLane(L, 0, out); st[L].graceFor = LaneState::NO_GRACE; st[L].graceId = -1; }
+  for (int L = 0; L < LANES; L++) {
+    closeLane(L, 0, out);
+    st[L].graceFor = LaneState::NO_GRACE; st[L].graceId = -1;
+    // A grace still waiting was just dropped; one that already sounded is
+    // kept, for the hit the jump lands on.
+    if (st[L].graceIn > 0.0) st[L].graceKept = false;
+  }
 }
 
 void Engine::process(uint32_t frames, double tempo, double songBeats,
@@ -443,6 +475,8 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   const double loopLen = loopEnd - loopStart;
   const bool wrapping = haveBeats && loop && loopLen > 1e-9 &&
                         b0 >= loopStart - 1e-9 && b0 < loopEnd;
+  hostLoop = wrapping; hostLoopStart = loopStart; hostLoopEnd = loopEnd;
+  hostGridBeats = gridBeats;
   auto host = [&](double x) {
     return (wrapping && x >= loopEnd) ? x - loopLen : x;
   };
@@ -456,6 +490,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
     const double beats = host(b0 + i * bps);
 
     for (int L = 0; L < LANES; L++) {
+      st[L].graceIn -= 1.0;
       if (st[L].noteId >= 0) {
         st[L].onIn -= 1.0;
         st[L].remaining -= 1.0;

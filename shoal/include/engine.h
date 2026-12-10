@@ -58,6 +58,10 @@ private:
     static constexpr long long NO_GRACE = -(1LL << 62);
     long long graceFor = NO_GRACE;   // the step whose flam grace was played early, if any
     int32_t  graceId   = -1;
+    // That grace again, kept across a host jump once it has SOUNDED: a DAW
+    // loop wrap lands right after it, and the hit there is its main attack.
+    bool     graceKept = false;
+    double   graceIn   = 0.0;   // samples until the grace sounds; <= 0 once it has
     uint8_t  key       = 0;
     uint32_t fireSeq   = 0;
     int      firePos   = -1;
@@ -92,6 +96,10 @@ private:
   std::vector<Note> pending;
   int32_t curFrames = 0;   // this block's length, for retireLane
   double lastBeats = 0.0; bool haveLast = false;   // where the previous block ended, to see a jump
+  // The host's loop this block, so a flam's grace at the loop end is for the
+  // step at the loop start, where the host goes next.
+  bool   hostLoop = false;
+  double hostLoopStart = 0.0, hostLoopEnd = 0.0, hostGridBeats = 1.0;
 
   bool  anySolo   = false;
   int   seqLength = 32;
