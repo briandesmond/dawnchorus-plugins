@@ -74,7 +74,10 @@ void ParameterManager::initializeParams() {
   set(ParamID::RATE,                  "global.rate",          "Rate",          "Sequence",    0.125, 0.015625, 1.0, false);
   set(ParamID::DIVISION,              "global.division",      "Division",      "Sequence",     0.0,  0.0,   2.0, true);
   set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Sequence", 16.0,  4.0,  32.0, true);
-  set(ParamID::SHUFFLE,               "global.shuffle",       "Swing",         "Feel",     0.5,  0.5,  0.75, false);
+  // Swing, 0..100%, the same as Shoal's: full delays every second step by half
+  // a step. Was "global.shuffle", 0.5..0.75 (a quarter step at most), shown as
+  // 0.50..0.75; old states are converted on load (Brian, 2026-12-10).
+  set(ParamID::SHUFFLE,               "global.swing",         "Swing",         "Feel",     0.0,  0.0,  1.0,  false);
   set(ParamID::RETRIG,                "global.retrig",        "Retrigger",     "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::SYNC_TO_SONG,          "global.syncSong",      "Sync to Song",  "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::MTS_ENABLE,            "global.mtsEsp",        "MTS-ESP",       "Settings",  1.0,  0.0,   1.0, true);
@@ -182,9 +185,12 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     case ParamID::WAVE_ROOT:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
-    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
-    case ParamID::HUMANIZE:
+    // Spread reads as the share of the notes thrown: full is half of them.
     case ParamID::RAND_OCTAVE:
+      snprintf(out, outSize, "%.0f%%", value * 50.0);
+      return;
+    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
+    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
     // A host's generic panel formats one parameter knowing nothing of any
     // other, so it cannot say "4 of 16" -- Hits is a separate control. A
     // percentage of the hits is the honest thing to show there. Swell's own
@@ -271,8 +277,11 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
     case ParamID::SEED:
       if (number(1.0, -1.0, nullptr)) return true;
       break;
+    case ParamID::RAND_OCTAVE:
+      if (number(0.02, 0.0, nullptr)) return true;
+      break;
     case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
-    case ParamID::HUMANIZE:     case ParamID::RAND_OCTAVE:
+    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
     case ParamID::MUTES:
       if (number(0.01, 0.0, nullptr)) return true;
       break;

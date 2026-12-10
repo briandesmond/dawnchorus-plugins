@@ -1073,6 +1073,14 @@ bool SwellPlugin::stateSave(const clap_ostream* stream) {
   return true;
 }
 
+// A value saved under a key that has since changed meaning, rewritten to the
+// key and scale it has now. "global.shuffle" was Swing as 0.5..0.75 (a delay
+// of value - 0.5 steps); "global.swing" is 0..1 for up to half a step.
+static const char* currentKey(const char* key, double& v) {
+  if (strcmp(key, "global.shuffle") == 0) { v = (v - 0.5) * 2.0; return "global.swing"; }
+  return key;
+}
+
 bool SwellPlugin::stateLoad(const clap_istream* stream) {
   requireMainThread("state.load");
   if (stream == nullptr) return false;
@@ -1137,8 +1145,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
     for (uint32_t k = 0; k < known; k++) {
       double v = 0.0;
       memcpy(&v, data.data() + 8 + k * sizeof(double), sizeof v);
+      const char* key = currentKey(LEGACY_SQL4_IDS[k], v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-        if (strcmp(ParameterManager::getInfo(i).id, LEGACY_SQL4_IDS[k]) == 0) {
+        if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
           next[i] = clampTo(i, v);
           break;
         }
@@ -1159,8 +1168,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
       line[sp] = 0;
       double v = 0.0;
       if (!seabed::parseNumber(line.c_str() + sp + 1, v)) continue;
+      const char* key = currentKey(line.c_str(), v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
-        if (strcmp(ParameterManager::getInfo(i).id, line.c_str()) == 0) {
+        if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
           next[i] = clampTo(i, v);
           break;
         }

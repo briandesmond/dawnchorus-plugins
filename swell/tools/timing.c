@@ -64,7 +64,7 @@ int main(int argc, char** argv){
 
   /* ---- 1. steps land on the grid ---------------------------------------- */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.0);
   hz_note_on(60);
   hz_run_steps(24, R);
   {
@@ -78,7 +78,7 @@ int main(int argc, char** argv){
 
   /* ---- 2. Swing delays every second step, and only every second step ----- */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.75);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.5);
   hz_note_on(60);
   hz_run_steps(24, R);
   {
@@ -93,7 +93,7 @@ int main(int argc, char** argv){
               "%d of %d even steps moved", evenOff, even);
     hz_checkf(odd > 0 && oddOn == 0, "swing delays the offbeats",
               "%d of %d odd steps stayed put", oddOn, odd);
-    /* Shuffle 0.75 is a quarter of a step of delay. */
+    /* Swing 50% is a quarter of a step of delay (100% is half a step). */
     double expect = gridPhase + 0.25 * SPS;
     hz_checkf(odd > 0 && fabs(oddPhase - expect) < 2.0, "the delay is the amount asked for",
               "offbeat at %.0f, expected %.0f", oddPhase, expect);
@@ -103,7 +103,7 @@ int main(int argc, char** argv){
   /* An early nudge would put a note ahead of the beat the host is counting,
      which reads as sloppy rather than human. */
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 1.0); hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 1.0); hz_param(HZ_SWING, 0.0);
   hz_note_on(60);
   hz_run_steps(40, R);
   {

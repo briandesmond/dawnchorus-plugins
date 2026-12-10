@@ -11,7 +11,7 @@ Arpeggiator::Arpeggiator(double sr)
     anchorPattern(0), anchorNoteLength(1.0f), anchorVelocity(100), anchorOctave(0),
     movementShape(0), movementDensity(0.5f),
     movementNoteLength(1.0f), movementVelocity(100), movementOctave(1),
-    rate(0.25f), patternLength(16), shuffle(0.5f), retrig(false), syncToSongPos(false),
+    rate(0.25f), patternLength(16), shuffle(0.0f), retrig(false), syncToSongPos(false),
     currentStep(0), nextNoteId(0), wasPlaying(false) {
   // Never allocate on the audio thread. Two voices x 4 ratchet slots is the
   // worst case in flight; the rest is headroom.
@@ -425,7 +425,7 @@ void Arpeggiator::stepSequencer() {
   // Swing: hold every second step back. This was stored and never read, so
   // the Shuffle control did nothing at all until now.
   const double swing = (currentStep % 2 == 1)
-      ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
+      ? static_cast<double>(shuffle) * 0.5 * samplesPerStep : 0.0;
 
   // How long a Waves note may ring is decided in its own FIGURE, not by
   // whatever happens to play next. Each row's notes are the figure at that
@@ -442,7 +442,7 @@ void Arpeggiator::stepSequencer() {
   // nextStart is from this step boundary, in samples, including the next
   // note's swing and Humanise, as the real next note's start would be.
   auto delayAt = [&](int col) {
-    double d = (col % 2 == 1) ? (static_cast<double>(shuffle) - 0.5) * samplesPerStep : 0.0;
+    double d = (col % 2 == 1) ? static_cast<double>(shuffle) * 0.5 * samplesPerStep : 0.0;
     if (weylTiming > 0.0f)
       d += weyl01(WEYL_A, static_cast<long long>(col) + phase + (1 << 20))
            * weylTiming * samplesPerStep * 0.33;
@@ -887,7 +887,7 @@ void Arpeggiator::updateGlobalParams(float r, int steps, float sh,
   const double oldSamplesPerStep = samplesPerStep;
   rate = newRate;                          // 1/64 .. 1/1
   patternLength = std::clamp(steps, 4, PATTERN_LENGTH_MAX);
-  shuffle = std::clamp(sh, 0.5f, 0.75f);
+  shuffle = std::clamp(sh, 0.0f, 1.0f);   // Swing 0..100%: up to half a step, as Shoal
   retrig = rt;
   syncToSongPos = sync;
   if (currentStep >= patternLength) currentStep = 0;

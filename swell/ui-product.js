@@ -53,7 +53,7 @@ const DIV_NAMES   = ["Straight","Triplet","Dotted"];
 const RATE_STEPS  = [1,.5,.25,.125,.0625,.03125,.015625];
 const RATE_LABELS = ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"];
 const PCT = new Set([P.RAND_LENGTH, P.RAND_VELOCITY,
-  P.HUMANIZE, P.RAND_OCTAVE]);
+  P.HUMANIZE, P.SHUFFLE]);
 // Velocity is an absolute MIDI value now, so nothing here reads as signed.
 const SIGNED = new Set();
 const COLS = 32;                       // the grid never rescales
@@ -138,6 +138,8 @@ function gesture(id, fn){
 /* ===== Formatting — mirrors ParameterManager::valueToString ===== */
 function fmt(id, v){
   if (PCT.has(id))    return Math.round(v * 100) + "%";
+  // Spread: the share of the notes thrown; full is half of them.
+  if (id === P.RAND_OCTAVE) return Math.round(v * 50) + "%";
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
     case P.DIVISION:   return DIV_NAMES[Math.round(v)];
@@ -255,7 +257,7 @@ function buildSequence(){
   // hash streams, so the picture is a true sample of what sounds.
   const baseVel = Math.max(1, Math.min(127, state[P.VELOCITY]));
   const rVel = state[P.RAND_VELOCITY], rLen = state[P.RAND_LENGTH];
-  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] - 0.5;
+  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] * 0.5;   // 100% = half a step, as Shoal
 
 
   // Run the full 32 columns: the steps past the length are the loop
@@ -295,7 +297,7 @@ function buildSequence(){
     let jump = 0;
     if (oRange > 0 && rOct > 0){
       const SPAN = Math.min(hits, COLS);
-      const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
+      const maxThrown = Math.floor(SPAN / 2);  // full Spread throws half, reads 50%
       const m = Math.max(0, Math.min(maxThrown, Math.round(Math.fround(rOct) * maxThrown)));
       if (m > 0){
         const place = nestedPlace(rank + phase, SPAN);

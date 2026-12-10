@@ -475,7 +475,7 @@ static signed char base[288], moved[288];
     hz_param(HZ_WAVE_STEPS, 1.0);
     hz_param(HZ_SPREAD, 0.0);
     hz_param(HZ_MUTES, 0.0);
-    hz_param(HZ_SWING, 0.5);
+    hz_param(HZ_SWING, 0.0);
     hz_param(HZ_RAND_LENGTH, 0.8);
     hz_param(HZ_RAND_VELOCITY, 0.8);
     hz_param(HZ_CYCLE, 2);

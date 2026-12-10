@@ -1642,7 +1642,10 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
    as a centre that a Weyl walk spreads a little each flam. */
 makeKnob(document.getElementById("c-flam"), "Count", {lane: LP.REPEATS, link: "flam"}, ACC, ofHits,
          () => state[lp(sel,LP.HITS)] === 0);
-makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC, pct,
+/* Timing reads as the share of the step: full travel is half a step, so 50%.
+   Mirrors parameters.cpp. */
+makeKnob(document.getElementById("c-flam"), "Timing", {lane: LP.FLAMTIME, link: "flam"}, ACC,
+         v => Math.round(v / 2) + "%",
          () => Math.round(state[lp(sel,LP.REPEATS)]) === 0);
 
 makeKnob(document.getElementById("c-feel"), "Swing", {lane: LP.SWING, link: "feel"}, ACC, pct);

@@ -23,7 +23,7 @@ static void fresh(const char* path){ hz_shutdown(); hz_boot(path); hz_clear_even
 static double phaseAfterPress(const char* path, double offset, double R, double sync){
   const double bps = R * 4.0;
   fresh(path);
-  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_STEPS, 16); hz_param(HZ_HUMANIZE, 0.0); hz_param(HZ_SWING, 0.0);
   hz_param(HZ_SYNC, sync); hz_param(HZ_WAVES_ON, 0.0);
   hz_run_samples((long)(offset * hz_sps(R)));
   hz_clear_events();

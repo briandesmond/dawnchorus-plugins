@@ -158,7 +158,12 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::ACCENT:
         if (iv <= 0) { snprintf(out, n, "none"); return; }
         snprintf(out, n, "%d", iv); return;
-      case LaneParam::RAND_VELOCITY: case LaneParam::FLAM_TIME:
+      // Flam Timing is stored 0..100 but reads as the share of the STEP the
+      // second attack lands at: full travel is half a step, so 50% (Brian,
+      // 2026-12-10: "looks like 25% at 50%").
+      case LaneParam::FLAM_TIME:
+        snprintf(out, n, "%ld%%", std::lround(iv / 2.0)); return;
+      case LaneParam::RAND_VELOCITY:
       case LaneParam::SWING: case LaneParam::HUMANIZE:
         snprintf(out, n, "%d%%", iv); return;
       // Drift is a DIRECTION, as in Swell: the wave travels rather than being
@@ -221,8 +226,12 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
   }
 
   char* end = nullptr;
-  const double v = strtod(str, &end);
+  double v = strtod(str, &end);
   if (end == str) return false;
+  // Typed as the share of the step it shows ("25%"), stored doubled.
+  if (id >= GLOBAL_COUNT &&
+      static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS) == LaneParam::FLAM_TIME)
+    v *= 2.0;
   out = v < info.minValue ? info.minValue : (v > info.maxValue ? info.maxValue : v);
   return true;
 }

@@ -33,7 +33,7 @@ static void settings(double amount, int range, double seed){
   hz_param(HZ_WAVE_STEPS, 1.0);      /* every step sounds */
   hz_param(HZ_MUTES, 0.0);
   hz_param(HZ_HUMANIZE, 0.0);
-  hz_param(HZ_SWING, 0.5);
+  hz_param(HZ_SWING, 0.0);
   hz_param(HZ_REROLL_PER_LOOP, 0.0);
   hz_param(HZ_RAND_VELOCITY, 0.0);
   hz_param(HZ_RAND_LENGTH, 0.0);
@@ -122,10 +122,10 @@ int main(int argc, char** argv){
             "25%%->%d (want 4), 50%%->%d (want 8), 100%%->%d (want 16)",
             counts[0], counts[1], counts[2]);
 
-  /* ---- 1b. and full Spread leaves every band an even share -------------- */
-  /* The thing that was wrong: read as a plain count, full Spread threw all 32
-     steps and NOTHING stayed home, so the line had no register left to be
-     displaced from. Every band gets a third at +/-2. */
+  /* ---- 1b. full Spread throws half, at +/-2 too ------------------------- */
+  /* Full Spread throws half the notes at either Octaves setting, and the knob
+     reads 50% there (Brian, 2026-12-10). At +/-2 the throws split evenly
+     between one and two octaves. */
   int home = 0, b1 = 0, b2 = 0;
   if (jumpsFor(path, 1.0, 2, 0.0, j)){
     for (int i = 0; i < SPAN; i++){
@@ -133,8 +133,8 @@ int main(int argc, char** argv){
       if (m == 0) home++; else if (m == 1) b1++; else if (m == 2) b2++;
     }
   }
-  hz_checkf(home >= 9 && home <= 12 && b1 >= 9 && b1 <= 12 && b2 >= 9 && b2 <= 12,
-            "at full Spread and +/-2, the three bands share the steps evenly",
+  hz_checkf(home == 16 && b1 == 8 && b2 == 8,
+            "at full Spread and +/-2, half stay home and the throws split evenly",
             "%d home, %d at one octave, %d at two", home, b1, b2);
 
   /* ---- 2. and spaces them evenly ----------------------------------------- */

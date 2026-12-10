@@ -16,10 +16,11 @@ int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
   if (span <= 0) return 0;
   const int SPAN = std::min(span, PATTERN_LENGTH_MAX);
 
-  // How many of the hits are thrown. Full Spread is an EVEN SHARE of every
-  // band, home included -- half the notes at +/-1, two thirds at +/-2 -- so
-  // the line keeps a register to be thrown away from.
-  const int maxThrown = (SPAN * range) / (range + 1);
+  // How many of the hits are thrown. Full Spread throws HALF of them, at
+  // either Octaves setting, and the knob reads 50% there (Brian, 2026-12-10:
+  // reading 100% while half stayed home was a weird UX). It was half at +/-1
+  // and two thirds at +/-2; half keeps the line in its own register.
+  const int maxThrown = SPAN / 2;
   const int m = std::clamp(
       static_cast<int>(std::lround(static_cast<double>(amount) * maxThrown)),
       0, maxThrown);

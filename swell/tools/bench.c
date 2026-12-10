@@ -57,7 +57,7 @@ static void everything(void){
   hz_param(HZ_REROLL_PER_LOOP, 1.0);
   hz_param(HZ_MOTION_ROTATE, 1.0);
   hz_param(HZ_CYCLE, 0.0);
-  hz_param(HZ_SWING, 0.75);
+  hz_param(HZ_SWING, 0.5);
 }
 static void fastRate(void){
   everything();
