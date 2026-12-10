@@ -31,7 +31,7 @@ const PARAMS = [
   {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
   {id:14,name:"Division",     def:0,   min:0,        max:2,   step:true},
   {id:15,name:"Sequence Length",def:16, min:4,       max:32,  step:true},
-  {id:16,name:"Shuffle",      def:0.5, min:0.5,      max:0.75,step:false},
+  {id:16,name:"Swing",        def:0,   min:0,        max:1,   step:false},
   {id:17,name:"Retrigger",    def:1,   min:0,        max:1,   step:true},
   {id:18,name:"Sync to Song", def:1,   min:0,        max:1,   step:true},
   {id:19,name:"MTS-ESP",      def:1,   min:0,        max:1,   step:true},
