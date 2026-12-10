@@ -137,10 +137,12 @@ int main(int argc, char** argv){
             "at full Spread and +/-2, the three bands share the steps evenly",
             "%d home, %d at one octave, %d at two", home, b1, b2);
 
-  /* ---- 2. and spaces them Euclidean-ly ---------------------------------- */
-  /* Maximally even means the gaps between thrown steps take at most two
-     values, one apart -- the same property that makes a Euclidean rhythm
-     sound like a rhythm rather than a scattering. */
+  /* ---- 2. and spaces them evenly ----------------------------------------- */
+  /* Spread is cumulative now (2026-12-09), so it cannot be Euclidean at every
+     amount: four evenly spaced throws plus two more cannot all be one gap
+     apart. What it keeps is the van der Corput property: the longest gap is
+     never more than twice the shortest, so throws spread through the phrase
+     rather than clumping. */
   int gapLo = 99, gapHi = 0;
   if (jumpsFor(path, 0.375, 1, 0.0, j)){          /* 12 of 32 */
     int prev = -1, first = -1;
@@ -155,8 +157,27 @@ int main(int argc, char** argv){
     if (wrap < gapLo) gapLo = wrap;
     if (wrap > gapHi) gapHi = wrap;
   }
-  hz_checkf(gapHi - gapLo <= 1, "and spaces them evenly, two gap lengths at most",
+  hz_checkf(gapLo > 0 && gapHi <= 2 * gapLo, "and spaces them evenly: no gap more than twice another",
             "gaps %d..%d", gapLo, gapHi);
+
+  /* ---- 2b. cumulative ---------------------------------------------------- */
+  /* Turning Spread up only adds throws: every note thrown at one amount is
+     thrown, the same way and as far, at every higher amount. */
+  {
+    int prevJ[SPAN] = {0}, broken = 0, have = 0; char at[64] = "none";
+    for (int a = 1; a <= 16; a++){
+      int cur[SPAN];
+      if (!jumpsFor(path, a / 16.0, 2, 0.0, cur)) continue;     /* +/-2: both distances */
+      if (have)
+        for (int i = 0; i < SPAN; i++)
+          if (prevJ[i] != 0 && cur[i] != prevJ[i]){ broken++;
+            snprintf(at, sizeof at, "%d/16, step %d: %d -> %d", a, i, prevJ[i], cur[i]); break; }
+      for (int i = 0; i < SPAN; i++) prevJ[i] = cur[i];
+      have = 1;
+    }
+    hz_checkf(have && broken == 0, "Spread is cumulative: turning it up only adds throws",
+              "%d broken  (%s)", broken, at);
+  }
 
   /* ---- 3. both directions, in balance ----------------------------------- */
   /* Strict alternation was the first thing tried here and it had to go: any

@@ -1,74 +1,63 @@
 #include "modifiers.h"
 #include <algorithm>
+#include <cstdint>
+#include "seabed/weyl.h"
 
 namespace Arpeggio {
 
-// Euclidean, over the same 32-step span the gate and the mutes use. The span is
-// the pattern's, not the sequence's: Steps decides how much of the pattern you
-// hear, and a spread that re-spaced itself as you shortened the loop would be a
-// different figure at every length rather than the same one, cropped.
-//
-// The span is the wave's HITS, and step is the hit's rank among them. It used to
-// be the 32-step grid and the raw step, which went wrong as soon as Hits came
-// down: the thrown steps and the sounding steps were two separate Euclidean
-// figures, so at 8 hits (every fourth step) a quarter of the grid thrown landed
-// on every note or on none, depending on the Seed. Over the hits, Spread is a
-// share of the notes you hear, and a thrown note stays thrown as Hits moves.
-// At full Hits the span is 32 and the rank is the step: the same as before.
+// Spread over the wave's HITS: step is the note's rank among them and span is
+// how many there are, so Spread is a share of the notes you hear at any Hits
+// and a thrown note stays thrown, the same way, as Hits moves.
 int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
                                int span) {
   if (range <= 0 || amount <= 0.0f) return 0;
   if (range > 2) range = 2;
   if (span <= 0) return 0;
-
   const int SPAN = std::min(span, PATTERN_LENGTH_MAX);
 
-  // How many of the hits are thrown.
-  //
-  // Full Spread is an EVEN SHARE of every band, home included -- a third each
-  // at +/-2, half and half at +/-1 -- which is where the old weighting landed
-  // and is the right endpoint. Read as a plain count instead, full threw all
-  // 32 and nothing stayed home at all, so the line lost its register: with
-  // every note displaced there is nothing left for them to be displaced FROM.
-  //
-  // So the ceiling is the share that leaves home: range/(range+1) of the span.
-  const int maxThrown = (SPAN * range) / (range + 1);       // half the hits, or two thirds at +/-2
-  const int k = std::clamp(
+  // How many of the hits are thrown. Full Spread is an EVEN SHARE of every
+  // band, home included -- half the notes at +/-1, two thirds at +/-2 -- so
+  // the line keeps a register to be thrown away from.
+  const int maxThrown = (SPAN * range) / (range + 1);
+  const int m = std::clamp(
       static_cast<int>(std::lround(static_cast<double>(amount) * maxThrown)),
       0, maxThrown);
-  if (k <= 0) return 0;
+  if (m <= 0) return 0;
 
-  // Rotation is the Seed. Negative phases wrap the same as movement's rotate.
-  int i = (step + phase) % SPAN;
-  if (i < 0) i += SPAN;
-
-  // Bresenham: this step is thrown when the ramp i*k/SPAN crosses an integer.
-  if ((i * k) % SPAN >= k) return 0;
-
-  // Its rank among the thrown steps, which is what the layers below index. The
-  // same quantity movement.cpp calls hitIndex.
-  const int idx = (i * k) / SPAN;
-
-  // How far, and which way. Euclid has already said WHICH steps move; these two
-  // say what happens to them, and they are read off the same even sequences
-  // Velocity and Length use, indexed by the rank.
+  // CUMULATIVE, so it can be read (Brian, 2026-12-09: "kind of crazy"). Every
+  // note has a fixed place in a queue; Spread throws the first m of it. Turning
+  // Spread up only adds throws -- a note thrown at 40% is still thrown, the
+  // same way, at 45% -- where the old Euclidean pick re-chose every thrown note
+  // and its direction on every notch.
   //
-  // Not a counting pattern, and that is the whole point. Anything modular here
-  // resonates with the wave's own ladder, because both periods are fixed and a
-  // 32-step pattern never plays long enough to average the alignment out. A
-  // straight 4-cycle (+1, -1, +2, -2 by rank) locked against a three-rung
-  // ladder so hard that every +2 landed on one rung and every -2 on another,
-  // and the two-octave setting came out NARROWER than the one-octave setting --
-  // 72..108 against 60..108 -- which is the opposite of what the control says.
-  // Folding the step index in made it worse: at 50% and +/-2 the thrown steps
-  // fell three apart, the sum advanced by four every time, and all eleven
-  // jumps came out +1.
-  //
-  // An irrational slope cannot resonate with an integer period at all. Checked
-  // across ladders of two to eight rungs: +/-2 now spans wider than +/-1 in
-  // every one of them, and both halves stay balanced at every amount.
-  const int band = (range >= 2 && weyl01(WEYL_B, idx) < 0.5) ? 2 : 1;
-  return (weyl01(WEYL_A, idx) < 0.5) ? band : -band;
+  // The queue is the van der Corput order: halves, then quarters, then
+  // eighths of the hits (0, 16, 8, 24, 4, 20 ... of 32). Every prefix of it is
+  // spread as evenly as nesting allows -- at most two gap lengths -- so the
+  // first throws land spread through the phrase, not clumped. The Seed phase
+  // rotates the whole queue, so each variant is the same figure, moved.
+  int target = (step + phase) % SPAN;
+  if (target < 0) target += SPAN;
+  int place = -1;
+  {
+    uint64_t seen = 0;
+    int count = 0;
+    for (int j = 0; j < 64 && place < 0; j++) {
+      int rev = 0;                                   // j's six bits, reversed
+      for (int b = 0; b < 6; b++) rev |= ((j >> b) & 1) << (5 - b);
+      const int pos = (rev * SPAN) / 64;
+      if (seen & (1ULL << pos)) continue;
+      seen |= 1ULL << pos;
+      if (pos == target) place = count;
+      count++;
+    }
+  }
+  if (place < 0 || place >= m) return 0;
+
+  // Which way and how far follow the place in the queue: up, down, up, down,
+  // and at +/-2 the second pair of each four goes two octaves. Fixed per note,
+  // so it never changes as Spread turns, and balanced at every amount.
+  const int band = (range >= 2 && (place / 2) % 2 == 1) ? 2 : 1;
+  return (place % 2 == 0) ? band : -band;
 }
 
 } // namespace Arpeggio

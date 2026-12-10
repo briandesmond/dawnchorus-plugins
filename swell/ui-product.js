@@ -265,6 +265,19 @@ function buildSequence(){
   // there, its rank, whether Mutes took it, its slot (row) and its octave
   // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
   const hits = Math.round(dens * COLS);
+  // Each rank's place in Spread's queue: van der Corput over the span.
+  const queues = {};
+  function spreadQueue(span){
+    if (queues[span]) return queues[span];
+    const place = new Array(span).fill(-1); let count = 0;
+    for (let j = 0; j < 64; j++){
+      let rev = 0; for (let b = 0; b < 6; b++) rev |= ((j >> b) & 1) << (5 - b);
+      const pos = Math.floor(rev * span / 64);
+      if (place[pos] >= 0) continue;
+      place[pos] = count++;
+    }
+    return (queues[span] = place);
+  }
   function waveAt(g){
     // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
     // grid allows. Nothing to do with the Seed; this is arithmetic.
@@ -286,21 +299,20 @@ function buildSequence(){
     // The Nth hit plays the shape's Nth slot.
     let e = rank % shp.length; if (e < 0) e += shp.length;
     const slot = shp[e] % 3;
-    // Octave throw: Euclid over the HITS for which notes are thrown, and the
-    // even sequences, indexed by the thrown note's rank, for how far and which
-    // way. Full Spread is an even share of every band, home included, so the
-    // ceiling is range/(range+1) of the hits.
+    // Octave throw, mirroring ModifierEngine::octaveJump: cumulative. Every
+    // note has a fixed place in the van der Corput queue over the hits
+    // (rotated by the Seed phase); Spread throws the first m, and up/down and
+    // +/-1/+/-2 follow the place. Turning Spread up only adds throws.
     let jump = 0;
     if (oRange > 0 && rOct > 0){
       const SPAN = Math.min(hits, COLS);
       const maxThrown = Math.floor((SPAN * oRange) / (oRange + 1));
-      const kk = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
-      if (kk > 0){
-        const i = wrapStep(rank + phase, SPAN);
-        if ((i * kk) % SPAN < kk){
-          const idx = Math.floor((i * kk) / SPAN);
-          const band = (oRange >= 2 && weyl01(WEYL_B, idx) < 0.5) ? 2 : 1;
-          jump = (weyl01(WEYL_A, idx) < 0.5) ? band : -band;
+      const m = Math.max(0, Math.min(maxThrown, Math.round(rOct * maxThrown)));
+      if (m > 0){
+        const place = spreadQueue(SPAN)[wrapStep(rank + phase, SPAN)];
+        if (place < m){
+          const band = (oRange >= 2 && Math.floor(place / 2) % 2 === 1) ? 2 : 1;
+          jump = place % 2 === 0 ? band : -band;
         }
       }
     }
