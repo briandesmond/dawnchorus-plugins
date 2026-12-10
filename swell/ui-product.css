@@ -66,7 +66,7 @@
      a single line. */
   #mts-status{display:flex;align-items:center;gap:6px;
     font-family:var(--mono);font-weight:400;letter-spacing:normal;
-    text-transform:none;color:var(--ink-dim-text);margin-top:1px}
+    color:var(--ink-dim-text);margin-top:1px}
   #mts-status::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;
     background:currentColor}
 
@@ -295,9 +295,9 @@
      distance. The note pads by the bar's width on that side so the digits sit
      centred in the space left over rather than nudged off-centre by the bar. */
   .note.jumped{display:flex;align-items:center;justify-content:center;
-    /* Half a pixel under the label size (Brian, 2026-12-10): the smallest
-       step that seats the digit inside the note. */
-    font-family:var(--mono);font-size:calc(var(--label) - .5px);line-height:1;
+    /* A pixel under the label size (Brian, 2026-12-10, in two half-pixel
+       steps): what seats the digit inside the note. */
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
     overflow:hidden;white-space:nowrap;font-weight:600}
   /* the hatch is what says "Movement"; under a number it just makes it muddy */
   .note.m.jumped{color:var(--move);background-image:none;background:var(--move-soft)}

@@ -95,7 +95,11 @@
   *{box-sizing:border-box;margin:0;padding:0;
     -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
   html,body{height:100%;overflow:hidden}
-  body{font-variant-numeric:tabular-nums}
+  /* Everything in capitals (Brian, 2026-12-10): labels already were, and the
+     few lowercase words left (row names, Off, loops, Straight) made the
+     window read as two systems. */
+  body{font-variant-numeric:tabular-nums;text-transform:uppercase}
+  button,select,input,option{text-transform:inherit}   /* the UA resets them */
   .cval .vnum{display:inline-grid;justify-items:end}
   .cval .vnum > *{grid-area:1/1}
   .cval .vghost{visibility:hidden}
