@@ -1217,8 +1217,9 @@ function fit(){
   if (sizeCtl) sizeCtl.set(k * 100);
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
   // Rows on whole device pixels, before anything measures them.
-  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("lanes"),
-    [...document.querySelectorAll(".lane")], 0, Seabed.STEP);
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("ruler"), centre: Seabed.STEP });
   Seabed.snapColumns(k, {
     ruler:  document.getElementById("ruler"),
     tracks: [...document.querySelectorAll(".ltrack")],
@@ -1245,7 +1246,11 @@ function fit(){
     if (gr && sg && k > 0){
       gr.style.transform = "";
       const dx = (sg.getBoundingClientRect().right - gr.getBoundingClientRect().right) / k;
-      gr.style.transform = "translateX(" + dx.toFixed(5) + "px)";
+      // Down with the ruler, which fillLaneRows may have moved: the caption
+      // sits a pixel above the ruler's numbers, as Shoal's does.
+      const lab = document.querySelector("#ruler *");
+      const dy = lab ? (lab.getBoundingClientRect().bottom - gr.querySelector("i").getBoundingClientRect().bottom) / k - 1 : 0;
+      gr.style.transform = "translate(" + dx.toFixed(5) + "px," + dy.toFixed(5) + "px)";
     }
   }
   // One cell, in design pixels, for anything that must land on the grid.

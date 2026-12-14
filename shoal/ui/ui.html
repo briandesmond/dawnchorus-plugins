@@ -1224,6 +1224,38 @@ const Seabed = (() => {
     }
   }
 
+  /* Rows that FILL the sequence panel, leaving the same space under the grid
+     as beside it (Brian, 2026-12-14: one even border around the grid, in
+     both plugins). Rows are equal whole device pixels (the first a divider
+     shorter, as snapLaneRows); the few pixels that equal rows cannot use go
+     ABOVE the ruler (`above` gets them as margin-top), where the big gap
+     under the Rate bar hides them, so the bottom margin is exact.
+     cfg: { stack, rows, panel, above, centre } */
+  function fillLaneRows(k, cfg){
+    const { stack, rows, panel, above, centre } = cfg;
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !stack || !rows.length || !panel || !above) return;
+    above.style.marginTop = "";
+    rows.forEach(r => { r.style.height = ""; r.style.flex = ""; });
+    stack.style.height = ""; stack.style.flex = "";
+    const base = parseFloat(getComputedStyle(above).marginTop) || 0;
+    const pcs = getComputedStyle(panel), P = panel.getBoundingClientRect();
+    const S = stack.getBoundingClientRect();
+    const side = Math.round((S.left - P.left) * d - (parseFloat(pcs.borderLeftWidth) || 0) * unit);
+    const B = Math.round(P.bottom * d - (parseFloat(pcs.borderBottomWidth) || 0) * unit) - side;
+    const top0 = S.top * d, n = rows.length;
+    const hairD = Math.max(1, Math.round(unit));
+    let h = Math.floor((B - Math.ceil(top0 - 0.001) + hairD) / n);
+    if (centre > 0 && (h - hairD - Math.max(2, Math.round(centre * unit))) % 2) h -= 1;
+    if (h < 2) return;
+    const used = h * n - hairD;
+    const shift = (B - used) - top0;               // >= 0: the rest goes above
+    if (shift > 0.001) above.style.marginTop = (base + shift / unit).toFixed(5) + "px";
+    rows.forEach((r, i) => { r.style.height = ((i ? h : h - hairD) / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    stack.style.height = (used / unit).toFixed(5) + "px";
+    stack.style.flex = "none";
+  }
+
   /* The step square, centred in the space a row's grid lines leave it. Each
      track draws the divider ABOVE it as a border-top (the first row has none and
      is that much shorter),
@@ -1426,7 +1458,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, STEP: 11, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, STEP: 11, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();
@@ -2495,8 +2527,9 @@ function fit(){
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
   // Rows on whole device pixels, before anything measures them.
-  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("gridwrap"),
-    [...document.querySelectorAll(".lane")], 23, Seabed.STEP);
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("rulerrow"), centre: Seabed.STEP });
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {

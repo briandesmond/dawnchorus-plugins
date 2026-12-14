@@ -1017,8 +1017,9 @@ function fit(){
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
   // Rows on whole device pixels, before anything measures them.
-  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("gridwrap"),
-    [...document.querySelectorAll(".lane")], 23, Seabed.STEP);
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("rulerrow"), centre: Seabed.STEP });
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {
