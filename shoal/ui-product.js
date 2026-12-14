@@ -960,6 +960,30 @@ function drawLinks(){
   body.appendChild(el);
 }
 
+/* The left strip: the divider in the exact middle of the strip (its edge
+   with the grid excluded), M and S spaced evenly across the half to its left,
+   every edge on a whole device pixel. Gaps go in as flex margins, worked out
+   from the strip's absolute position so rounding happens on the screen's
+   pixels, not the strip's. */
+function layLeftStrip(k){
+  const d = window.devicePixelRatio || 1, unit = k * d;
+  if (!(unit > 0)) return;
+  document.querySelectorAll(".lname").forEach(nm => {
+    const [bM, bS] = nm.querySelectorAll(".lbtn"), dv = nm.querySelector(".ldiv");
+    if (!bM || !bS || !dv) return;
+    const r = nm.getBoundingClientRect();
+    const br = (parseFloat(getComputedStyle(nm).borderRightWidth) || 0) * unit;
+    const L = r.left * d, R = r.right * d - br;               // the strip, device px
+    const hair = Math.max(1, Math.round(dv.offsetWidth * unit));
+    const b = Math.round(bM.offsetWidth * unit);
+    const dL = Math.round((L + R - hair) / 2);                 // divider's left edge
+    const g = (dL - L - 2 * b) / 3;
+    const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
+    const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
+    put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
+  });
+}
+
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
                              document.getElementById("plugin"), 960, 421);
@@ -1009,19 +1033,7 @@ function fit(){
       })), nh, COLS);
     }
   }
-  // The "Note" caption sits centred over the number and its name, wherever
-  // the even spread in the strip puts them.
-  {
-    const cap = document.querySelector("#rulerrow .gh-l");
-    const nm = document.querySelector(".lname"), no = nm && nm.querySelector(".lnote");
-    if (cap && no && k > 0){
-      const a = nm.getBoundingClientRect(), b = no.getBoundingClientRect();
-      const pad = parseFloat(getComputedStyle(nm).paddingRight) || 0;
-      const bw = parseFloat(getComputedStyle(nm).borderRightWidth) || 0;
-      cap.style.left = ((b.left - a.left) / k) + "px";
-      cap.style.width = ((a.right - b.left) / k - pad - bw) + "px";
-    }
-  }
+  layLeftStrip(k);
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.

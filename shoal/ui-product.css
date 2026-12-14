@@ -50,7 +50,7 @@
      be mapped onto one. Abbreviated because 90px at this size fits three
      characters and a word, and two lines of wrapped label is worse than a
      short one. */
-  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:center}   /* placed by fit() */
+  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:right;padding-right:5px}
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;padding:0 5px 0 6px}           /* 6 = the lsig border + 5 */
   #rulerrow .gh-r i{font-style:normal;text-align:center;flex:1 1 0}   /* Speed, Shift */
@@ -77,11 +77,15 @@
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   /* The grip ends where the line begins (26px): the two are one control,
      and a gap between them reads as two. */
-  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
+  /* 15 tall, not 14: inside the 1px border that leaves 13, and the three
+     lines and two gaps (7) then sit 3px from each end. At 14 they needed
+     2.5px, which rounds down, and the lines sat a pixel low (Brian,
+     2026-12-14). Still ends where the line begins (21px). */
+  #grip{position:absolute;left:1px;top:6px;width:7px;height:15px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px}
-  #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
+  #grip i{width:3px;height:var(--hair,1px);background:var(--ink-dim);display:block}
   #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
   #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
 
@@ -130,21 +134,24 @@
      is the brightest thing in the strip and it is draggable in place. */
   /* The note and its pitch are one field, set off from the buttons rather than
      floating beside them. */
-  /* The strip is five items spread evenly, edge to edge (Brian, 2026-12-14):
-     M, S, a divider as tall as the buttons, the note number and its name,
-     with the same space between each. Fixed widths so the spacing is the same
-     on every row whatever the note: the number is three tabular digits,
-     right-aligned so the digits form columns; the name is three characters,
-     left-aligned so it starts the same distance from every number ("C#-1"
-     only, notes 1-10, runs a little into the padding). One type size for the
-     values -- number and name both --value, the name dim -- so the strip has
-     two sizes, the buttons' and the values', rather than three. */
-  .lname{justify-content:space-between;gap:0}
-  .lname .ldiv{width:1px;height:var(--nh,14px);flex:none;background:var(--line-soft)}
-  .lname .lnote,.lname .lpitch{flex:none;font-size:var(--value);line-height:1;
-    font-variant-numeric:tabular-nums;padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
-  .lname .lnote{color:var(--ink);width:3ch;text-align:right}
-  .lname .lpitch{color:var(--ink-dim-text);width:3ch;text-align:left;white-space:nowrap}
+  /* The divider sits in the exact middle of the strip (Brian, 2026-12-14):
+     the half to its left holds M and S, spaced evenly from the edge to the
+     divider; the half to its right holds the note number, 5px after the
+     divider, and the name, right-aligned against the 5px inset. The gaps are
+     set in whole device pixels by layLeftStrip() in ui-product.js, and M, S
+     and the divider take the step's own top and size (--nt, --nh), so all
+     three sit on whole pixels like the steps beside them. */
+  .lname{gap:0;padding:0 5px 0 0;justify-content:flex-start}
+  .lname .lbtn,.lname .ldiv{align-self:flex-start;margin-top:var(--nt,4px)}
+  .lname .lbtn{margin-left:7px}            /* placed exactly by layLeftStrip() */
+  .lname .ldiv{width:var(--hair,1px);height:var(--nh,14px);flex:none;background:var(--line-soft);margin-left:7px}
+  .lname .lnote,.lname .lpitch{flex:none;line-height:1;font-variant-numeric:tabular-nums}
+  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:5px;
+    padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
+  /* The name back at caption size: at the value size "D#2" beside "127" does
+     not fit the half-strip. */
+  .lname .lpitch{color:var(--ink-dim-text);margin-left:auto;text-align:right;white-space:nowrap;
+    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -349,8 +356,10 @@
      border, so halving the box left the ghost's inside under half and it read
      short (Brian, 2026-12-10). Height = (nh - 2)/2 + 2 = nh/2 + 1px, sitting
      on the note's bottom edge. */
-  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2 - 1px);
-    height:calc(var(--nh,15px)/2 + 1px);background-image:none}
+  /* Halved to a whole device pixel (--dev), and the extra line is the
+     hairline, so a ghost's top edge is as sharp as the step's. */
+  .note.ghost{top:calc(var(--nt,4px) + round(down, var(--nh,15px) / 2, var(--dev,1px)) - var(--hair,1px));
+    height:calc(var(--nh,15px) - round(down, var(--nh,15px) / 2, var(--dev,1px)) + var(--hair,1px));background-image:none}
   /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
      dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;

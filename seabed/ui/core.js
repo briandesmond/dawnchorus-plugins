@@ -305,6 +305,8 @@ const Seabed = (() => {
     const hair = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue("--hair")) || 1;
     const h = Math.max(2, Math.round(nh * unit));          // device px
+    // One device pixel in design px, for CSS that rounds to it (round()).
+    document.documentElement.style.setProperty("--dev", (1 / unit).toFixed(8) + "px");
     const hairD = Math.max(1, Math.round(hair * unit));
     let nx = 0;
     rows.forEach(({ row, track }) => {

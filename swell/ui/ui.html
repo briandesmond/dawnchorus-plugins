@@ -419,10 +419,14 @@
      it is tall, ruled with grip lines, and stays neutral grey while every note
      is orange or blue. Shape, proportion and colour all say "handle". */
   /* Ends where the line begins (15px), so grip and line read as one. */
-  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
+  /* 15 tall, not 14: inside the 1px border that leaves 13, and the three
+     lines and two gaps (7) then sit 3px from each end. At 14 they needed
+     2.5px, which rounds down, and the lines sat a pixel low (Brian,
+     2026-12-14). Still ends where the line begins (21px). */
+  #grip{position:absolute;left:1px;top:6px;width:7px;height:15px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-  #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
+  #grip i{width:3px;height:var(--hair,1px);background:var(--ink-dim);display:block}
   #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
   #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
   /* No gap between lanes: each track already draws its own border-top, so a gap
@@ -1183,6 +1187,8 @@ const Seabed = (() => {
     const hair = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue("--hair")) || 1;
     const h = Math.max(2, Math.round(nh * unit));          // device px
+    // One device pixel in design px, for CSS that rounds to it (round()).
+    document.documentElement.style.setProperty("--dev", (1 / unit).toFixed(8) + "px");
     const hairD = Math.max(1, Math.round(hair * unit));
     let nx = 0;
     rows.forEach(({ row, track }) => {
