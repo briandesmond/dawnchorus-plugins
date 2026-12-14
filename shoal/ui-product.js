@@ -179,8 +179,6 @@ function speedText(ix){
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
-const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 
 let sel = 0, playStep = -1, playLoop = 0;
 const playheadEl = () => document.getElementById("playhead");
@@ -677,9 +675,8 @@ function buildLanes(){
     nNote.className = "lnote drag";
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
     makeDrag(nNote, lp(li, LP.NOTE), 6, li);
-    const nName = document.createElement("span"); nName.className = "lpitch";
     const nDiv = document.createElement("span"); nDiv.className = "ldiv";
-    nm.append(bM, bS, nDiv, nNote, nName);
+    nm.append(bM, bS, nDiv, nNote);
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
@@ -712,7 +709,7 @@ function buildLanes(){
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
-    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sRot, sRate };
+    rows[li] = { lane, bM, bS, nNote, tr, notes, sRot, sRate };
   }
 }
 
@@ -791,7 +788,6 @@ function paint(){
     R.bS.setAttribute("aria-pressed", String(solo));
     const noteNo = Math.round(state[lp(li,LP.NOTE)]);
     R.nNote.textContent = noteNo;
-    R.nName.textContent = pitch(noteNo);
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
@@ -993,6 +989,10 @@ function layLeftStrip(k){
     const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
     const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
     put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
+    // The note number centred in the half right of the divider, as M and S
+    // share the half to its left (Brian, 2026-12-14: name removed).
+    const nn = nm.querySelector(".lnote");
+    if (nn){ nn.style.marginLeft = "0px"; nn.style.width = ((R - dL - hair) / unit).toFixed(5) + "px"; }
     // And down: the steps' top, taken from the track the way centerSteps
     // placed them, so the buttons land on the same device row whatever the
     // gutter's own padding rounds to.

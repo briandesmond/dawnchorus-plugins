@@ -426,22 +426,19 @@
      floating beside them. */
   /* The divider sits in the exact middle of the strip (Brian, 2026-12-14):
      the half to its left holds M and S, spaced evenly from the edge to the
-     divider; the half to its right holds the note number, 5px after the
-     divider, and the name, right-aligned against the 5px inset. The gaps are
+     divider; the half to its right holds the note number, centred in it.
+     The note name is gone (Brian, 2026-12-14): hosts disagree on octave
+     names, and the number is the same everywhere. The gaps are
      set in whole device pixels by layLeftStrip() in ui-product.js, and M, S
      and the divider take the step's own top and size (--nt, --nh), so all
      three sit on whole pixels like the steps beside them. */
-  .lname{gap:0;padding:0 5px 0 0;justify-content:flex-start}
+  .lname{gap:0;padding:0;justify-content:flex-start}
   .lname .lbtn,.lname .ldiv{align-self:flex-start;margin-top:var(--nt,4px)}
   .lname .lbtn{margin-left:7px}            /* placed exactly by layLeftStrip() */
   .lname .ldiv{width:var(--hair,1px);height:var(--nh,14px);flex:none;background:var(--line-soft);margin-left:7px}
-  .lname .lnote,.lname .lpitch{flex:none;line-height:1;font-variant-numeric:tabular-nums}
-  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:5px;
+  .lname .lnote{flex:none;line-height:1;font-variant-numeric:tabular-nums;text-align:center}
+  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:0;
     padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
-  /* The name back at caption size: at the value size "D#2" beside "127" does
-     not fit the half-strip. */
-  .lname .lpitch{color:var(--ink-dim-text);margin-left:auto;text-align:right;white-space:nowrap;
-    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -1809,8 +1806,6 @@ function speedText(ix){
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
-const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 
 let sel = 0, playStep = -1, playLoop = 0;
 const playheadEl = () => document.getElementById("playhead");
@@ -2307,9 +2302,8 @@ function buildLanes(){
     nNote.className = "lnote drag";
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
     makeDrag(nNote, lp(li, LP.NOTE), 6, li);
-    const nName = document.createElement("span"); nName.className = "lpitch";
     const nDiv = document.createElement("span"); nDiv.className = "ldiv";
-    nm.append(bM, bS, nDiv, nNote, nName);
+    nm.append(bM, bS, nDiv, nNote);
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
@@ -2342,7 +2336,7 @@ function buildLanes(){
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
-    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sRot, sRate };
+    rows[li] = { lane, bM, bS, nNote, tr, notes, sRot, sRate };
   }
 }
 
@@ -2421,7 +2415,6 @@ function paint(){
     R.bS.setAttribute("aria-pressed", String(solo));
     const noteNo = Math.round(state[lp(li,LP.NOTE)]);
     R.nNote.textContent = noteNo;
-    R.nName.textContent = pitch(noteNo);
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
@@ -2623,6 +2616,10 @@ function layLeftStrip(k){
     const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
     const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
     put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
+    // The note number centred in the half right of the divider, as M and S
+    // share the half to its left (Brian, 2026-12-14: name removed).
+    const nn = nm.querySelector(".lnote");
+    if (nn){ nn.style.marginLeft = "0px"; nn.style.width = ((R - dL - hair) / unit).toFixed(5) + "px"; }
     // And down: the steps' top, taken from the track the way centerSteps
     // placed them, so the buttons land on the same device row whatever the
     // gutter's own padding rounds to.

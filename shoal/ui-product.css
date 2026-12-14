@@ -134,22 +134,19 @@
      floating beside them. */
   /* The divider sits in the exact middle of the strip (Brian, 2026-12-14):
      the half to its left holds M and S, spaced evenly from the edge to the
-     divider; the half to its right holds the note number, 5px after the
-     divider, and the name, right-aligned against the 5px inset. The gaps are
+     divider; the half to its right holds the note number, centred in it.
+     The note name is gone (Brian, 2026-12-14): hosts disagree on octave
+     names, and the number is the same everywhere. The gaps are
      set in whole device pixels by layLeftStrip() in ui-product.js, and M, S
      and the divider take the step's own top and size (--nt, --nh), so all
      three sit on whole pixels like the steps beside them. */
-  .lname{gap:0;padding:0 5px 0 0;justify-content:flex-start}
+  .lname{gap:0;padding:0;justify-content:flex-start}
   .lname .lbtn,.lname .ldiv{align-self:flex-start;margin-top:var(--nt,4px)}
   .lname .lbtn{margin-left:7px}            /* placed exactly by layLeftStrip() */
   .lname .ldiv{width:var(--hair,1px);height:var(--nh,14px);flex:none;background:var(--line-soft);margin-left:7px}
-  .lname .lnote,.lname .lpitch{flex:none;line-height:1;font-variant-numeric:tabular-nums}
-  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:5px;
+  .lname .lnote{flex:none;line-height:1;font-variant-numeric:tabular-nums;text-align:center}
+  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:0;
     padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
-  /* The name back at caption size: at the value size "D#2" beside "127" does
-     not fit the half-strip. */
-  .lname .lpitch{color:var(--ink-dim-text);margin-left:auto;text-align:right;white-space:nowrap;
-    padding-bottom:calc(2 * var(--cap-nudge, 0px))}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
