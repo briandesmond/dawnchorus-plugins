@@ -576,11 +576,12 @@ function buildLanes(){
     row.appendChild(shiftReadout(ROW_SHIFT[L.tone], L.label));
     host.appendChild(row);
   });
-  // The Anchor owns the bottom rung and nothing else can reach it. Its mark
-  // says "root" on its own -- the word would only repeat the icon.
+  // The Anchor owns the bottom rung and nothing else can reach it. Named
+  // like the Waves rows, icon and word, as on the Anchor panel (Brian,
+  // 2026-12-14: the bare icon read as a row missing its label).
   const row = document.createElement("div");
   row.className = "lane band-start anchor-lane";
-  row.innerHTML = '<div class="lname">' + GLYPH_A + '</div>'
+  row.innerHTML = '<div class="lname">' + GLYPH_A + '<span>Anchor</span></div>'
     + '<div class="ltrack">' + gridLines() + '</div>';
   row.appendChild(shiftReadout(P.SHIFT_ANCHOR, "Anchor"));
   host.appendChild(row);
