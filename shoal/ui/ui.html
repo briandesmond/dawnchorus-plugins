@@ -556,7 +556,7 @@
      you want when you are setting one up with the transport stopped. */
   .note{position:absolute;top:var(--nt,4px);height:var(--nh,15px);
     width:var(--nh,15px);border-radius:var(--radius-part);
-    background:var(--move-soft);border:var(--hair,1px) solid var(--move);
+    border:var(--hair,1px) solid var(--move);
     /* Swell's curve, to the digit: linear, floor 0.35. Two earlier attempts
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
@@ -566,8 +566,14 @@
        lightest ground each colour sits on -- the hovered lane for cyan, the
        selected lane for orange. Steps already above it are untouched. */
     --floor:.479;
-    opacity:max(var(--floor), calc(.35 + .65 * var(--vel,1)))}
-  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor);
+    --op:max(var(--floor), calc(.35 + .65 * var(--vel,1)));
+    opacity:var(--op);
+    /* The fill carries most of the range, as in Swell (Brian, 2026-12-14,
+       "B3 at 28%"): 28% of the colour times velocity squared, divided by the
+       opacity the fill also sits under. The border keeps the fade above. */
+    --fill:calc(28% * var(--vel,1) * var(--vel,1) / var(--op));
+    background:color-mix(in srgb, var(--move) var(--fill), transparent)}
+  .lane.sel .note{background:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);
     --floor:.538}
   /* The grace half (left of the cut) is dimmer, so the second,
      stronger attack reads as the main hit (Brian, 2026-12-10). */

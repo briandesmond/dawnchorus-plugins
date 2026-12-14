@@ -189,8 +189,8 @@ def audit(root, peer=None):
 
     # ---- 6c. velocity ---------------------------------------------------
     # A quiet step has to look quiet standing still, not only when it fires.
-    vel = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
-    velv = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
+    vel = re.search(r"(?:opacity|--op):\s*(?:max\([^,]*,\s*)?calc\(\s*\.?(\d*\.?\d+)\s*\+\s*\.?(\d*\.?\d+)", css)
+    velv = re.search(r"(?:opacity|const op)\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0?\.(\d+)\s*\+\s*0?\.(\d+)", js)
     check(bool(vel) or bool(velv), "velocity changes how a step is drawn at rest",
           "css" if vel else ("js" if velv else "NOT DRAWN"))
 

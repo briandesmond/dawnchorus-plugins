@@ -297,21 +297,21 @@
     font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
     overflow:hidden;white-space:nowrap;font-weight:600}
   /* the hatch is what says "Movement"; under a number it just makes it muddy */
-  .note.m.jumped{color:var(--move);background-image:none;background:var(--move-soft)}
+  .note.m.jumped{color:var(--move);background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
   .note.m.jup, .note.m.jup2{box-shadow:inset 0  2px 0 var(--move); padding-top:2px}
   .note.m.jdn, .note.m.jdn2{box-shadow:inset 0 -2px 0 var(--move); padding-bottom:2px}
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
      made the same pattern read as two different kinds of thing. */
-  .note.a{background:var(--anchor-soft);border:var(--hair,1px) solid var(--anchor)}
+  .note.a{background:color-mix(in srgb, var(--anchor) var(--fill,16%), transparent);border:var(--hair,1px) solid var(--anchor)}
   /* Flat, like the Anchor. The wave used to be hatched so the graph agreed with
      the picker strip above it; the strips are gone, and the hatch was competing
      with the one channel velocity has left -- texture and brightness are read by
      the same eye, and every block carried the same texture whatever it was
      doing. Colour and the row a note sits on separate the two voices, and a
      skipped note is a dashed border, not a missing hatch. */
-  .note.m{background:var(--move-soft);border:var(--hair,1px) solid var(--move)}
+  .note.m{background:color-mix(in srgb, var(--move) var(--fill,16%), transparent);border:var(--hair,1px) solid var(--move)}
 
 
   /* ================= Appearance: Gold ================================

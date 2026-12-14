@@ -748,7 +748,14 @@ function renderSequence(){
     // The lowest opacity that clears it on --sunk, per colour; louder notes
     // are untouched. seabed/tools/contrast.py derives both numbers.
     const floor = e.voice === "a" ? 0.537 : 0.480;
-    n.style.opacity = Math.max(floor, 0.35 + 0.65 * vel01).toFixed(3);
+    const op = Math.max(floor, 0.35 + 0.65 * vel01);
+    n.style.opacity = op.toFixed(3);
+    // The fill carries most of the range (Brian, 2026-12-14, "B3 at 28%"):
+    // 28% of the colour times velocity squared, so a quiet note is nearly an
+    // outline and a loud one is full. The border keeps the fade above, which
+    // is what the 3:1 floor is about. Divided by the opacity, which the fill
+    // also sits under. Shoal: the same sum in CSS (.note).
+    n.style.setProperty("--fill", (28 * vel01 * vel01 / op).toFixed(2) + "%");
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
