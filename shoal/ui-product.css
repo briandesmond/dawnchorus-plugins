@@ -228,7 +228,7 @@
   .lsig .q.zero{color:var(--ink-dim-text)}
   .lane.silenced .lsig .q{color:var(--ink-dim-text)}   /* as the note number */
 
-  .ltrack{flex:1;position:relative;border-top:var(--hair,1px) solid var(--line-soft);
+  .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk)}
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
@@ -264,7 +264,7 @@
      you want when you are setting one up with the transport stopped. */
   .note{position:absolute;top:var(--nt,4px);height:var(--nh,15px);
     width:var(--nh,15px);border-radius:var(--radius-part);
-    border:var(--hair,1px) solid var(--move);
+    border:1px solid var(--move);--edge:var(--move);
     /* Swell's curve, to the digit: linear, floor 0.35. Two earlier attempts
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
@@ -281,13 +281,16 @@
        opacity the fill also sits under. The border keeps the fade above. */
     --fill:calc(28% * var(--vel,1) * var(--vel,1) / var(--op));
     background-color:color-mix(in srgb, var(--move) var(--fill), transparent)}
-  .lane.sel .note{background-color:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);
+  .lane.sel .note{background-color:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);--edge:var(--anchor);
     --floor:.538}
   /* The grace half (left of the cut) is dimmer, so the second,
      stronger attack reads as the main hit (Brian, 2026-12-10). */
   /* Where the cut is drawn, inside the square: 15% to 50% of Timing maps
-     from 2px in from the left border to the exact centre. */
-  .note.flam{--cut:calc(2px + (var(--split,.5) - .15) / .35 * ((var(--nh,15px) - 2 * var(--hair,1px)) / 2 - 2px));
+     from 2px in from the left border to the exact centre. In PERCENT of the
+     inside of the square, not worked out from --nh and --hair: WebKit draws
+     the note's border at its own rounded width, and a cut computed from the
+     declared width sat 2 device px left of centre at 50% on Brian's Mac. */
+  .note.flam{--cut:calc(2px + (var(--split,.5) - .15) / .35 * (50% - 2px));
     background-image:linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
   .note.flam.acc{background-image:linear-gradient(225deg,var(--move) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
   .lane.sel .note.flam.acc{background-image:linear-gradient(225deg,var(--anchor) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
@@ -312,20 +315,19 @@
        Timing, one device pixel at a time. The fillets (--fr) are two
        hairlines, so every edge of this box is a whole device pixel too; at
        1 design px they put the box, and the line inside it, between pixels. */
-    left:calc(round(var(--cut) - var(--hair,1px) / 2, var(--dev,1px)) - var(--fr));width:0;
-    border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
-    -webkit-mask:
-      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
-      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat;
-    mask:
-      linear-gradient(#000,#000) 50% 0 / var(--hair,1px) 100% no-repeat,
-      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat}
+    /* 2026-12-14 (WebKit, Brian's Mac): a border or a mask gets rounded
+       on its own, so the line came out wider than the note's border and
+       2-3 device px left of centre. Now the line and its fillets are
+       backgrounds on a box whose edges are whole device px: the line is
+       --hair wide, the width a 1px border draws at this scale. */
+    left:calc(round(var(--cut) - var(--hair,1px) / 2, var(--dev,1px)) - var(--fr));
+    width:calc(2 * var(--fr) + var(--hair,1px));
+    background:
+      linear-gradient(var(--edge),var(--edge)) 50% 0 / var(--hair,1px) 100% no-repeat,
+      radial-gradient(circle at 0 100%,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 100%,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 0 0,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 0,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat}
 
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
@@ -391,7 +393,7 @@
   /* Hollow and grey. --ink-faint at .35 was 1.2:1; the icon grey at .988 is
      the lowest that reaches 3:1 on the lightest lane ground (selected). */
   .lane.muted .note{background:none !important;
-    border-color:var(--ink-faint-icon) !important;box-shadow:none !important;
+    border-color:var(--ink-faint-icon) !important;--edge:var(--ink-faint-icon);box-shadow:none !important;
     opacity:.988}
 
   /* Mute and Solo, the vocabulary eight lanes actually want. Both use the

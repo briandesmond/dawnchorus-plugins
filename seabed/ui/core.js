@@ -438,7 +438,7 @@ const Seabed = (() => {
     const bottom = Math.round(hTop + lineTop * unit);
     const px = v => (v / unit).toFixed(5) + "px";
     Object.assign(grip.style, {
-      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: px(hD),
+      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: api.scaleMode === "zoom" ? "1px" : px(hD),
       left: px(lineX + hD / 2 - W / 2 - hLeft), top: px(bottom - H - hTop), gap: px(g)
     });
     lines.forEach(i => { i.style.width = px(lw); i.style.height = px(hD); });

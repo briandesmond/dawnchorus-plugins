@@ -1000,7 +1000,7 @@ function layLeftStrip(k){
     if (tr){
       const tcs = getComputedStyle(tr), ncs = getComputedStyle(nm);
       const nt = parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nt")) || 0;
-      const want = tr.getBoundingClientRect().top * d + ((parseFloat(tcs.borderTopWidth) || 0) + nt) * unit;
+      const want = tr.getBoundingClientRect().top * d + Seabed.borderDev(tcs.borderTopWidth, unit) + nt * unit;
       const from = r.top * d + (parseFloat(ncs.paddingTop) || 0) * unit;
       // The divider spans the step; M and S are centred on the step's middle.
       const nh = (parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nh")) || 0) * unit;

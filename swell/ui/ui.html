@@ -455,7 +455,7 @@
      browser rounds each tile to whole device pixels while a note keeps its
      exact fraction -- so the lines and the notes disagreed by up to a pixel and
      nothing quite sat on the grid. */
-  .ltrack{flex:1;position:relative;border-top:var(--hair,1px) solid var(--line-soft);
+  .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
     background-color:var(--sunk);
     /* The edge between the grid and the strip beyond it -- what Shoal draws
        with its right gutter's border-left. A box-shadow, not a border: the
@@ -467,7 +467,7 @@
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
-  .lane.band-start .ltrack{border-top:var(--hair,1px) solid var(--line)}
+  .lane.band-start .ltrack{border-top:1px solid var(--line)}
   .lane:first-child .ltrack{border-top-width:0}   /* the header line is its top; snapLaneRows makes this row a line shorter */
   /* The closing edge along the bottom. Each track draws the line ABOVE it, so
      the last row had nothing beneath it and the grid ran off into the panel --
@@ -596,14 +596,14 @@
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
      made the same pattern read as two different kinds of thing. */
-  .note.a{background:color-mix(in srgb, var(--anchor) var(--fill,16%), transparent);border:var(--hair,1px) solid var(--anchor)}
+  .note.a{background:color-mix(in srgb, var(--anchor) var(--fill,16%), transparent);border:1px solid var(--anchor)}
   /* Flat, like the Anchor. The wave used to be hatched so the graph agreed with
      the picker strip above it; the strips are gone, and the hatch was competing
      with the one channel velocity has left -- texture and brightness are read by
      the same eye, and every block carried the same texture whatever it was
      doing. Colour and the row a note sits on separate the two voices, and a
      skipped note is a dashed border, not a missing hatch. */
-  .note.m{background:color-mix(in srgb, var(--move) var(--fill,16%), transparent);border:var(--hair,1px) solid var(--move)}
+  .note.m{background:color-mix(in srgb, var(--move) var(--fill,16%), transparent);border:1px solid var(--move)}
 
 
   /* ---------- pattern pickers ---------- */
@@ -1266,7 +1266,7 @@ const Seabed = (() => {
     const bottom = Math.round(hTop + lineTop * unit);
     const px = v => (v / unit).toFixed(5) + "px";
     Object.assign(grip.style, {
-      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: px(hD),
+      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: api.scaleMode === "zoom" ? "1px" : px(hD),
       left: px(lineX + hD / 2 - W / 2 - hLeft), top: px(bottom - H - hTop), gap: px(g)
     });
     lines.forEach(i => { i.style.width = px(lw); i.style.height = px(hD); });
