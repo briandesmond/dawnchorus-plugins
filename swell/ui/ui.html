@@ -453,7 +453,7 @@
      browser rounds each tile to whole device pixels while a note keeps its
      exact fraction -- so the lines and the notes disagreed by up to a pixel and
      nothing quite sat on the grid. */
-  .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
+  .ltrack{flex:1;position:relative;border-top:var(--hair,1px) solid var(--line-soft);
     background-color:var(--sunk);
     /* The edge between the grid and the strip beyond it -- what Shoal draws
        with its right gutter's border-left. A box-shadow, not a border: the
@@ -465,7 +465,7 @@
   .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
-  .lane.band-start .ltrack{border-top:1px solid var(--line)}
+  .lane.band-start .ltrack{border-top:var(--hair,1px) solid var(--line)}
   .lane:first-child .ltrack{border-top:0}
   /* The closing edge along the bottom. Each track draws the line ABOVE it, so
      the last row had nothing beneath it and the grid ran off into the panel --
@@ -493,7 +493,7 @@
   .anchor-lane .lname{color:var(--anchor)}
   /* The label and Shift give up the same 1px the track's divider takes, so they are
      centred in the room the notes are centred in (Seabed.centerSteps). */
-  .lane + .lane .lname,.lane + .lane .lsig{padding-top:1px}
+  .lane + .lane .lname,.lane + .lane .lsig{padding-top:var(--hair,1px)}
   /* Past the end of the pattern the grid goes DARKER, never lighter. It was
      --panel over the track, which lifts it -- so dragging Steps in made the
      hidden part glow. Shoal's numbers, exactly. */
@@ -593,14 +593,14 @@
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
      made the same pattern read as two different kinds of thing. */
-  .note.a{background:var(--anchor-soft);border:1px solid var(--anchor)}
+  .note.a{background:var(--anchor-soft);border:var(--hair,1px) solid var(--anchor)}
   /* Flat, like the Anchor. The wave used to be hatched so the graph agreed with
      the picker strip above it; the strips are gone, and the hatch was competing
      with the one channel velocity has left -- texture and brightness are read by
      the same eye, and every block carried the same texture whatever it was
      doing. Colour and the row a note sits on separate the two voices, and a
      skipped note is a dashed border, not a missing hatch. */
-  .note.m{background:var(--move-soft);border:1px solid var(--move)}
+  .note.m{background:var(--move-soft);border:var(--hair,1px) solid var(--move)}
 
 
   /* ================= Appearance: Gold ================================
@@ -1100,7 +1100,10 @@ const Seabed = (() => {
       root.setProperty(name, (Math.max(1, Math.round(px * unit)) / unit).toFixed(4) + "px");
     // A 1px line is `unit` device pixels, fractional at almost every size, so
     // it covers a whole pixel at one end and part of one at the other.
-    root.setProperty("--hair", (Math.max(1, Math.round(unit)) / unit).toFixed(4) + "px");
+    // Rounded UP at the 6th place: a border a hair under a whole device pixel
+    // is floored by the renderer, so 2.99997 drew as 2 and a 1px padding
+    // beside it (the gutters) stopped matching the track's divider.
+    root.setProperty("--hair", (Math.ceil(Math.max(1, Math.round(unit)) / unit * 1e6) / 1e6) + "px");
   }
 
   /* A column grid whose every boundary lands on a device pixel, with equal

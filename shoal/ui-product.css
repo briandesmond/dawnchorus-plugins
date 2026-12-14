@@ -230,7 +230,7 @@
   .lsig .q.zero{color:var(--ink-dim-text)}
   .lane.silenced .lsig .q{color:var(--ink-dim-text)}   /* as the note number */
 
-  .ltrack{flex:1;position:relative;border-top:1px solid var(--line-soft);
+  .ltrack{flex:1;position:relative;border-top:var(--hair,1px) solid var(--line-soft);
     background-color:var(--sunk)}
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
@@ -243,11 +243,11 @@
      buttons, note number and gutter values are centred in the room the steps
      are centred in (Seabed.centerSteps). Without it they sat half a pixel
      above the middle and the steps a pixel below them. */
-  .lane + .lane .lname,.lane + .lane .lsig{padding-top:1px}
+  .lane + .lane .lname,.lane + .lane .lsig{padding-top:var(--hair,1px)}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
-  .gl{position:absolute;top:0;bottom:0;width:1px;pointer-events:none;
+  .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
 
@@ -265,7 +265,7 @@
      you want when you are setting one up with the transport stopped. */
   .note{position:absolute;top:var(--nt,4px);height:var(--nh,15px);
     width:var(--nh,15px);border-radius:var(--radius-part);
-    background:var(--move-soft);border:1px solid var(--move);
+    background:var(--move-soft);border:var(--hair,1px) solid var(--move);
     /* Swell's curve, to the digit: linear, floor 0.35. Two earlier attempts
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
@@ -401,7 +401,10 @@
      2026-12-14). */
   .lbtn{width:var(--nh,14px);height:var(--nh,14px);flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
-    border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
+    /* Border at --ink-faint, not --line: at --line the edge all but vanished
+       into the strip, so a button read a pixel smaller than the step beside
+       it although the two are the same box (Brian, 2026-12-14). */
+    border:var(--hair,1px) solid var(--ink-faint);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
     /* Flex centres the LINE BOX, which reserves room for ascenders and
@@ -412,7 +415,12 @@
        sets --cap-nudge; the padding below (twice it, since flex splits
        padding evenly) moves the letter up by exactly that much. */
     padding-bottom:calc(2 * var(--cap-nudge, 0px))}
-  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
+  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-dim)}
+  /* Once layLeftStrip() has measured the letter's ink, it places it by
+     padding, to the device pixel, and flex centring stands down. */
+  .lbtn.placed{display:block;padding:0}
+  .lbtn.placed svg{display:block;width:100%;height:100%;overflow:visible}
+  .lbtn.placed text{fill:currentColor;font:inherit}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"

@@ -218,7 +218,10 @@ const Seabed = (() => {
       root.setProperty(name, (Math.max(1, Math.round(px * unit)) / unit).toFixed(4) + "px");
     // A 1px line is `unit` device pixels, fractional at almost every size, so
     // it covers a whole pixel at one end and part of one at the other.
-    root.setProperty("--hair", (Math.max(1, Math.round(unit)) / unit).toFixed(4) + "px");
+    // Rounded UP at the 6th place: a border a hair under a whole device pixel
+    // is floored by the renderer, so 2.99997 drew as 2 and a 1px padding
+    // beside it (the gutters) stopped matching the track's divider.
+    root.setProperty("--hair", (Math.ceil(Math.max(1, Math.round(unit)) / unit * 1e6) / 1e6) + "px");
   }
 
   /* A column grid whose every boundary lands on a device pixel, with equal
