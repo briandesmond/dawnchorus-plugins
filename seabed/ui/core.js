@@ -281,6 +281,41 @@ const Seabed = (() => {
     });
   }
 
+  /* The step square, centred in the space a row's grid lines leave it. Each
+     track draws the divider ABOVE it as a border-top (none on the first row),
+     so the room a step has is the track's height LESS that border, and its
+     middle is half a border below the row's middle. The gutters beside the
+     track take the same 1px as padding-top (CSS: .lane + .lane), so the M/S
+     buttons, the note number and the gutter values are centred in that same
+     space and a step lines up with them on every row at every size. Measuring
+     the border-box height instead is what put every step but the first row's
+     a whole border lower than its row's controls.
+     rows: [{ row, track }]; nh: the step's side in design px. Returns the
+     inset from the column line Shoal uses to centre a hit across its column. */
+  function centerSteps(k, rows, nh, cols){
+    if (!(k > 0) || !rows.length) return 0;
+    const hair = parseFloat(getComputedStyle(document.documentElement)
+      .getPropertyValue("--hair")) || 1;
+    let nx = 0;
+    rows.forEach(({ row, track }) => {
+      if (!track) return;
+      const cs = getComputedStyle(track);
+      const bt = parseFloat(cs.borderTopWidth) || 0;
+      const bb = parseFloat(cs.borderBottomWidth) || 0;
+      const r = track.getBoundingClientRect();
+      const inner = r.height / k - bt - bb;
+      row.style.setProperty("--nh", nh.toFixed(4) + "px");
+      row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
+      if (cols){
+        // Across: the column line is a hairline at the column's left edge, so
+        // the room is the column less that line, and the hit sits in its middle.
+        nx = hair + (r.width / k / cols - hair - nh) / 2;
+        row.style.setProperty("--nx", nx.toFixed(4) + "px");
+      }
+    });
+    return nx;
+  }
+
   /* A grid of equal tiles -- a bank of pattern thumbnails, a pad matrix. The
      tiles must stay EQUAL: one column a pixel wider than its neighbours is
      exactly the unevenness being removed, so the cell is floored to whole
@@ -433,7 +468,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();

@@ -1239,12 +1239,11 @@ function fit(){
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
       const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh);
     }
   }
   document.querySelectorAll(".grid").forEach(g =>

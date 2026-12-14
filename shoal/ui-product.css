@@ -219,6 +219,11 @@
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
+  /* The gutters give up the same 1px the track's divider takes, so the
+     buttons, note number and gutter values are centred in the room the steps
+     are centred in (Seabed.centerSteps). Without it they sat half a pixel
+     above the middle and the steps a pixel below them. */
+  .lane + .lane .lname,.lane + .lane .lsig{padding-top:1px}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
@@ -230,9 +235,10 @@
      lane's colour inside a saturated 1px line. Square, because the cell is.
      The colour ROLE is the only new idea — cyan is every lane, orange is
      the lane you are editing, which is the meaning --anchor already carries. */
-  /* --nt and --nh are set per row by Seabed.snapRows, in CSS pixels chosen so
-     the note's top and bottom land on whole DEVICE pixels. The fallbacks are
-     what it looks like before the first measurement. */
+  /* --nh (the side), --nt (inset from the row's divider) and --nx (inset from
+     the column line) are set per row by Seabed.centerSteps, so the square sits
+     in the middle of the room the grid lines leave it, level with the row's
+     controls. The fallbacks are what it looks like before the first measurement. */
   /* How hard the step is hit is visible on the step, not only in its flare:
      --vel is 0..1 from the lane's Velocity, and it drives the fill and the
      border's strength. A quiet lane reads quiet standing still, which is what

@@ -509,6 +509,11 @@
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
+  /* The gutters give up the same 1px the track's divider takes, so the
+     buttons, note number and gutter values are centred in the room the steps
+     are centred in (Seabed.centerSteps). Without it they sat half a pixel
+     above the middle and the steps a pixel below them. */
+  .lane + .lane .lname,.lane + .lane .lsig{padding-top:1px}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
@@ -520,9 +525,10 @@
      lane's colour inside a saturated 1px line. Square, because the cell is.
      The colour ROLE is the only new idea — cyan is every lane, orange is
      the lane you are editing, which is the meaning --anchor already carries. */
-  /* --nt and --nh are set per row by Seabed.snapRows, in CSS pixels chosen so
-     the note's top and bottom land on whole DEVICE pixels. The fallbacks are
-     what it looks like before the first measurement. */
+  /* --nh (the side), --nt (inset from the row's divider) and --nx (inset from
+     the column line) are set per row by Seabed.centerSteps, so the square sits
+     in the middle of the room the grid lines leave it, level with the row's
+     controls. The fallbacks are what it looks like before the first measurement. */
   /* How hard the step is hit is visible on the step, not only in its flare:
      --vel is 0..1 from the lane's Velocity, and it drives the fill and the
      border's strength. A quiet lane reads quiet standing still, which is what
@@ -1137,6 +1143,41 @@ const Seabed = (() => {
     });
   }
 
+  /* The step square, centred in the space a row's grid lines leave it. Each
+     track draws the divider ABOVE it as a border-top (none on the first row),
+     so the room a step has is the track's height LESS that border, and its
+     middle is half a border below the row's middle. The gutters beside the
+     track take the same 1px as padding-top (CSS: .lane + .lane), so the M/S
+     buttons, the note number and the gutter values are centred in that same
+     space and a step lines up with them on every row at every size. Measuring
+     the border-box height instead is what put every step but the first row's
+     a whole border lower than its row's controls.
+     rows: [{ row, track }]; nh: the step's side in design px. Returns the
+     inset from the column line Shoal uses to centre a hit across its column. */
+  function centerSteps(k, rows, nh, cols){
+    if (!(k > 0) || !rows.length) return 0;
+    const hair = parseFloat(getComputedStyle(document.documentElement)
+      .getPropertyValue("--hair")) || 1;
+    let nx = 0;
+    rows.forEach(({ row, track }) => {
+      if (!track) return;
+      const cs = getComputedStyle(track);
+      const bt = parseFloat(cs.borderTopWidth) || 0;
+      const bb = parseFloat(cs.borderBottomWidth) || 0;
+      const r = track.getBoundingClientRect();
+      const inner = r.height / k - bt - bb;
+      row.style.setProperty("--nh", nh.toFixed(4) + "px");
+      row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
+      if (cols){
+        // Across: the column line is a hairline at the column's left edge, so
+        // the room is the column less that line, and the hit sits in its middle.
+        nx = hair + (r.width / k / cols - hair - nh) / 2;
+        row.style.setProperty("--nx", nx.toFixed(4) + "px");
+      }
+    });
+    return nx;
+  }
+
   /* A grid of equal tiles -- a bank of pattern thumbnails, a pad matrix. The
      tiles must stay EQUAL: one column a pixel wider than its neighbours is
      exactly the unevenness being removed, so the cell is floored to whole
@@ -1289,7 +1330,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();
@@ -2106,9 +2147,10 @@ function paint(){
      instead -- the shift is a hint, not a measurement. */
   const cs = getComputedStyle(document.documentElement);
   const cellPx = parseFloat(cs.getPropertyValue("--cell")) || 23;
-  const ntPx   = parseFloat(cs.getPropertyValue("--nt"))   || 4;
-  const nhPx   = parseFloat(cs.getPropertyValue("--nh"))   || 15;
-  const maxBase = 100 * (1 - (ntPx + nhPx) / (COLS * cellPx));
+  const lane0  = rows[0] ? getComputedStyle(rows[0].lane) : cs;   // set per row, not on :root
+  const nxPx   = parseFloat(lane0.getPropertyValue("--nx"))   || 4;
+  const nhPx   = parseFloat(lane0.getPropertyValue("--nh"))   || 15;
+  const maxBase = 100 * (1 - (nxPx + nhPx) / (COLS * cellPx));
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
@@ -2237,7 +2279,7 @@ function paint(){
             n.style.left = "calc(" + Math.min(base + off, 100 - sub) + "% + var(--hair,1px))";
             n.style.width = "calc(" + sub + "% - var(--hair,1px))";
           } else {
-            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
+            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nx,4px))";
           }
           R.notes.appendChild(n);
         }
@@ -2341,12 +2383,11 @@ function fit(){
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
       const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh, COLS);
     }
   }
   // The Length handle's line runs from just above the grid to the bottom of the

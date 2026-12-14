@@ -765,9 +765,10 @@ function paint(){
      instead -- the shift is a hint, not a measurement. */
   const cs = getComputedStyle(document.documentElement);
   const cellPx = parseFloat(cs.getPropertyValue("--cell")) || 23;
-  const ntPx   = parseFloat(cs.getPropertyValue("--nt"))   || 4;
-  const nhPx   = parseFloat(cs.getPropertyValue("--nh"))   || 15;
-  const maxBase = 100 * (1 - (ntPx + nhPx) / (COLS * cellPx));
+  const lane0  = rows[0] ? getComputedStyle(rows[0].lane) : cs;   // set per row, not on :root
+  const nxPx   = parseFloat(lane0.getPropertyValue("--nx"))   || 4;
+  const nhPx   = parseFloat(lane0.getPropertyValue("--nh"))   || 15;
+  const maxBase = 100 * (1 - (nxPx + nhPx) / (COLS * cellPx));
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
@@ -896,7 +897,7 @@ function paint(){
             n.style.left = "calc(" + Math.min(base + off, 100 - sub) + "% + var(--hair,1px))";
             n.style.width = "calc(" + sub + "% - var(--hair,1px))";
           } else {
-            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
+            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nx,4px))";
           }
           R.notes.appendChild(n);
         }
@@ -1000,12 +1001,11 @@ function fit(){
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
       const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh, COLS);
     }
   }
   // The Length handle's line runs from just above the grid to the bottom of the

@@ -194,6 +194,9 @@
      The column-0 line separates the labels from the track perfectly well. */
   .lname{color:var(--move);background:var(--sunk);padding:0 6px}
   .anchor-lane .lname{color:var(--anchor)}
+  /* The label and Shift give up the same 1px the track's divider takes, so they are
+     centred in the room the notes are centred in (Seabed.centerSteps). */
+  .lane + .lane .lname,.lane + .lane .lsig{padding-top:1px}
   /* Past the end of the pattern the grid goes DARKER, never lighter. It was
      --panel over the track, which lifts it -- so dragging Steps in made the
      hidden part glow. Shoal's numbers, exactly. */

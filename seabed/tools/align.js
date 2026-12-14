@@ -4,7 +4,7 @@
 
    Swell: a note starts one hairline after its column line, on the quarter-step
    grid Length moves on, and ends ON a line of that grid.
-   Shoal: a single hit starts its inset (--nt) after its column line; a flam's
+   Shoal: a single hit starts its inset (--nx) after its column line; a flam's
    first half starts one hairline after the line, its second half ends on the
    next line, the two are one hairline apart, and at Timing 100% (50%) they are
    the same width.
@@ -45,7 +45,7 @@ function harness(input){
           onGrid(r.right - tr.left, cell, 0.25, 'Swell note end');
         }
       } else {
-        const nt = (parseFloat(getComputedStyle(t.closest('.lane') || t).getPropertyValue('--nt')) || 4) * k;
+        const nt = (parseFloat(getComputedStyle(t.closest('.lane') || t).getPropertyValue('--nx')) || 4) * k;
         const byStep = new Map();
         for (const x of notes){
           if (x.n.classList.contains('rep')){
