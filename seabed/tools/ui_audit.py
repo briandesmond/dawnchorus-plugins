@@ -294,11 +294,14 @@ def audit(root, peer=None):
         # floors differ by ground; the curve itself must still match.)
         # Velocity must map to brightness the SAME way in both, or a step at
         # 64 means two different things depending which plugin you are in.
+        # The fill follows velocity too (28% x vel^2, 2026-12-14): same top in both.
         def velcurve(c, j):
-            m = re.search(r"opacity:\s*(?:max\([^,]*,\s*)?calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
-            if m: return (m.group(1), m.group(2))
-            m = re.search(r"opacity\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0\.(\d+)\s*\+\s*0\.(\d+)", j)
-            return (m.group(1), m.group(2)) if m else None
+            f = re.search(r"--fill:\s*calc\(\s*(\d+)%", c) or re.search(r'"--fill",\s*\(\s*(\d+)\s*\*', j)
+            f = f.group(1) if f else None
+            m = re.search(r"(?:opacity|--op):\s*(?:max\([^,]*,\s*)?calc\(\s*\.(\d+)\s*\+\s*\.(\d+)", c)
+            if m: return (m.group(1), m.group(2), f)
+            m = re.search(r"(?:opacity|const op)\s*=\s*(?:Math\.max\([^,]*,\s*)?\(?0\.(\d+)\s*\+\s*0\.(\d+)", j)
+            return (m.group(1), m.group(2), f) if m else None
         a, b = velcurve(css, js), velcurve(pcss, pjs)
         check(a is not None and a == b, f"the velocity curve matches {pname}",
               f"{a} vs {b}")
