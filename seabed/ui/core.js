@@ -239,7 +239,16 @@ const Seabed = (() => {
     const r = ruler.getBoundingClientRect();
     const left  = r.left  * d - gutter * unit;
     const right = r.right * d + gutter * unit;
-    const width = Math.floor((right - left - 2 * gutter * unit) / cols) * cols;
+    let cell = Math.floor((right - left - 2 * gutter * unit) / cols);
+    // A step centred in its column needs the room beside it (cell less the
+    // column line less the step) to be even, or it sits half a pixel off.
+    // cfg.centre is the step's side in design px; one pixel of cell goes to
+    // the gutters when the parity is wrong.
+    if (cfg.centre > 0){
+      const room = cell - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(cfg.centre * unit));
+      if (room % 2) cell -= 1;
+    }
+    const width = cell * cols;
     if (width <= 0) return;
     const slack = (right - left) - width;
     const startDev = Math.round(left + slack / 2);
@@ -282,6 +291,38 @@ const Seabed = (() => {
       x.row.style.setProperty("--nt", ((t - x.origin) / unit).toFixed(4) + "px");
       x.row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
     });
+  }
+
+  /* The rows, on whole device pixels: the stack's top edge moved onto a pixel
+     (margin-top on `shift`, the box that carries the grid's outline), and
+     every row the same whole number of pixels tall. Columns already work this
+     way (snapColumns); without it rows started at fractions at in-between
+     window sizes, so dividers, steps and buttons went soft. What a row loses
+     to rounding is left below the last row (Brian, 2026-12-14).
+     fixed: each row's height in design px, or 0 to share `stack`'s height.
+     centre: the step's side in design px; the row height is nudged by a pixel
+     so the room under each row's divider less the step is even, and the step
+     is exactly centred rather than half a pixel off. */
+  function snapLaneRows(k, stack, shift, rows, fixed, centre){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !stack || !rows.length) return;
+    shift.style.marginTop = "";
+    rows.forEach(r => { r.style.height = ""; r.style.flex = ""; });
+    stack.style.height = ""; stack.style.flex = "";
+    const top = stack.getBoundingClientRect().top * d;
+    const lead = Math.ceil(top - 0.001) - top;
+    const base = parseFloat(getComputedStyle(shift).marginTop) || 0;
+    if (lead > 0.001) shift.style.marginTop = (base + lead / unit).toFixed(5) + "px";
+    const total = fixed > 0 ? fixed * unit * rows.length : stack.getBoundingClientRect().height * d;
+    let h = fixed > 0 ? Math.max(1, Math.round(fixed * unit))
+                      : Math.max(1, Math.floor(total / rows.length + 0.001));
+    if (centre > 0 && (h - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(centre * unit))) % 2)
+      h += (fixed > 0 && fixed * unit > h) ? 1 : -1;
+    rows.forEach(r => { r.style.height = (h / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    if (!(fixed > 0)){
+      stack.style.height = (h * rows.length / unit).toFixed(5) + "px";
+      stack.style.flex = "none";
+    }
   }
 
   /* The step square, centred in the space a row's grid lines leave it. Each
@@ -485,7 +526,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, STEP: 11, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();

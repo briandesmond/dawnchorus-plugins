@@ -525,7 +525,7 @@
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
      bottom. Two lines a pixel apart read as one thick one. */
-  .lane:first-child .ltrack{border-top:0}
+  .lane:first-child .ltrack{border-top-color:transparent}   /* the room stays the same as every row's */
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
@@ -533,7 +533,7 @@
      buttons, note number and gutter values are centred in the room the steps
      are centred in (Seabed.centerSteps). Without it they sat half a pixel
      above the middle and the steps a pixel below them. */
-  .lane + .lane .lname,.lane + .lane .lsig{padding-top:var(--hair,1px)}
+  .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
@@ -686,15 +686,9 @@
      background and border do not fully suppress it -- and the platform bezel
      drawn inside a 13px box comes out as a smudge that reads as a corrupted
      glyph. Every button in this file gets it. */
-  /* The same square as a step (--nh, set per row by Seabed.centerSteps), so
-     the buttons and the steps read as one size across the row (Brian,
-     2026-12-14). */
-  .lbtn{width:var(--nh,14px);height:var(--nh,14px);flex:none;padding:0;cursor:pointer;
+  .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
-    /* Border at --ink-faint, not --line: at --line the edge all but vanished
-       into the strip, so a button read a pixel smaller than the step beside
-       it although the two are the same box (Brian, 2026-12-14). */
-    border:var(--hair,1px) solid var(--ink-faint);background:var(--inset);color:var(--ink-dim-text);
+    border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
     /* Flex centres the LINE BOX, which reserves room for ascenders and
@@ -705,12 +699,7 @@
        sets --cap-nudge; the padding below (twice it, since flex splits
        padding evenly) moves the letter up by exactly that much. */
     padding-bottom:calc(2 * var(--cap-nudge, 0px))}
-  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-dim)}
-  /* Once layLeftStrip() has measured the letter's ink, it places it by
-     padding, to the device pixel, and flex centring stands down. */
-  .lbtn.placed{display:block;padding:0}
-  .lbtn.placed svg{display:block;width:100%;height:100%;overflow:visible}
-  .lbtn.placed text{fill:currentColor;font:inherit}
+  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
@@ -1134,7 +1123,16 @@ const Seabed = (() => {
     const r = ruler.getBoundingClientRect();
     const left  = r.left  * d - gutter * unit;
     const right = r.right * d + gutter * unit;
-    const width = Math.floor((right - left - 2 * gutter * unit) / cols) * cols;
+    let cell = Math.floor((right - left - 2 * gutter * unit) / cols);
+    // A step centred in its column needs the room beside it (cell less the
+    // column line less the step) to be even, or it sits half a pixel off.
+    // cfg.centre is the step's side in design px; one pixel of cell goes to
+    // the gutters when the parity is wrong.
+    if (cfg.centre > 0){
+      const room = cell - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(cfg.centre * unit));
+      if (room % 2) cell -= 1;
+    }
+    const width = cell * cols;
     if (width <= 0) return;
     const slack = (right - left) - width;
     const startDev = Math.round(left + slack / 2);
@@ -1177,6 +1175,38 @@ const Seabed = (() => {
       x.row.style.setProperty("--nt", ((t - x.origin) / unit).toFixed(4) + "px");
       x.row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
     });
+  }
+
+  /* The rows, on whole device pixels: the stack's top edge moved onto a pixel
+     (margin-top on `shift`, the box that carries the grid's outline), and
+     every row the same whole number of pixels tall. Columns already work this
+     way (snapColumns); without it rows started at fractions at in-between
+     window sizes, so dividers, steps and buttons went soft. What a row loses
+     to rounding is left below the last row (Brian, 2026-12-14).
+     fixed: each row's height in design px, or 0 to share `stack`'s height.
+     centre: the step's side in design px; the row height is nudged by a pixel
+     so the room under each row's divider less the step is even, and the step
+     is exactly centred rather than half a pixel off. */
+  function snapLaneRows(k, stack, shift, rows, fixed, centre){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !stack || !rows.length) return;
+    shift.style.marginTop = "";
+    rows.forEach(r => { r.style.height = ""; r.style.flex = ""; });
+    stack.style.height = ""; stack.style.flex = "";
+    const top = stack.getBoundingClientRect().top * d;
+    const lead = Math.ceil(top - 0.001) - top;
+    const base = parseFloat(getComputedStyle(shift).marginTop) || 0;
+    if (lead > 0.001) shift.style.marginTop = (base + lead / unit).toFixed(5) + "px";
+    const total = fixed > 0 ? fixed * unit * rows.length : stack.getBoundingClientRect().height * d;
+    let h = fixed > 0 ? Math.max(1, Math.round(fixed * unit))
+                      : Math.max(1, Math.floor(total / rows.length + 0.001));
+    if (centre > 0 && (h - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(centre * unit))) % 2)
+      h += (fixed > 0 && fixed * unit > h) ? 1 : -1;
+    rows.forEach(r => { r.style.height = (h / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    if (!(fixed > 0)){
+      stack.style.height = (h * rows.length / unit).toFixed(5) + "px";
+      stack.style.flex = "none";
+    }
   }
 
   /* The step square, centred in the space a row's grid lines leave it. Each
@@ -1380,7 +1410,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, STEP: 11, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();
@@ -2360,7 +2390,6 @@ const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
 lbtnNudge();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
   lbtnNudge();
-  for (const k in inkCache) delete inkCache[k];   // measured before the font arrived
   fit();
 });
 
@@ -2411,7 +2440,13 @@ function layLeftStrip(k){
     const br = (parseFloat(getComputedStyle(nm).borderRightWidth) || 0) * unit;
     const L = r.left * d, R = r.right * d - br;               // the strip, device px
     const hair = Math.max(1, Math.round(dv.offsetWidth * unit));
-    const b = Math.round(bM.offsetWidth * unit);
+    // M and S keep their 14px look, sized to whole device pixels with the
+    // same odd/even as the step, so their middle and the step's coincide.
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = "";
+    const stepD = Math.max(2, Math.round(Seabed.STEP * unit)), want14 = 14 * unit;
+    let b = Math.round(want14);
+    if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
     const dL = Math.round((L + R - hair) / 2);                 // divider's left edge
     const g = (dL - L - 2 * b) / 3;
     const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
@@ -2426,67 +2461,15 @@ function layLeftStrip(k){
       const nt = parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nt")) || 0;
       const want = tr.getBoundingClientRect().top * d + ((parseFloat(tcs.borderTopWidth) || 0) + nt) * unit;
       const from = r.top * d + (parseFloat(ncs.paddingTop) || 0) * unit;
-      const mt = ((Math.round(want) - from) / unit).toFixed(5) + "px";
-      bM.style.marginTop = bS.style.marginTop = dv.style.marginTop = mt;
+      // The divider spans the step; M and S are centred on the step's middle.
+      const nh = (parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nh")) || 0) * unit;
+      dv.style.marginTop = ((Math.round(want) - from) / unit).toFixed(5) + "px";
+      const bt = Math.round(want + (Math.round(nh) - b) / 2);
+      bM.style.marginTop = bS.style.marginTop = ((bt - from) / unit).toFixed(5) + "px";
     }
-    placeLetter(bM, unit); placeLetter(bS, unit);
   });
 }
 
-/* The letter's INK centred in the button, to the device pixel. Flex centres
-   the line box, which carries the font's ascender and descender room, and the
-   glyph's own side bearings, so "M" sat a pixel high and half a pixel left.
-   The canvas reports the ink box for this letter in this font; the padding
-   puts its middle on the button's middle, with the baseline and the left edge
-   on whole device pixels as the text renderer snaps them. */
-const inkCache = {};
-/* The letter's ink in DEVICE pixels, from drawing it at that size on a canvas
-   and scanning the alpha: left/right of the pen, top/bottom of the baseline.
-   The metrics the canvas reports are the font's design outline, which the
-   rasteriser then rounds; the pixels are what the button will show. */
-function inkBox(cs, text, px){
-  const key = cs.fontWeight + "|" + cs.fontFamily + "|" + text + "|" + px.toFixed(3);
-  if (inkCache[key]) return inkCache[key];
-  const n = Math.ceil(px * 3), c = document.createElement("canvas");
-  c.width = c.height = n;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.font = cs.fontWeight + " " + px + "px " + cs.fontFamily;
-  g.textBaseline = "alphabetic"; g.fillStyle = "#000";
-  const ox = Math.round(px), oy = Math.round(px * 2);
-  g.fillText(text, ox, oy);
-  const a = g.getImageData(0, 0, n, n).data;
-  let l = n, r = -1, t = n, btm = -1;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
-    if (a[(y * n + x) * 4 + 3] > 96){ if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > btm) btm = y; }
-  if (r < 0) return null;
-  const fm = g.measureText(text);
-  return inkCache[key] = { l: l - ox, r: r + 1 - ox, t: t - oy, b: btm + 1 - oy,
-    A: fm.fontBoundingBoxAscent, D: fm.fontBoundingBoxDescent };
-}
-function placeLetter(btn, unit){
-  // Drawn as SVG text: its y IS the baseline, with no line box between, so the
-  // letter lands where it is put. In HTML the baseline comes out of the line
-  // box's rounded ascent and descent, which differ by engine and by size.
-  const letter = btn.dataset.letter || (btn.dataset.letter = btn.textContent);
-  const cs = getComputedStyle(btn);
-  const f = parseFloat(cs.fontSize) || 8, bw = parseFloat(cs.borderLeftWidth) || 0;
-  const ink = inkBox(cs, letter, f * unit);
-  if (!ink) return;
-  const W = Math.round(btn.offsetWidth * unit), H = Math.round(btn.offsetHeight * unit);
-  const x = Math.round((W - (ink.l + ink.r)) / 2) / unit - bw;   // pen, from the padding box
-  const y = Math.round((H - (ink.t + ink.b)) / 2) / unit - bw;   // baseline
-  let svg = btn.querySelector("svg"), t;
-  if (!svg){
-    btn.textContent = "";
-    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("aria-hidden", "true");
-    t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    t.textContent = letter;
-    svg.appendChild(t); btn.appendChild(svg);
-  } else t = svg.firstChild;
-  t.setAttribute("x", x.toFixed(4)); t.setAttribute("y", y.toFixed(4));
-  btn.classList.add("placed");
-}
 
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
@@ -2495,6 +2478,9 @@ function fit(){
   drawLinks();
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("gridwrap"),
+    [...document.querySelectorAll(".lane")], 23, Seabed.STEP);
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {
@@ -2502,7 +2488,7 @@ function fit(){
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: 90
+    cols: COLS, gutter: 90, centre: Seabed.STEP
   });
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
   // A fallback from the row; the real size comes from the COLUMN just below.
@@ -2529,7 +2515,11 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
       // Centred in the room between the grid lines, the same room the row's
       // controls are centred in (Seabed.centerSteps).
       Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({

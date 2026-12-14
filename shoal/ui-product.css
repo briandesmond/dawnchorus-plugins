@@ -235,7 +235,7 @@
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
      bottom. Two lines a pixel apart read as one thick one. */
-  .lane:first-child .ltrack{border-top:0}
+  .lane:first-child .ltrack{border-top-color:transparent}   /* the room stays the same as every row's */
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
@@ -243,7 +243,7 @@
      buttons, note number and gutter values are centred in the room the steps
      are centred in (Seabed.centerSteps). Without it they sat half a pixel
      above the middle and the steps a pixel below them. */
-  .lane + .lane .lname,.lane + .lane .lsig{padding-top:var(--hair,1px)}
+  .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
@@ -396,15 +396,9 @@
      background and border do not fully suppress it -- and the platform bezel
      drawn inside a 13px box comes out as a smudge that reads as a corrupted
      glyph. Every button in this file gets it. */
-  /* The same square as a step (--nh, set per row by Seabed.centerSteps), so
-     the buttons and the steps read as one size across the row (Brian,
-     2026-12-14). */
-  .lbtn{width:var(--nh,14px);height:var(--nh,14px);flex:none;padding:0;cursor:pointer;
+  .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
-    /* Border at --ink-faint, not --line: at --line the edge all but vanished
-       into the strip, so a button read a pixel smaller than the step beside
-       it although the two are the same box (Brian, 2026-12-14). */
-    border:var(--hair,1px) solid var(--ink-faint);background:var(--inset);color:var(--ink-dim-text);
+    border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
     border-radius:1px;display:flex;align-items:center;justify-content:center;
     /* Flex centres the LINE BOX, which reserves room for ascenders and
@@ -415,12 +409,7 @@
        sets --cap-nudge; the padding below (twice it, since flex splits
        padding evenly) moves the letter up by exactly that much. */
     padding-bottom:calc(2 * var(--cap-nudge, 0px))}
-  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-dim)}
-  /* Once layLeftStrip() has measured the letter's ink, it places it by
-     padding, to the device pixel, and flex centring stands down. */
-  .lbtn.placed{display:block;padding:0}
-  .lbtn.placed svg{display:block;width:100%;height:100%;overflow:visible}
-  .lbtn.placed text{fill:currentColor;font:inherit}
+  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"

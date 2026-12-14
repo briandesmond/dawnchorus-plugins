@@ -928,7 +928,6 @@ const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
 lbtnNudge();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
   lbtnNudge();
-  for (const k in inkCache) delete inkCache[k];   // measured before the font arrived
   fit();
 });
 
@@ -979,7 +978,13 @@ function layLeftStrip(k){
     const br = (parseFloat(getComputedStyle(nm).borderRightWidth) || 0) * unit;
     const L = r.left * d, R = r.right * d - br;               // the strip, device px
     const hair = Math.max(1, Math.round(dv.offsetWidth * unit));
-    const b = Math.round(bM.offsetWidth * unit);
+    // M and S keep their 14px look, sized to whole device pixels with the
+    // same odd/even as the step, so their middle and the step's coincide.
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = "";
+    const stepD = Math.max(2, Math.round(Seabed.STEP * unit)), want14 = 14 * unit;
+    let b = Math.round(want14);
+    if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
     const dL = Math.round((L + R - hair) / 2);                 // divider's left edge
     const g = (dL - L - 2 * b) / 3;
     const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
@@ -994,67 +999,15 @@ function layLeftStrip(k){
       const nt = parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nt")) || 0;
       const want = tr.getBoundingClientRect().top * d + ((parseFloat(tcs.borderTopWidth) || 0) + nt) * unit;
       const from = r.top * d + (parseFloat(ncs.paddingTop) || 0) * unit;
-      const mt = ((Math.round(want) - from) / unit).toFixed(5) + "px";
-      bM.style.marginTop = bS.style.marginTop = dv.style.marginTop = mt;
+      // The divider spans the step; M and S are centred on the step's middle.
+      const nh = (parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nh")) || 0) * unit;
+      dv.style.marginTop = ((Math.round(want) - from) / unit).toFixed(5) + "px";
+      const bt = Math.round(want + (Math.round(nh) - b) / 2);
+      bM.style.marginTop = bS.style.marginTop = ((bt - from) / unit).toFixed(5) + "px";
     }
-    placeLetter(bM, unit); placeLetter(bS, unit);
   });
 }
 
-/* The letter's INK centred in the button, to the device pixel. Flex centres
-   the line box, which carries the font's ascender and descender room, and the
-   glyph's own side bearings, so "M" sat a pixel high and half a pixel left.
-   The canvas reports the ink box for this letter in this font; the padding
-   puts its middle on the button's middle, with the baseline and the left edge
-   on whole device pixels as the text renderer snaps them. */
-const inkCache = {};
-/* The letter's ink in DEVICE pixels, from drawing it at that size on a canvas
-   and scanning the alpha: left/right of the pen, top/bottom of the baseline.
-   The metrics the canvas reports are the font's design outline, which the
-   rasteriser then rounds; the pixels are what the button will show. */
-function inkBox(cs, text, px){
-  const key = cs.fontWeight + "|" + cs.fontFamily + "|" + text + "|" + px.toFixed(3);
-  if (inkCache[key]) return inkCache[key];
-  const n = Math.ceil(px * 3), c = document.createElement("canvas");
-  c.width = c.height = n;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.font = cs.fontWeight + " " + px + "px " + cs.fontFamily;
-  g.textBaseline = "alphabetic"; g.fillStyle = "#000";
-  const ox = Math.round(px), oy = Math.round(px * 2);
-  g.fillText(text, ox, oy);
-  const a = g.getImageData(0, 0, n, n).data;
-  let l = n, r = -1, t = n, btm = -1;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
-    if (a[(y * n + x) * 4 + 3] > 96){ if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > btm) btm = y; }
-  if (r < 0) return null;
-  const fm = g.measureText(text);
-  return inkCache[key] = { l: l - ox, r: r + 1 - ox, t: t - oy, b: btm + 1 - oy,
-    A: fm.fontBoundingBoxAscent, D: fm.fontBoundingBoxDescent };
-}
-function placeLetter(btn, unit){
-  // Drawn as SVG text: its y IS the baseline, with no line box between, so the
-  // letter lands where it is put. In HTML the baseline comes out of the line
-  // box's rounded ascent and descent, which differ by engine and by size.
-  const letter = btn.dataset.letter || (btn.dataset.letter = btn.textContent);
-  const cs = getComputedStyle(btn);
-  const f = parseFloat(cs.fontSize) || 8, bw = parseFloat(cs.borderLeftWidth) || 0;
-  const ink = inkBox(cs, letter, f * unit);
-  if (!ink) return;
-  const W = Math.round(btn.offsetWidth * unit), H = Math.round(btn.offsetHeight * unit);
-  const x = Math.round((W - (ink.l + ink.r)) / 2) / unit - bw;   // pen, from the padding box
-  const y = Math.round((H - (ink.t + ink.b)) / 2) / unit - bw;   // baseline
-  let svg = btn.querySelector("svg"), t;
-  if (!svg){
-    btn.textContent = "";
-    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("aria-hidden", "true");
-    t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    t.textContent = letter;
-    svg.appendChild(t); btn.appendChild(svg);
-  } else t = svg.firstChild;
-  t.setAttribute("x", x.toFixed(4)); t.setAttribute("y", y.toFixed(4));
-  btn.classList.add("placed");
-}
 
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
@@ -1063,6 +1016,9 @@ function fit(){
   drawLinks();
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("gridwrap"),
+    [...document.querySelectorAll(".lane")], 23, Seabed.STEP);
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {
@@ -1070,7 +1026,7 @@ function fit(){
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: 90
+    cols: COLS, gutter: 90, centre: Seabed.STEP
   });
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
   // A fallback from the row; the real size comes from the COLUMN just below.
@@ -1097,7 +1053,11 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
       // Centred in the room between the grid lines, the same room the row's
       // controls are centred in (Seabed.centerSteps).
       Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({

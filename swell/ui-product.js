@@ -1209,6 +1209,9 @@ function fit(){
                              document.getElementById("plugin"), 960, DESIGN_H);
   if (sizeCtl) sizeCtl.set(k * 100);
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.snapLaneRows(k, document.getElementById("lanes"), document.getElementById("lanes"),
+    [...document.querySelectorAll(".lane")], 0, Seabed.STEP);
   Seabed.snapColumns(k, {
     ruler:  document.getElementById("ruler"),
     tracks: [...document.querySelectorAll(".ltrack")],
@@ -1254,7 +1257,11 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
       // Centred in the room between the grid lines, the same room the row's
       // controls are centred in (Seabed.centerSteps).
       Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
