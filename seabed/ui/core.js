@@ -119,15 +119,6 @@ const Seabed = (() => {
     return true;
   }
 
-  /* Choose n of k, NESTED (nestedChosen), rotated by a fixed Weyl offset per
-     stream. Every "how many of them" control in either product is this. */
-  function chosen(n, k, ord, alpha, stream, loop){
-    if (k <= 0 || n <= 0 || ord < 0) return false;
-    if (n >= k) return true;
-    const rot = Math.floor(weyl01(alpha, weylIndex(stream, loop)) * k);
-    return nestedChosen(n, k, (ord % k) + rot);
-  }
-
   /* ---- The knob's geometry, which is the same object in both products ----
      viewBox 40, radius 15, 0.75pi to 2.25pi, indicator from r7 to r14. */
   const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25;
@@ -441,7 +432,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           chosen, nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
+           nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };

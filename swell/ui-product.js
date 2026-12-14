@@ -234,9 +234,6 @@ function buildSequence(){
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
   const anchorOn = state[P.ANCHOR_ON] > .5, moveOn = state[P.MOVEMENT_ON] > .5;
-  // Matches the engine: one seed behind every chance decision, and the Seed
-  // control is the only thing that moves it.
-  const seed = (0x5E91AB5 ^ Math.imul(Math.round(state[P.SEED]), 2654435761)) >>> 0;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
   // with the 32-step span, so the eight land on eight different rotations.
@@ -253,7 +250,7 @@ function buildSequence(){
   const ev = [];
 
   // Mirrors the per-note chance in Arpeggiator::stepSequencer, using the same
-  // hash streams, so the picture is a true sample of what sounds.
+  // Weyl streams, so the picture is a true sample of what sounds.
   const baseVel = Math.max(1, Math.min(127, state[P.VELOCITY]));
   const rVel = state[P.RAND_VELOCITY], rLen = state[P.RAND_LENGTH];
   const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] * 0.5;   // 100% = half a step, as Shoal
