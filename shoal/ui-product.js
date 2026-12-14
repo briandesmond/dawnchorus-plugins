@@ -179,6 +179,10 @@ function speedText(ix){
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+/* The note name lives in the number's tooltip only: hosts disagree on the
+   octave (36 is C1 in Ableton/Logic/Bitwig, C2 in Reaper). */
+const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 
 let sel = 0, playStep = -1, playLoop = 0;
 const playheadEl = () => document.getElementById("playhead");
@@ -788,6 +792,7 @@ function paint(){
     R.bS.setAttribute("aria-pressed", String(solo));
     const noteNo = Math.round(state[lp(li,LP.NOTE)]);
     R.nNote.textContent = noteNo;
+    R.nNote.title = noteNo + " \u00b7 " + pitch(noteNo);
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
