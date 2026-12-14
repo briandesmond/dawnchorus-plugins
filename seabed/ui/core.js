@@ -227,6 +227,17 @@ const Seabed = (() => {
   /* A column grid whose every boundary lands on a device pixel, with equal
      columns. The leftover is SPLIT between the two gutters rather than handed
      to one, so the grid stays centred in its panel. */
+  /* A step's side in device px. Its parity follows the hairline's, so a
+     hairline (Shoal's flam line) centred inside the step's border is exactly
+     centred too: (side - 3 hairlines) even. One rule for every caller, or
+     rows, columns and steps would disagree about the side. */
+  function stepPx(design, unit){
+    const hD = Math.max(1, Math.round(unit));
+    let h = Math.max(2, Math.round(design * unit));
+    if ((h - hD) % 2) h -= 1;
+    return h;
+  }
+
   function snapColumns(k, cfg){
     const d = dpr(), unit = k * d;
     const { ruler, tracks, names, lanes, cols, gutter } = cfg;
@@ -245,7 +256,7 @@ const Seabed = (() => {
     // cfg.centre is the step's side in design px; one pixel of cell goes to
     // the gutters when the parity is wrong.
     if (cfg.centre > 0){
-      const room = cell - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(cfg.centre * unit));
+      const room = cell - Math.max(1, Math.round(unit)) - stepPx(cfg.centre, unit);
       if (room % 2) cell -= 1;
     }
     const width = cell * cols;
@@ -319,13 +330,47 @@ const Seabed = (() => {
     const hairD = centre > 0 ? Math.max(1, Math.round(unit)) : 0;
     let h = fixed > 0 ? Math.max(1, Math.round(fixed * unit))
                       : Math.max(1, Math.floor((total + hairD) / rows.length + 0.001));
-    if (centre > 0 && (h - hairD - Math.max(2, Math.round(centre * unit))) % 2)
+    if (centre > 0 && (h - hairD - stepPx(centre, unit)) % 2)
       h += (fixed > 0 && fixed * unit > h) ? 1 : -1;
     rows.forEach((r, i) => { r.style.height = ((i ? h : h - hairD) / unit).toFixed(5) + "px"; r.style.flex = "none"; });
     if (!(fixed > 0)){
       stack.style.height = ((h * rows.length - hairD) / unit).toFixed(5) + "px";
       stack.style.flex = "none";
     }
+  }
+
+  /* The Steps handle's grip, drawn in whole device pixels (Brian,
+     2026-12-14: the two plugins' grips looked different -- at in-between
+     sizes the grip and its three lines fell between pixels, differently in
+     each, so one line smeared thin). Outside, lines, gaps and insets are
+     whole device pixels, the lines exactly centred both ways, the grip
+     centred on the handle's line and ending where that line begins.
+     Sizes follow the CSS design: 7 x 15, 3-wide lines, 2px gaps. */
+  function snapGrip(k){
+    const grip = document.getElementById("grip"), handle = document.getElementById("handle");
+    if (!grip || !handle) return;
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0)) return;
+    const lines = [...grip.querySelectorAll("i")];
+    const hD = Math.max(1, Math.round(unit));                // a hairline
+    let W = Math.max(5, Math.round(7 * unit));
+    let lw = Math.max(1, Math.round(3 * unit));
+    if ((W - hD) % 2) W += 1;                                 // centred on the line
+    if ((W - 2 * hD - lw) % 2) lw += 1;                       // line centred in grip
+    let H = Math.max(7, Math.round(15 * unit));
+    const g = Math.max(1, Math.round(2 * unit));
+    if ((H - 5 * hD) % 2) H += 1;                             // even space top and bottom
+    const lineTop = parseFloat(getComputedStyle(handle, "::before").top) || 21;
+    const hr = handle.getBoundingClientRect();
+    const hTop = hr.top * d, hLeft = hr.left * d;
+    const lineX = Math.round(hLeft + 4 * unit);               // the handle's line, left edge
+    const bottom = Math.round(hTop + lineTop * unit);
+    const px = v => (v / unit).toFixed(5) + "px";
+    Object.assign(grip.style, {
+      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: px(hD),
+      left: px(lineX + hD / 2 - W / 2 - hLeft), top: px(bottom - H - hTop), gap: px(g)
+    });
+    lines.forEach(i => { i.style.width = px(lw); i.style.height = px(hD); });
   }
 
   /* Rows that FILL the sequence panel, leaving the same space under the grid
@@ -350,7 +395,7 @@ const Seabed = (() => {
     const top0 = S.top * d, n = rows.length;
     const hairD = Math.max(1, Math.round(unit));
     let h = Math.floor((B - Math.ceil(top0 - 0.001) + hairD) / n);
-    if (centre > 0 && (h - hairD - Math.max(2, Math.round(centre * unit))) % 2) h -= 1;
+    if (centre > 0 && (h - hairD - stepPx(centre, unit)) % 2) h -= 1;
     if (h < 2) return;
     const used = h * n - hairD;
     const shift = (B - used) - top0;               // >= 0: the rest goes above
@@ -384,7 +429,7 @@ const Seabed = (() => {
     if (!(unit > 0) || !rows.length) return 0;
     const hair = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue("--hair")) || 1;
-    const h = Math.max(2, Math.round(nh * unit));          // device px
+    const h = stepPx(nh, unit);                            // device px
     // One device pixel in design px, for CSS that rounds to it (round()).
     document.documentElement.style.setProperty("--dev", (1 / unit).toFixed(8) + "px");
     const hairD = Math.max(1, Math.round(hair * unit));
@@ -562,7 +607,7 @@ const Seabed = (() => {
 
   return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, STEP: 11, snapTiles,
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
            RULER_EVERY, rulerLabel };
 })();

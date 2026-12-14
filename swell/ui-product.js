@@ -1308,6 +1308,7 @@ function fit(){
     Seabed.snapTiles(k, g, 4, PICKER_LAYOUTS[pickerLayout].rows));
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
   sizeHandleLine(k);
+  Seabed.snapGrip(k);
   sizeDrawers.forEach(f => f(k));
 }
 

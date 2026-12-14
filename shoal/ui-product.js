@@ -1081,6 +1081,7 @@ function fit(){
     }
   }
   layLeftStrip(k);
+  Seabed.snapGrip(k);
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.
