@@ -249,20 +249,15 @@ void Arpeggiator::stepSequencer() {
   // should change that pattern and nothing else. Seed is the one dial that is
   // ALLOWED to re-roll the lot, which is the whole point of it.
   // Re-roll Each Loop moves the seed itself rather than any one decision, so
-  // every chance in the plugin -- Skip, Length Random, Velocity Random,
-  // Humanise, Spread -- is thrown again together on each pass. Folding it into
-  // one dial's key instead would have re-rolled that dial alone, which is not
-  // what rolling the dice means.
-  // The seed used to feed a hash here. Every draw is Weyl now, indexed by
-  // step and phase, so the dice are the timeline itself; the Seed parameter
-  // survives only as the reroll toggle's partner.
-
-  // The same dial, read the other way. Spread, Velocity Random and Length
-  // Random are arrangements rather than scatterings now, so what Seed does to
-  // them is ROTATE: neighbouring values are neighbouring rotations of one
-  // figure instead of unrelated draws. Only Humanise still takes the hash --
-  // its whole job is to have no pattern, and an evenly spread set of timing
-  // offsets is a wobble you can hear coming.
+  // every varied value in the plugin -- Spread, Velocity Random, Length
+  // Random, Humanise -- moves together on each pass. Folding it into one
+  // dial's key instead would have moved that dial alone.
+  //
+  // Nothing here is hashed or drawn at random. Spread is the shared nested
+  // queue (seabed::nestedPlace); Velocity Random, Length Random and Humanise
+  // are Weyl sequences (seabed/weyl.h). What Seed does to all of them is
+  // ROTATE: neighbouring values are neighbouring rotations of one figure
+  // instead of unrelated draws.
   //
   // A variant is five steps of rotation. Five because it is coprime with the
   // 32-step span, so the eight variants land on eight genuinely different

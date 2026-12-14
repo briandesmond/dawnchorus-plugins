@@ -25,14 +25,11 @@ for (let n = 1; n <= 32; n++)
       out.push(`hitsBefore ${k} ${n} ${step} = ${Seabed.hitsBefore(f, step)}`);
   }
 for (let k = 2; k <= 16; k++)
-  for (let n = 1; n < k; n++)
-    for (let stream = 0; stream < 8; stream++)
-      for (let loop = 0; loop < 4; loop++) {
-        let row = "";
-        for (let ord = 0; ord < k; ord++)
-          row += Seabed.chosen(n, k, ord, Seabed.WEYL_A, stream, loop) ? "1" : "0";
-        out.push(`chosen ${n} ${k} ${stream} ${loop} = ${row}`);
-      }
+  for (let n = 1; n < k; n++) {
+    let row = "";
+    for (let pos = 0; pos < k; pos++) row += Seabed.nestedChosen(n, k, pos) ? "1" : "0";
+    out.push(`nestedChosen ${n} ${k} = ${row}`);
+  }
 for (let k = 1; k <= 32; k++) {
   let row = `nestedPlace ${k} =`;
   for (let p = 0; p < k; p++) row += ` ${Seabed.nestedPlace(p, k)}`;

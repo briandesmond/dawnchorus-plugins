@@ -25,18 +25,12 @@ int main(){
         printf("hitsBefore %d %d %d = %d\n", k, n, step, seabed::hitsBefore(f, step));
     }
   for (int k = 2; k <= 16; k++)
-    for (int n = 1; n < k; n++)
-      for (int stream = 0; stream < 8; stream++)
-        for (long long loop = 0; loop < 4; loop++){
-          printf("chosen %d %d %d %lld = ", n, k, stream, loop);
-          for (int ord = 0; ord < k; ord++){
-            // Shoal's chosen(): nested, rotated by the stream's Weyl offset.
-            const int rot = static_cast<int>(
-                seabed::weyl01(seabed::WEYL_A, seabed::weylIndex(stream, loop)) * k);
-            printf("%d", seabed::nestedChosen(n, k, ord % k + rot) ? 1 : 0);
-          }
-          printf("\n");
-        }
+    for (int n = 1; n < k; n++){
+      printf("nestedChosen %d %d = ", n, k);
+      for (int pos = 0; pos < k; pos++)
+        printf("%d", seabed::nestedChosen(n, k, pos) ? 1 : 0);
+      printf("\n");
+    }
   for (int k = 1; k <= 32; k++){
     printf("nestedPlace %d =", k);
     for (int p = 0; p < k; p++) printf(" %d", seabed::nestedPlace(p, k));

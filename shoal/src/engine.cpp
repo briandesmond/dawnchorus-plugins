@@ -11,19 +11,12 @@ constexpr double FLAM_MIN = 0.15;
 
 namespace {
 
-// Choose n of the k hits, spread EUCLIDEAN across the hits themselves, with the
-// selection rotated once per loop by a Weyl walk.
-//
-// This is the shape every "how many of them" control in Shoal takes, and it is
-// the one Sea Lab already uses for Mutes. Two properties matter, and a per-step
-// coin has neither: within a pass the chosen hits are as evenly spread as they
-// can be -- the three-gap theorem -- and from pass to pass the choice rotates
-// to a RELATED arrangement rather than an unrelated one. So a lane at 50%
-// Chance plays half its hits, evenly spaced, every single pass, and WHICH half
-// moves musically instead of flickering.
-//
-// The threshold this replaced was low-discrepancy over TIME, which is even if
-// you average a minute of it and clumpy if you listen to one bar.
+// Every "how many of them" control in Shoal (Mutes, Accent, Ghosts, Flam)
+// chooses n of the lane's k hits from the shared nested queue
+// (seabed::nestedPlace): each hit has a fixed place, the next one always in
+// the middle of the largest gap left. So the chosen hits are spread evenly
+// across the hits themselves, turning a knob up only adds hits, and the choice
+// is the same every pass. A per-step coin would clump within a bar.
 
 // Mutes, Accent, Ghosts and Flam are percent knobs, 0..50% of the hits each
 // can take (seabed::shareOf; Brian, 2026-12-10): Mutes, Accent and Flam of all
