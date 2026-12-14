@@ -424,9 +424,9 @@
      is the brightest thing in the strip and it is draggable in place. */
   /* The note and its pitch are one field, set off from the buttons rather than
      floating beside them. */
-  /* The divider sits in the exact middle of the strip (Brian, 2026-12-14):
-     the half to its left holds M and S, spaced evenly from the edge to the
-     divider; the half to its right holds the note number, centred in it.
+  /* One even rhythm (Brian, 2026-12-14): equal gaps from the edge to M, M
+     to S, S to the note number and the number to the edge; the divider is
+     centred in the gap between S and the number.
      The note name is gone (Brian, 2026-12-14): hosts disagree on octave
      names, and the number is the same everywhere. The gaps are
      set in whole device pixels by layLeftStrip() in ui-product.js, and M, S
@@ -2616,15 +2616,34 @@ function layLeftStrip(k){
     let b = Math.round(want14);
     if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
     bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
-    const dL = Math.round((L + R - hair) / 2);                 // divider's left edge
-    const g = (dL - L - 2 * b) / 3;
-    const mL = Math.round(L + g), sL = Math.round(L + 2 * g + b);
+    // One even rhythm across the strip (Brian, 2026-12-14): the same gap
+    // from the edge to M, M to S, S to the number and the number to the
+    // edge, with the divider centred in the gap between S and the number.
+    // The number's box is two digits wide on every row (tabular figures,
+    // text centred; most notes are two digits), so every row lays out the
+    // same whatever its note.
+    const nn = nm.querySelector(".lnote");
+    let W = 0;
+    if (nn){
+      nn.style.width = ""; nn.style.marginLeft = "0px";
+      const probe = nn.cloneNode(false); probe.textContent = "00";
+      probe.style.position = "absolute"; probe.style.visibility = "hidden";
+      nm.appendChild(probe);
+      W = Math.ceil(probe.getBoundingClientRect().width * d);
+      probe.remove();
+    }
+    // Whole device px: one gap for all four, with the divider exactly
+    // centred in its gap ((g - hair) even). What does not divide goes into
+    // the number's box, whose text is centred.
+    const Lr = Math.round(L), Rr = Math.round(R);
+    let g = Math.floor((Rr - Lr - 2 * b - W) / 4);
+    if ((g - hair) % 2) g -= 1;
+    W = Rr - Lr - 2 * b - 4 * g;
+    const mL = Lr + g, sL = mL + b + g, nL = sL + b + g;
+    const dL = sL + b + (g - hair) / 2;                       // divider's left edge
     const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
     put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
-    // The note number centred in the half right of the divider, as M and S
-    // share the half to its left (Brian, 2026-12-14: name removed).
-    const nn = nm.querySelector(".lnote");
-    if (nn){ nn.style.marginLeft = "0px"; nn.style.width = ((R - dL - hair) / unit).toFixed(5) + "px"; }
+    if (nn){ put(nn, nL - (dL + hair)); nn.style.width = (W / unit).toFixed(5) + "px"; }
     // And down: the steps' top, taken from the track the way centerSteps
     // placed them, so the buttons land on the same device row whatever the
     // gutter's own padding rounds to.
