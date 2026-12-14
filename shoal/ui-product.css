@@ -50,12 +50,10 @@
      be mapped onto one. Abbreviated because 90px at this size fits three
      characters and a word, and two lines of wrapped label is worse than a
      short one. */
-  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:right;padding-right:5px}
+  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:center}   /* placed by fit() */
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
-    display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
-  #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
-  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
+    display:flex;padding:0 5px 0 6px}           /* 6 = the lsig border + 5 */
+  #rulerrow .gh-r i{font-style:normal;text-align:center;flex:1 1 0}   /* Speed, Shift */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
@@ -132,10 +130,21 @@
      is the brightest thing in the strip and it is draggable in place. */
   /* The note and its pitch are one field, set off from the buttons rather than
      floating beside them. */
-  .lname .lnote{color:var(--ink);margin-left:auto;padding-left:5px;
-    border-left:1px solid var(--line-soft);
-    font-size:var(--value);font-variant-numeric:tabular-nums}
-  .lname .lpitch{color:var(--ink-dim-text);min-width:20px;text-align:right}
+  /* The strip is five items spread evenly, edge to edge (Brian, 2026-12-14):
+     M, S, a divider as tall as the buttons, the note number and its name,
+     with the same space between each. Fixed widths so the spacing is the same
+     on every row whatever the note: the number is three tabular digits,
+     right-aligned so the digits form columns; the name is three characters,
+     left-aligned so it starts the same distance from every number ("C#-1"
+     only, notes 1-10, runs a little into the padding). One type size for the
+     values -- number and name both --value, the name dim -- so the strip has
+     two sizes, the buttons' and the values', rather than three. */
+  .lname{justify-content:space-between;gap:0}
+  .lname .ldiv{width:1px;height:var(--nh,14px);flex:none;background:var(--line-soft)}
+  .lname .lnote,.lname .lpitch{flex:none;font-size:var(--value);line-height:1;
+    font-variant-numeric:tabular-nums;padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
+  .lname .lnote{color:var(--ink);width:3ch;text-align:right}
+  .lname .lpitch{color:var(--ink-dim-text);width:3ch;text-align:left;white-space:nowrap}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -196,12 +205,16 @@
      The hit count drops its "/32": the denominator is the same on every lane
      and every loop, the Steps knob says it in full, and losing four characters
      is what buys the columns enough room to stop feeling squeezed. */
-  .lsig{gap:4px;padding:0 4px;justify-content:flex-end}
-  .lsig > *{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  /* Two equal columns, each value centred in its own, with the same 5px
+     inset as the left strip; the captions above use the same columns. The
+     cap-height nudge (as on M/S, scaled from --label to --value) puts the
+     digits' middle, not the line box's, on the row's middle. */
+  .lsig{gap:0;padding:0 5px;justify-content:space-between}
+  .lsig > *{flex:1 1 0;text-align:center;font-variant-numeric:tabular-nums;
+    line-height:1;padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
   .lsig .kn{width:15px}
   .lsig .q-mute{width:15px}
-  .lsig .q-rot{width:34px}
-  .lsig .q-rate{width:30px}
+
   /* A gutter value you have changed reads bright, like every other value you
      drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
      defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both

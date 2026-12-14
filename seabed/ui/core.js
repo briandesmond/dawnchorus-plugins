@@ -320,7 +320,7 @@ const Seabed = (() => {
       if (cols){
         // Across: the column line is a hairline at the column's left edge, so
         // the room is the column less that line, and the hit sits in its middle.
-        const cell = r.width * d / cols;
+        const cell = Math.round(r.width * d) / cols;
         nx = (hairD + Math.floor((cell - hairD - h) / 2 + 0.5)) / unit;
         row.style.setProperty("--nx", nx.toFixed(4) + "px");
       }

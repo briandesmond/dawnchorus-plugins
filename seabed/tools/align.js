@@ -40,9 +40,21 @@ function harness(input){
       const cell = tr.width / 32, h = hairD * k;
       const notes = [...t.querySelectorAll('.note')].map(n => ({ n, r: n.getBoundingClientRect() }));
       if (isSwell){
+        /* Swell rounds each edge to the device pixel nearest its quarter-grid
+           line (2026-12-14), so the line to compare with is rounded too. */
+        const onPx = (x, what) => {
+          const u = cell * 0.25, line = Math.round(x / u) * u;
+          /* A line that falls on a half pixel may round either way, depending
+             on layout's own 1/64px rounding: either neighbour is right. */
+          const lp = line * dpr, f = lp - Math.floor(lp);
+          const want = Math.abs(f - 0.5) < 0.05
+            ? [Math.floor(lp), Math.ceil(lp)].reduce((a, b) => Math.abs(x * dpr - a) <= Math.abs(x * dpr - b) ? a : b)
+            : Math.round(lp);
+          near(x - want / dpr, what);
+        };
         for (const { r } of notes){
-          onGrid(r.left - tr.left - h, cell, 0.25, 'Swell note start');
-          onGrid(r.right - tr.left, cell, 0.25, 'Swell note end');
+          onPx(r.left - tr.left - h, 'Swell note start');
+          onPx(r.right - tr.left, 'Swell note end');
         }
       } else {
         const nt = (parseFloat(getComputedStyle(t.closest('.lane') || t).getPropertyValue('--nx')) || 4) * k;

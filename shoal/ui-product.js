@@ -678,7 +678,8 @@ function buildLanes(){
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
     makeDrag(nNote, lp(li, LP.NOTE), 6, li);
     const nName = document.createElement("span"); nName.className = "lpitch";
-    nm.append(bM, bS, nNote, nName);
+    const nDiv = document.createElement("span"); nDiv.className = "ldiv";
+    nm.append(bM, bS, nDiv, nNote, nName);
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
@@ -1006,6 +1007,19 @@ function fit(){
       Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
         row, track: row.querySelector(".ltrack")
       })), nh, COLS);
+    }
+  }
+  // The "Note" caption sits centred over the number and its name, wherever
+  // the even spread in the strip puts them.
+  {
+    const cap = document.querySelector("#rulerrow .gh-l");
+    const nm = document.querySelector(".lname"), no = nm && nm.querySelector(".lnote");
+    if (cap && no && k > 0){
+      const a = nm.getBoundingClientRect(), b = no.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(nm).paddingRight) || 0;
+      const bw = parseFloat(getComputedStyle(nm).borderRightWidth) || 0;
+      cap.style.left = ((b.left - a.left) / k) + "px";
+      cap.style.width = ((a.right - b.left) / k - pad - bw) + "px";
     }
   }
   // The Length handle's line runs from just above the grid to the bottom of the

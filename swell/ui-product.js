@@ -674,7 +674,15 @@ function renderSequence(){
     // every gap between neighbours is the same. As a percentage the right edge
     // fell on a fraction and rounded up or down by turns -- which is the gap
     // between two full-length notes looking a pixel wider here than there.
-    n.style.left = "calc(var(--cellw, 1px) * " + (left / w).toFixed(5) + " + var(--hair, 1px))";
+    // Both edges are rounded to whole DEVICE pixels (--dev is one of them in
+    // design px), against the track's own left edge, which snapColumns puts on
+    // a pixel. A quarter of a cell is rarely a whole pixel, so an edge on the
+    // quarter grid fell between two and smeared; it now lands on the pixel
+    // nearest its grid line, and the next note starts from the same rounding,
+    // so the gap between them is still the line and nothing more (Brian,
+    // 2026-12-14).
+    const fL = (left / w).toFixed(5);
+    n.style.left = "calc(round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) + var(--hair, 1px))";
     const untilStolen = Math.max(0.35, nextOn.get(e) - left);
     // Width loses the same hairline, so the right edge lands exactly ON the
     // next boundary: the note fills its cell from the inside of one line to the
@@ -701,7 +709,8 @@ function renderSequence(){
     // a two-cell note twice the gap after a one-cell note -- visible along the
     // anchor row, where lengths differ from note to note. The height below is
     // what a half-length note is drawn at, so that one is still exactly square.
-    n.style.width = "calc(var(--cellw, 1px) * " + (drawnW / w).toFixed(5) + " - var(--hair, 1px))";
+    n.style.width = "calc(round(var(--cellw, 1px) * " + ((left + drawnW) / w).toFixed(5)
+      + ", var(--dev, 1px)) - round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) - var(--hair, 1px))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -1212,7 +1221,14 @@ function fit(){
     const t = document.querySelector(".ltrack");
     if (t && k > 0)
       document.documentElement.style.setProperty(
-        "--cellw", (t.getBoundingClientRect().width / k / COLS).toFixed(5) + "px");
+        // From the track's width in whole device pixels (it is snapped to
+        // them), so layout's 1/64px rounding does not creep into every note.
+        "--cellw", (Math.round(t.getBoundingClientRect().width * (window.devicePixelRatio || 1))
+                    / (k * (window.devicePixelRatio || 1)) / COLS).toFixed(8) + "px");
+    // One device pixel in design px, the step notes' edges are rounded to.
+    if (k > 0)
+      document.documentElement.style.setProperty(
+        "--dev", (1 / (k * (window.devicePixelRatio || 1))).toFixed(8) + "px");
   }
   // A fallback height, from the row. The real one comes from the COLUMN,
   // just below: a note is exactly twice as wide as it is tall at Length 1.00,
@@ -1327,6 +1343,11 @@ function sizeHandleLine(k){
 // ../seabed/ui/core.js, shared with Shoal.
 
 window.addEventListener("resize", fit);
+// --cap-nudge, as Shoal measures it for M/S: the gutter's values use it to put
+// the digits' middle on the row's middle. Measured on caption-size type.
+const capNudge = () => { const el = document.querySelector(".lname"); if (el) Seabed.capNudge(el, "MS"); };
+capNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(capNudge);
 
 /* ===== Build ===== */
 makePower(document.getElementById("pw-anchor"), P.ANCHOR_ON,   "pAnchor");

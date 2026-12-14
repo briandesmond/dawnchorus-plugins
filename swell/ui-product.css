@@ -86,17 +86,20 @@
      line up down one edge instead of floating in the strip. The caption
      overlays the gutter on the ruler's line, as Shoal's does. */
   .gh-r{position:absolute;right:var(--pad);top:18px;width:90px;
-    display:flex;gap:4px;padding:0 4px;justify-content:flex-end;
+    display:flex;gap:0;padding:0 5px;justify-content:flex-end;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
     color:var(--ink-dim-text);pointer-events:none}
-  .gh-r i{font-style:normal;text-align:right;flex:none;width:34px}
+  /* Shoal's Shift column, to the pixel: half of the gutter less its 1px edge
+     and 5px insets, against the right inset, value centred (2026-12-14). */
+  .gh-r i{font-style:normal;text-align:center;flex:none;width:39.5px}
   .lane{position:relative}
   .lsig{position:absolute;right:0;top:0;bottom:0;width:90px;
-    display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 4px;
+    display:flex;align-items:center;justify-content:flex-end;gap:0;padding:0 5px;
     font-family:var(--mono);font-size:var(--value);
     color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
-  .lsig > *{flex:none;text-align:right}
-  .lsig .q-rot{width:34px}
+  .lsig > *{flex:none;text-align:center;line-height:1;
+    padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}   /* digits' middle on the row's */
+  .lsig .q-rot{width:39.5px}
   /* A gutter value you have changed reads bright, like every other value you
      drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
      defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
