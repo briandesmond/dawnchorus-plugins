@@ -282,8 +282,8 @@
        "B3 at 28%"): 28% of the colour times velocity squared, divided by the
        opacity the fill also sits under. The border keeps the fade above. */
     --fill:calc(28% * var(--vel,1) * var(--vel,1) / var(--op));
-    background:color-mix(in srgb, var(--move) var(--fill), transparent)}
-  .lane.sel .note{background:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);
+    background-color:color-mix(in srgb, var(--move) var(--fill), transparent)}
+  .lane.sel .note{background-color:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);
     --floor:.538}
   /* The grace half (left of the cut) is dimmer, so the second,
      stronger attack reads as the main hit (Brian, 2026-12-10). */
@@ -300,7 +300,7 @@
      It meets the top and bottom edges in small round fillets (--fr), as the
      square's own corners turn: a border masked to a hairline plus four
      concave corners. */
-  .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
+  .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:calc(2 * var(--hair,1px));
     /* Moves smoothly with Timing (no pixel snapping: that left it three
      positions). 15% to 50% maps onto 2px-in-from-the-border to the exact
      centre, so at 15% the line no longer crowds the border and draws thin
@@ -311,7 +311,9 @@
        edge is rounded to a device pixel, so it is as crisp as the border.
        A 1px line at a fractional position smeared over two or three device
        pixels and read thicker than the border (Brian). It still moves with
-       Timing, one device pixel at a time. */
+       Timing, one device pixel at a time. The fillets (--fr) are two
+       hairlines, so every edge of this box is a whole device pixel too; at
+       1 design px they put the box, and the line inside it, between pixels. */
     left:calc(round(var(--cut) - var(--hair,1px) / 2, var(--dev,1px)) - var(--fr));width:0;
     border-left:calc(2 * var(--fr) + var(--hair,1px)) solid;border-left-color:inherit;
     -webkit-mask:
