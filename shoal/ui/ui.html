@@ -118,7 +118,7 @@
        rounded corner there shows the bar through it. */
     border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
-    gap:var(--gap);padding:var(--pad);overflow:hidden;
+    gap:var(--pad);padding:var(--pad);overflow:hidden;
     /* The chassis is permanently on its own compositing layer.
        Everything here lives inside transform: scale(k). When a layer is
        created and destroyed inside that subtree -- which is what an animation
@@ -128,7 +128,9 @@
        it promoted means the text is rasterized at this scale and left alone. */
     will-change:transform;backface-visibility:hidden;
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
-  .row{display:flex;gap:var(--gap);min-height:0}
+  /* Panels sit --pad apart, the same as the chassis's own inset, so the dark
+     ground around and between them is one width everywhere (Brian, 2026-12-14). */
+  .row{display:flex;gap:var(--pad);min-height:0}
 
   /* ---------- panel shell ---------- */
   .panel{background:var(--inset);border:1px solid var(--line);

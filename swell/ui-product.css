@@ -5,7 +5,7 @@
   #plugin{width:960px;height:520px;flex:none;background:var(--ground);
     border:1px solid var(--line);border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
-    gap:var(--gap);padding:var(--pad);overflow:hidden;
+    gap:var(--pad);padding:var(--pad);overflow:hidden;
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
 
 
