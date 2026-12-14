@@ -290,26 +290,38 @@ const Seabed = (() => {
      space and a step lines up with them on every row at every size. Measuring
      the border-box height instead is what put every step but the first row's
      a whole border lower than its row's controls.
+     Every edge lands on a whole DEVICE pixel: the side is rounded once for all
+     rows, and the inset rounded per row. A square at a half pixel smears its
+     1px border over two device pixels, and how wide that smear looks depends
+     on the colour -- a hollow grey step read wider than a filled cyan one of
+     the same size. When the room and the side differ by an odd number of
+     device pixels the step sits half a device pixel high; every row the same.
      rows: [{ row, track }]; nh: the step's side in design px. Returns the
-     inset from the column line Shoal uses to centre a hit across its column. */
+     inset from the column line Shoal uses to centre a hit across its column
+     (snapColumns makes the column a whole number of device pixels). */
   function centerSteps(k, rows, nh, cols){
-    if (!(k > 0) || !rows.length) return 0;
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !rows.length) return 0;
     const hair = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue("--hair")) || 1;
+    const h = Math.max(2, Math.round(nh * unit));          // device px
+    const hairD = Math.max(1, Math.round(hair * unit));
     let nx = 0;
     rows.forEach(({ row, track }) => {
       if (!track) return;
       const cs = getComputedStyle(track);
-      const bt = parseFloat(cs.borderTopWidth) || 0;
-      const bb = parseFloat(cs.borderBottomWidth) || 0;
+      const bt = (parseFloat(cs.borderTopWidth) || 0) * unit;
+      const bb = (parseFloat(cs.borderBottomWidth) || 0) * unit;
       const r = track.getBoundingClientRect();
-      const inner = r.height / k - bt - bb;
-      row.style.setProperty("--nh", nh.toFixed(4) + "px");
-      row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
+      const origin = r.top * d + bt, inner = r.height * d - bt - bb;
+      const t = Math.floor(origin + (inner - h) / 2 + 0.5);
+      row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
+      row.style.setProperty("--nt", ((t - origin) / unit).toFixed(4) + "px");
       if (cols){
         // Across: the column line is a hairline at the column's left edge, so
         // the room is the column less that line, and the hit sits in its middle.
-        nx = hair + (r.width / k / cols - hair - nh) / 2;
+        const cell = r.width * d / cols;
+        nx = (hairD + Math.floor((cell - hairD - h) / 2 + 0.5)) / unit;
         row.style.setProperty("--nx", nx.toFixed(4) + "px");
       }
     });

@@ -374,7 +374,10 @@
      background and border do not fully suppress it -- and the platform bezel
      drawn inside a 13px box comes out as a smudge that reads as a corrupted
      glyph. Every button in this file gets it. */
-  .lbtn{width:14px;height:14px;flex:none;padding:0;cursor:pointer;
+  /* The same square as a step (--nh, set per row by Seabed.centerSteps), so
+     the buttons and the steps read as one size across the row (Brian,
+     2026-12-14). */
+  .lbtn{width:var(--nh,14px);height:var(--nh,14px);flex:none;padding:0;cursor:pointer;
     appearance:none;-webkit-appearance:none;
     border:1px solid var(--line);background:var(--inset);color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);font-weight:400;line-height:1;
