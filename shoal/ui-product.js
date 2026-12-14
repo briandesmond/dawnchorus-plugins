@@ -1028,6 +1028,22 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: 90, centre: Seabed.STEP
   });
+  // The ruler's captions follow the gutters snapColumns just moved, so Speed
+  // and Shift stay over their values (they drifted up to 16px at 960x480).
+  {
+    const rr = document.getElementById("rulerrow"), sg = document.querySelector(".lsig");
+    const gr = document.querySelector("#rulerrow .gh-r");
+    if (rr && sg && gr){
+      gr.style.right = "";
+      const off = (rr.getBoundingClientRect().right - sg.getBoundingClientRect().right) / k;
+      gr.style.right = off.toFixed(5) + "px";
+    }
+    // "Note" over the note names: the caption ends where the name strip does.
+    const gl = document.querySelector("#rulerrow .gh-l"), nm = document.querySelector(".lname");
+    if (rr && nm && gl){
+      gl.style.width = ((nm.getBoundingClientRect().right - rr.getBoundingClientRect().left) / k).toFixed(5) + "px";
+    }
+  }
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
   // A fallback from the row; the real size comes from the COLUMN just below.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({

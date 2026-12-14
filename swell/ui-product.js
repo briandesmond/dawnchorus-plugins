@@ -1224,8 +1224,30 @@ function fit(){
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: GUTTER
+    // centre: the same column rule as Shoal's, so the two grids are the same
+    // width at every size (Swell's was a pixel wider per column whenever
+    // Shoal gave one up to centre its steps).
+    cols: COLS, gutter: GUTTER, centre: Seabed.STEP
   });
+  // The Shift gutter starts where the grid ends, as Shoal's does (it is a
+  // flex child there). Pinned to the lane's right edge it sat up to 16px
+  // further right than Shoal's whenever the columns left slack, so the two
+  // plugins' Shift columns disagreed. The caption follows the values.
+  document.querySelectorAll(".lane").forEach(ln => {
+    const sg = ln.querySelector(".lsig"), tr = ln.querySelector(".ltrack");
+    if (!sg || !tr || !(k > 0)) return;
+    sg.style.right = "";
+    const gap = (sg.getBoundingClientRect().left - tr.getBoundingClientRect().right) / k;
+    sg.style.right = gap.toFixed(5) + "px";
+  });
+  {
+    const gr = document.querySelector(".gh-r"), sg = document.querySelector(".lsig");
+    if (gr && sg && k > 0){
+      gr.style.transform = "";
+      const dx = (sg.getBoundingClientRect().right - gr.getBoundingClientRect().right) / k;
+      gr.style.transform = "translateX(" + dx.toFixed(5) + "px)";
+    }
+  }
   // One cell, in design pixels, for anything that must land on the grid.
   {
     const t = document.querySelector(".ltrack");
@@ -1339,7 +1361,10 @@ function sizeHandleLine(k){
   if (!track) return;
   const dpr  = window.devicePixelRatio || 1;
   const unit = dpr * k;
-  const START = 15;                       // where the line begins, below the grip
+  // Where the line begins, below the grip: read from the CSS, so moving the
+  // grip can't leave the line running past the grid again (it was a constant
+  // 15 after the line moved to 21, and overshot by 6px).
+  const START = parseFloat(getComputedStyle(handle, "::before").top) || 21;
   // Stop at the INSIDE of the grid's closing border, not its outer edge. Ending
   // on the outer edge ran the vertical line through the horizontal one and out
   // the other side, which is what reads as going too low -- the two rules should
