@@ -50,7 +50,6 @@
      be mapped onto one. Abbreviated because 90px at this size fits three
      characters and a word, and two lines of wrapped label is worse than a
      short one. */
-  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:right;padding-right:5px}
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
     display:flex;padding:0 5px 0 6px}           /* 6 = the lsig border + 5 */
   #rulerrow .gh-r i{font-style:normal;text-align:center;flex:1 1 0}   /* Speed, Shift */
@@ -121,7 +120,6 @@
      draws its lines at 1..31, so both ends were open and the rows ran off into
      the panel. One hairline each, the same weight as the row dividers. */
   .lname{width:var(--gutter);flex:none;background:var(--sunk);
-    border-right:1px solid var(--line);
     display:flex;align-items:center;gap:4px;padding:0 5px;
     font-family:var(--mono);font-size:var(--label);color:var(--move)}
   /* .lnote, NOT .note. The note number used class="note", which is also the

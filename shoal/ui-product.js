@@ -683,7 +683,10 @@ function buildLanes(){
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
-    for (let i = 1; i < COLS; i++){
+    // From column 0, as Swell: the grid's left edge is a column line at the
+    // track's own left, where the ruler's first tick and the steps' --nx
+    // expect it (it was the name strip's border, a hairline further left).
+    for (let i = 0; i < COLS; i++){
       const g = document.createElement("div");
       g.className = "gl" + (i % 4 ? "" : " beat");
       g.style.left = (i / COLS * 100) + "%";
@@ -1038,11 +1041,6 @@ function fit(){
       gr.style.right = "";
       const off = (rr.getBoundingClientRect().right - sg.getBoundingClientRect().right) / k;
       gr.style.right = off.toFixed(5) + "px";
-    }
-    // "Note" over the note names: the caption ends where the name strip does.
-    const gl = document.querySelector("#rulerrow .gh-l"), nm = document.querySelector(".lname");
-    if (rr && nm && gl){
-      gl.style.width = ((nm.getBoundingClientRect().right - rr.getBoundingClientRect().left) / k).toFixed(5) + "px";
     }
   }
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
