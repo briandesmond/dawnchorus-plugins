@@ -235,7 +235,7 @@
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
      bottom. Two lines a pixel apart read as one thick one. */
-  .lane:first-child .ltrack{border-top-color:transparent}   /* the room stays the same as every row's */
+  .lane:first-child .ltrack{border-top-width:0}   /* the header line is its top; snapLaneRows makes this row a line shorter */
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
@@ -244,6 +244,7 @@
      are centred in (Seabed.centerSteps). Without it they sat half a pixel
      above the middle and the steps a pixel below them. */
   .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
+  .lane:first-child .lname,.lane:first-child .lsig{padding-top:0}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 

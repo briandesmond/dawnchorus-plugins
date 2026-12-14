@@ -176,7 +176,7 @@
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
   .lane.band-start .ltrack{border-top:var(--hair,1px) solid var(--line)}
-  .lane:first-child .ltrack{border-top-color:transparent}   /* the room stays the same as every row's */
+  .lane:first-child .ltrack{border-top-width:0}   /* the header line is its top; snapLaneRows makes this row a line shorter */
   /* The closing edge along the bottom. Each track draws the line ABOVE it, so
      the last row had nothing beneath it and the grid ran off into the panel --
      three sides drawn and one open, which reads as unfinished rather than as a
@@ -204,6 +204,7 @@
   /* The label and Shift give up the same 1px the track's divider takes, so they are
      centred in the room the notes are centred in (Seabed.centerSteps). */
   .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
+  .lane:first-child .lname,.lane:first-child .lsig{padding-top:0}
   /* Past the end of the pattern the grid goes DARKER, never lighter. It was
      --panel over the track, which lifts it -- so dragging Steps in made the
      hidden part glow. Shoal's numbers, exactly. */

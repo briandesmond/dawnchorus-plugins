@@ -314,19 +314,23 @@ const Seabed = (() => {
     const base = parseFloat(getComputedStyle(shift).marginTop) || 0;
     if (lead > 0.001) shift.style.marginTop = (base + lead / unit).toFixed(5) + "px";
     const total = fixed > 0 ? fixed * unit * rows.length : stack.getBoundingClientRect().height * d;
+    // The first row has no divider of its own (the line above the stack is
+    // its top), so it is one divider shorter: every row then has the same room.
+    const hairD = centre > 0 ? Math.max(1, Math.round(unit)) : 0;
     let h = fixed > 0 ? Math.max(1, Math.round(fixed * unit))
-                      : Math.max(1, Math.floor(total / rows.length + 0.001));
-    if (centre > 0 && (h - Math.max(1, Math.round(unit)) - Math.max(2, Math.round(centre * unit))) % 2)
+                      : Math.max(1, Math.floor((total + hairD) / rows.length + 0.001));
+    if (centre > 0 && (h - hairD - Math.max(2, Math.round(centre * unit))) % 2)
       h += (fixed > 0 && fixed * unit > h) ? 1 : -1;
-    rows.forEach(r => { r.style.height = (h / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    rows.forEach((r, i) => { r.style.height = ((i ? h : h - hairD) / unit).toFixed(5) + "px"; r.style.flex = "none"; });
     if (!(fixed > 0)){
-      stack.style.height = (h * rows.length / unit).toFixed(5) + "px";
+      stack.style.height = ((h * rows.length - hairD) / unit).toFixed(5) + "px";
       stack.style.flex = "none";
     }
   }
 
   /* The step square, centred in the space a row's grid lines leave it. Each
-     track draws the divider ABOVE it as a border-top (none on the first row),
+     track draws the divider ABOVE it as a border-top (the first row has none and
+     is that much shorter),
      so the room a step has is the track's height LESS that border, and its
      middle is half a border below the row's middle. The gutters beside the
      track take the same 1px as padding-top (CSS: .lane + .lane), so the M/S
