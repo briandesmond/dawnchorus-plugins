@@ -952,7 +952,7 @@ function drawLinks(){
   const cells = [...rowEl.querySelectorAll(".ctl")];
   if (cells.length < 2) return;
   const base = body.getBoundingClientRect();
-  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const scale = Seabed.k || 1;
   const a = cells[0].getBoundingClientRect(), b = cells[1].getBoundingClientRect();
   const knob = cells[1].querySelector(".knob").getBoundingClientRect();
   const el = document.createElement("div");
@@ -978,9 +978,9 @@ function layLeftStrip(k){
     const [bM, bS] = nm.querySelectorAll(".lbtn"), dv = nm.querySelector(".ldiv");
     if (!bM || !bS || !dv) return;
     const r = nm.getBoundingClientRect();
-    const br = (parseFloat(getComputedStyle(nm).borderRightWidth) || 0) * unit;
+    const br = Seabed.borderDev(getComputedStyle(nm).borderRightWidth, unit);
     const L = r.left * d, R = r.right * d - br;               // the strip, device px
-    const hair = Math.max(1, Math.round(dv.offsetWidth * unit));
+    const hair = Math.max(1, Math.round(dv.getBoundingClientRect().width * d));
     // M and S keep their 14px look, sized to whole device pixels with the
     // same odd/even as the step, so their middle and the step's coincide.
     bM.style.width = bM.style.height = bS.style.width = bS.style.height = "";

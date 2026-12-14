@@ -314,63 +314,6 @@
   .note.m{background:color-mix(in srgb, var(--move) var(--fill,16%), transparent);border:var(--hair,1px) solid var(--move)}
 
 
-  /* ================= Appearance: Gold ================================
-     Named for macOS 27 "Golden Gate", whose language this is. Golden Gate is
-     a walk-back of
-     Tahoe: one window shape everywhere and less of it, sidebars flush
-     instead of floating, toolbars that are bars again with strict
-     dividers, colour back on icons, and contrast chosen over
-     translucency -- users can drag Liquid Glass toward opaque, so nothing
-     may depend on transparency to stay legible.
-
-     Everything here is cosmetic. No rule below moves a control, changes a
-     size the engine cares about, or touches the 32-column grid.
-     =================================================================== */
-    /* Square along the top, rounded along the bottom. The plugin does not own
-       its window -- the host puts a title bar directly above it -- so a rounded
-       top corner leaves a notch of host chrome showing where the plugin should
-       meet the bar. The bottom is a real edge of the window and keeps the
-       12px. ("A bit more square" is Golden Gate's shape, not Tahoe's 26.) */
-    border-radius:0 0 12px 12px;
-    padding:0; gap:0; overflow:hidden;
-    border:1px solid var(--line);
-  }
-  /* "A darkened edge and brighter specular highlights establish more depth
-     and separation" -- the part of Liquid Glass that still reads on an
-     opaque interface. */
-    content:"";position:absolute;inset:0;border-radius:0 0 12px 12px;
-    pointer-events:none;z-index:60;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.09),
-               inset 0 -1px 0 rgba(0,0,0,.55),
-               inset 0 0 0 1px rgba(0,0,0,.35);
-  }
-  /* Toolbars are bars again, with their own shading and a strict divider. */
-    height:20px;padding:0 12px;
-    background:linear-gradient(var(--panel),var(--inset));
-    border-bottom:1px solid var(--line);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
-  }
-  /* Panels stop being inset cards floating on the window and become regions
-     divided by hairlines -- the same move as the sidebar un-floating. */
-  /* Contrast over translucency: firmer hairlines, brighter secondary text. */
-  /* The rounding went to the window, not to everything inside it. */
-  /* Losing the window padding and the row gaps frees 35px of vertical, and
-     left alone ALL of it lands in the picker row -- the sequence is a fixed
-     height, the pickers are flex:1. The thumbnails then grow to 45px while a
-     sequence lane is about 25, so the previews end up bigger than the thing
-     they preview. Hand the sequence a slice of it back: 16px, enough to put
-     the cells near 37 and restore the order, small enough not to redraw the
-     layout. */
-  /* 197 rather than a round 200: 200/200 does not fit. The budget is 520 less
-     the borders and the 104px control row, so the toolbar would have to come
-     down to 14px to buy the last 3px each -- thinner than the plain masthead
-     in Classic, which would stop it reading as a bar at all. A 20px toolbar
-     lands both views 3px short, which nobody can see. */
-  /* 3px on a note block only ~17px tall reads as a lozenge rather than a step.
-     2px softens the corner without costing the note its square character --
-     the grid has to look like a grid. */
-
-
   /* ---------- pattern pickers ---------- */
   #pickers{flex:1;min-height:0}
   #pickers .panel{flex:1}

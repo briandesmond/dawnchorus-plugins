@@ -1517,7 +1517,7 @@ function drawLinks(){
   const cells = [...rowEl.querySelectorAll(".ctl")];
   if (cells.length < 4) return;
   const base = body.getBoundingClientRect();
-  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const scale = Seabed.k || 1;
 
   [[1, 0], [3, 2]].forEach(([from, to]) => {
     const a = cells[to].getBoundingClientRect();
