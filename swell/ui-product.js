@@ -365,7 +365,9 @@ function buildSequence(){
       let cut = 100, grid = 100;
       for (let c = s + 1; c < COLS; c++){
         const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
-        if (!nx || nx.muted) continue;
+        // A muted hit ends the note too: a mute is a rest you can hear, not a
+        // note held through (Brian, 2026-12-15).
+        if (!nx) continue;
         cut = (c + nudgeAt(c)) * (100 / COLS);
         grid = c * (100 / COLS);     // the same, on the grid (waveNextGrid)
         break;
@@ -610,10 +612,9 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
-  // Only a SOUNDING note cuts. A muted note plays nothing in the engine, so it
-  // cannot end the note before it; counting it here cut notes short in front
-  // of every mute. Each note, sounding or not, is drawn up to
-  // the next sounding note after it.
+  // On the Anchor line only a SOUNDING note cuts. A Waves note ends at its
+  // figure's next hit, muted or not (cutAt; Brian, 2026-12-15): a mute is a
+  // rest you can hear.
   //
   //
   // The Anchor is one line: a note ends where its next sounding note starts.
