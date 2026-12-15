@@ -370,10 +370,10 @@
      hairline, so a ghost's top edge is as sharp as the step's. */
   .note.ghost{top:calc(var(--nt,4px) + round(down, var(--nh,15px) / 2, var(--dev,1px)) - var(--hair,1px));
     height:calc(var(--nh,15px) - round(down, var(--nh,15px) / 2, var(--dev,1px)) + var(--hair,1px));background-image:none}
-  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
-     dimness, are what say "muted". */
-  .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:var(--floor)}
+  /* At the lane's 3:1 floor rather than .34 (2:1). Drawn by seabed's
+     muted-step rule (core.css) in the lane's own edge colour: grey on a muted
+     lane. The brackets and dashes, not the dimness, say "muted". */
+  .note.mute{--mc:var(--edge);opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -419,7 +419,7 @@
        sets --cap-nudge; the padding below (twice it, since flex splits
        padding evenly) moves the letter up by exactly that much. */
     padding-bottom:calc(2 * var(--cap-nudge, 0px))}
-  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
+  .lbtn:hover{color:var(--ink);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
@@ -429,6 +429,7 @@
      the fill and the colour, which cost nothing. */
   .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     border-color:var(--ink-faint)}
+  .lbtn[aria-pressed="true"]:hover{border-color:var(--ink-dim)}
   /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
      have not been switched off, they are just not the one being auditioned. */
   /* WCAG AA: opacity on the strip took every figure below 4.5:1, and the
@@ -462,34 +463,12 @@
   #bottom .ptitle{color:var(--anchor)}
 
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
-  /* A struck note flares and DECAYS rather than holding a highlight: struck,
-     then dying away, which is what a drum does. Only opacity animates -- it
-     composites on its own and touches nothing else, where animating box-shadow
-     or filter inside #plugin's transform makes WebKit re-rasterize the whole
-     scaled subtree and hairlines jitter several panels away. Swell learned
-     that one the hard way; the comment there is worth reading. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change here: it promoted every note's flare to its own compositor
-       layer, 256 of them, and the whole window lagged. The animation promotes
-       a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .lane.sel .note::after{border-color:var(--anchor-lit);
-    background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  /* How hard the note was hit decides how bright it flares -- --lit is set per
-     note from its velocity, so a soft hit glows faintly and an accent flashes. */
-  /* Two identical animations under different names. Adding a name the element
-     does not already carry restarts it; toggling one name off and on again in
-     the same frame does not, which is why the old code forced a reflow between
-     them. */
-
-  .note.lit-a::after{animation:sb-flare-a 260ms ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b 260ms ease-out forwards}
-
+  /* The flare (overlay, halo, animation, fade) is seabed's (core.css), the
+     same as Swell's. A step flares in its lane's colours: */
+  .note{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
+  .lane.sel .note{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
 
   /* The column the engine is on right now, as Swell draws it: a wash, not a
      bar. The beat should read from the notes lighting up, with this only
@@ -519,6 +498,7 @@
   color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
 .lock[aria-pressed="true"]{color:var(--ink);}
+.lock[aria-pressed="true"]:hover{filter:brightness(1.3);}
 /* Stacked lanes: the front card is one lane, the edges behind it are the
    others. Same glyph both ways so it reads as one switch; on fills the front
    card and takes the accent colour. Original drawing, not an SF Symbol. */

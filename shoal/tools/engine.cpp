@@ -314,12 +314,15 @@ int main() {
           if (ons[i-1].second != std::max(1, (int)std::lround(ons[i].second * 0.70))) differ++;
         }
       // The main hit lands ON its step and the grace just ahead of it (Brian,
-      // 2026-12-10), except the very first flam after play, which has no step
-      // before it and plays the grace on the beat instead.
+      // 2026-12-10), except a flam with no step before it (first after play),
+      // which plays the grace on the beat instead. Flam starts on hit 2
+      // (2026-12-15), so the first flam has a step before it.
       int onBeat = 0, offBeat = 0;
       for (size_t i = 1; i < ons.size(); i++)
         if (ons[i].first - ons[i-1].first < 4000 && ons[i-1].first > 0)
-          (ons[i].first % 6000 == 0 ? onBeat : offBeat)++;
+          // Within a sample: a step boundary computed from beats can round
+          // one sample late (120001), which no one hears.
+          (std::min(ons[i].first % 6000, 6000 - ons[i].first % 6000) <= 1 ? onBeat : offBeat)++;
       if (dyn == 0) {
         char t[96]; snprintf(t, sizeof t, "%d main hits on the beat, %d off it", onBeat, offBeat);
         check(onBeat >= 1 && offBeat == 0, "a flam's main hit lands on the beat, its grace just ahead", t);

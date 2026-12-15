@@ -63,7 +63,7 @@
   #hdr{height:16px;flex:none;display:flex;align-items:center;gap:10px;padding:0 4px}
   #brand{font-size:var(--brand);font-weight:700;letter-spacing:var(--track-brand);color:var(--ink);
     white-space:nowrap}
-  #hdr #gear{width:13px;height:13px}
+  #hdr #gear,#hdr #dice{width:13px;height:13px}
 
   /* ---------- sequence ---------- */
   #seq{height:158px;flex:none}
@@ -230,11 +230,11 @@
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
   /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
-     the same floors renderSequence gives a quiet note. The dashes, not the
-     dimness, are what say "muted". */
-  .note.muted{background:none !important;background-image:none !important}
-  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+     the same floors renderSequence gives a quiet note. */
+  /* Drawn by seabed's muted-step rule (core.css): brackets and dashes in
+     --mc. The brackets and dashes, not the dimness, say "muted". */
+  .note.a.muted{--mc:var(--anchor);opacity:.537 !important}
+  .note.m.muted{--mc:var(--move);box-shadow:none !important;
     opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.
@@ -260,21 +260,12 @@
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
      lost the whole effect. inset:-1px so it covers the note's own border. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change: a standing compositor layer per note lagged Shoal's
-       window; the animation promotes a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note.a::after{border-color:var(--anchor-lit);background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  .note.m::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .note.lit::after{animation:sb-flare-a var(--fade,180ms) ease-out forwards}
-  /* Anyone who has asked not to see motion keeps a flat highlight. */
-  @media (prefers-reduced-motion:reduce){
-    .note.lit::after{animation:none;opacity:1}
-  }
+  /* The flare itself (overlay, halo, animation) is seabed's (core.css). A
+     note says which colours it flares in: */
+  .note.a{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
+  .note.m{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
   .note{position:absolute;top:var(--nt,2px);height:var(--nh,auto);
     bottom:var(--nb,2px);border-radius:var(--radius-part)}
   /* --nt/--nh are set per lane by snapLanes, in CSS pixels chosen so the note's
@@ -282,24 +273,11 @@
      height wins and `bottom` is ignored; the fallbacks keep the old top/bottom
      behaviour if the script has not run. */
   .lane.snapped .note{bottom:auto}
-  /* Octave Jump: the note keeps its row -- its place in the contour, which is
-     the one thing every row is allowed to mean -- and says how far it was thrown
-     in words, right on the note. Giving the jumps rows of their own was the bug:
-     one +8ve row collected low, mid and high alike, so a single row played a
-     different note on every step.
-     A bar on the edge it travelled toward carries the direction at a glance and
-     is the same weight whichever way and however far -- the number carries the
-     distance. The note pads by the bar's width on that side so the digits sit
-     centred in the space left over rather than nudged off-centre by the bar. */
-  .note.jumped{display:flex;align-items:center;justify-content:center;
-    /* A pixel under the label size (Brian, 2026-12-10, in two half-pixel
-       steps): what seats the digit inside the note. */
-    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
-    overflow:hidden;white-space:nowrap;font-weight:600}
-  /* the hatch is what says "Movement"; under a number it just makes it muddy */
-  .note.m.jumped{color:var(--move);background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
-  .note.m.jup, .note.m.jup2{box-shadow:inset 0  2px 0 var(--move); padding-top:2px}
-  .note.m.jdn, .note.m.jdn2{box-shadow:inset 0 -2px 0 var(--move); padding-bottom:2px}
+  /* Octave Jump: the bar and digit (and their flare) are seabed's
+     .note.jumped/.jup/.jdn (core.css), so another product can throw notes the
+     same way. Swell's part: a thrown note keeps the voice's flat fill (the
+     hatch muddied the digit). */
+  .note.m.jumped{background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which

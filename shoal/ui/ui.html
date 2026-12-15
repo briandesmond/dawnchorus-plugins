@@ -168,12 +168,100 @@
      .sb-scrub is applied by whatever builds a draggable readout, so a new one
      cannot be added without it. */
   .knob,.sb-scrub{cursor:ns-resize}
-  .seg button,.mitem,.power,.lbtn,.bbtn,.cell{cursor:pointer}
+  .seg button,.mitem,.power,.lbtn,.bbtn,.cell,.sb-click{cursor:pointer}
+  /* What is already chosen does nothing when clicked, so it earns no finger:
+     the selected rate, bank, pattern and lane. */
+  .seg button[aria-pressed="true"],.bbtn.on,.cell.sel,.sb-click.sel{cursor:default}
 
-  /* And every scrubbable value takes the same hover the clickable ones have:
-     the text goes bright so you know it answers to the mouse before you
-     touch it. */
-  .sb-scrub:hover{color:var(--on)}
+  /* ---------- hover: one rule for every control ----------------------
+     Under the pointer, a control LIGHTS UP, in both products (Brian,
+     2026-12-15): text and numbers go to full ink (or --on), icons go from
+     the faint icon colour to --ink-dim, outlines and tracks step up a
+     shade, and a control already lit by its own colour (a pressed power
+     button) brightens. Nothing dims on hover. seabed/tools/hover.js checks
+     every control in the real page against this.
+
+     Every scrubbable value takes the same hover: the text goes bright so you
+     know it answers to the mouse before you touch it. #plugin, so it wins
+     over a product's own colour for the value (a gutter number, a selected
+     lane's note). */
+  #plugin .sb-scrub:hover{color:var(--on)}
+
+  /* ---- A note's flare, the same in every product (Brian, 2026-12-15) ----
+     Struck, then dying away. The overlay carries the BORDER as well as a
+     tint (the line is the part you see), a tight core and a wider halo, and
+     only its OPACITY animates: animating box-shadow or filter inside the
+     scaled #plugin made WebKit re-rasterize the subtree and hairlines
+     jittered. No will-change: a standing layer per note lagged the window.
+     A note sets its colours: --tone (resting), --tone-lit, --tone-soft,
+     --tone-glow. It lights with .lit (Swell) or alternating .lit-a/.lit-b
+     (Shoal: adding a name restarts the animation without a forced layout),
+     for --fade (its length or gate, never under Seabed.FADE_MIN), at --lit
+     strength (Seabed.flareLevel of its velocity). Nothing on the note or
+     above it may clip (overflow), or the halo goes. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1px solid var(--tone-lit,transparent);background:var(--tone-soft,transparent);
+    box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
+      0 0 10px var(--tone-glow,transparent);
+    opacity:0;pointer-events:none}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+
+  /* ---- A thrown note: an octave (or two) away from its row ----
+     It keeps its row (its place in the contour) and says how far in a digit
+     on the note; a bar on the edge it travelled toward gives the direction,
+     the same weight however far. The note pads by the bar so the digit sits
+     centred in what is left. Classes from Seabed.jumpClass, digit from
+     Seabed.jumpLabel; write the digit as text AND data-label, only into a
+     note wide enough (13px) -- the lit copy on ::before reads data-label. The
+     bar and the digit flare with the note. */
+  .note.jumped{display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
+    white-space:nowrap;font-weight:600;color:var(--tone)}
+  .note.jup, .note.jup2{box-shadow:inset 0  2px 0 var(--tone); padding-top:2px;
+    --flare-bar:inset 0  2px 0 var(--tone-lit)}
+  .note.jdn, .note.jdn2{box-shadow:inset 0 -2px 0 var(--tone); padding-bottom:2px;
+    --flare-bar:inset 0 -2px 0 var(--tone-lit)}
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--tone-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  /* Anyone who has asked not to see motion keeps a flat highlight. */
+  @media (prefers-reduced-motion:reduce){
+    .note.lit::after,.note.lit-a::after,.note.lit-b::after,
+    .note.lit[data-label]::before,.note.lit-a[data-label]::before,.note.lit-b[data-label]::before{animation:none;opacity:1}
+  }
+
+  /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
+     Corner brackets with even dashes between them. The browser's own dashed
+     border spaces its dashes by each box's length, so a Shoal square and a
+     Swell note broke up differently and the dashes looked ragged. Drawn here
+     instead: a 2px bracket at each corner, then a 5px tile (a dash split
+     across its two ends) repeated with `round`, so every edge gets a whole
+     number of identical dashes that meet the brackets. --mc is the step's
+     own colour; each product sets it. Opacity stays each product's 3:1
+     floor. */
+  #plugin .note.mute,#plugin .note.muted{
+    border-color:transparent !important;border-style:solid !important;
+    box-shadow:none !important;
+    background:
+      linear-gradient(var(--mc),var(--mc)) left top / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left top / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / var(--hair,1px) 2px no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left bottom / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / var(--hair,1px) 5px no-repeat round,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) right top / var(--hair,1px) 5px no-repeat round !important;
+    background-origin:border-box !important;background-clip:border-box !important}
+  .knob:hover .trk{stroke:var(--ink-faint)}
   /* Nothing the platform draws on text belongs on a value you are dragging:
      no selection highlight (the system accent colour, which is red on some
      Macs), no spelling underline, no tap highlight. Dragging across digits
@@ -234,7 +322,8 @@
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
     padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
-  .power:hover{opacity:.75}
+  .power:hover{color:var(--ink-dim)}
+  .power[aria-pressed="true"]:hover{filter:brightness(1.3)}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping
      this walks every chance and drift decision forward deterministically —
@@ -258,8 +347,13 @@
      only the button is styled here. It lights while its menu is open. */
   #gearwrap{position:relative;flex:none}
   #gear{color:var(--ink-faint-icon)}
-  #gear:hover{color:var(--ink-dim)}
+  #gear:hover,#dice:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
+
+  /* ---------- Randomize ----------
+     The dice, left of the gear, drawn like it. A click is a new pattern. */
+  #dice{color:var(--ink-faint-icon)}
+  #dice svg{width:100%;height:100%;display:block}
 
   
 
@@ -662,10 +756,10 @@
      hairline, so a ghost's top edge is as sharp as the step's. */
   .note.ghost{top:calc(var(--nt,4px) + round(down, var(--nh,15px) / 2, var(--dev,1px)) - var(--hair,1px));
     height:calc(var(--nh,15px) - round(down, var(--nh,15px) / 2, var(--dev,1px)) + var(--hair,1px));background-image:none}
-  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
-     dimness, are what say "muted". */
-  .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:var(--floor)}
+  /* At the lane's 3:1 floor rather than .34 (2:1). Drawn by seabed's
+     muted-step rule (core.css) in the lane's own edge colour: grey on a muted
+     lane. The brackets and dashes, not the dimness, say "muted". */
+  .note.mute{--mc:var(--edge);opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -711,7 +805,7 @@
        sets --cap-nudge; the padding below (twice it, since flex splits
        padding evenly) moves the letter up by exactly that much. */
     padding-bottom:calc(2 * var(--cap-nudge, 0px))}
-  .lbtn:hover{color:var(--ink-dim-text);border-color:var(--ink-faint)}
+  .lbtn:hover{color:var(--ink);border-color:var(--ink-faint)}
   .lbtn:focus-visible{outline:1px solid var(--ink-dim);outline-offset:1px}
   /* NOT font-weight on the pressed state either. SF Mono has no semibold, so
      600 is SYNTHESISED -- WebKit double-draws the glyph -- and at 9px an "M"
@@ -721,6 +815,7 @@
      the fill and the colour, which cost nothing. */
   .lbtn[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
     border-color:var(--ink-faint)}
+  .lbtn[aria-pressed="true"]:hover{border-color:var(--ink-dim)}
   /* Lanes silenced BY someone else's solo read as quiet, not as muted: they
      have not been switched off, they are just not the one being auditioned. */
   /* WCAG AA: opacity on the strip took every figure below 4.5:1, and the
@@ -754,34 +849,12 @@
   #bottom .ptitle{color:var(--anchor)}
 
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
-  /* A struck note flares and DECAYS rather than holding a highlight: struck,
-     then dying away, which is what a drum does. Only opacity animates -- it
-     composites on its own and touches nothing else, where animating box-shadow
-     or filter inside #plugin's transform makes WebKit re-rasterize the whole
-     scaled subtree and hairlines jitter several panels away. Swell learned
-     that one the hard way; the comment there is worth reading. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change here: it promoted every note's flare to its own compositor
-       layer, 256 of them, and the whole window lagged. The animation promotes
-       a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .lane.sel .note::after{border-color:var(--anchor-lit);
-    background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  /* How hard the note was hit decides how bright it flares -- --lit is set per
-     note from its velocity, so a soft hit glows faintly and an accent flashes. */
-  /* Two identical animations under different names. Adding a name the element
-     does not already carry restarts it; toggling one name off and on again in
-     the same frame does not, which is why the old code forced a reflow between
-     them. */
-
-  .note.lit-a::after{animation:sb-flare-a 260ms ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b 260ms ease-out forwards}
-
+  /* The flare (overlay, halo, animation, fade) is seabed's (core.css), the
+     same as Swell's. A step flares in its lane's colours: */
+  .note{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
+  .lane.sel .note{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
 
   /* The column the engine is on right now, as Swell draws it: a wash, not a
      bar. The beat should read from the notes lighting up, with this only
@@ -811,6 +884,7 @@
   color:var(--ink-dim);overflow:visible;cursor:pointer;border-radius:3px;}
 .lock:hover{color:var(--ink);}
 .lock[aria-pressed="true"]{color:var(--ink);}
+.lock[aria-pressed="true"]:hover{filter:brightness(1.3);}
 /* Stacked lanes: the front card is one lane, the edges behind it are the
    others. Same glyph both ways so it reads as one switch; on fills the front
    card and takes the accent colour. Original drawing, not an SF Symbol. */
@@ -830,6 +904,9 @@
     <div id="brand">SHOAL</div>
     <div class="clabel">Euclidean drum generator</div>
     <div class="spacer"></div>
+    <button id="dice" class="power" aria-label="Randomize" title="Randomize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="1.6"
+        width="12.8" height="12.8" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.15"/>
+        <circle cx="5" cy="5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="11" cy="11" r="1.25" fill="currentColor"/></svg></button>
     <div id="gearwrap"><button class="power" id="gear" aria-label="Settings" aria-haspopup="menu"
         aria-expanded="false">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15"
@@ -1510,9 +1587,12 @@ const Seabed = (() => {
      opened on its own (a preview) never gets the call and shows no line. */
   function showVersion(text){ version = String(text || ""); }
 
-  function settingsMenu(gear, send, sections){
-    gearBtn = gear;
+  function settingsMenu(gear, send, sections, opts){
+    // `opts.version: false` leaves the version line off: the Randomize menu
+    // uses this same helper and has no business showing it.
+    const withVersion = !(opts && opts.version === false);
     const open = () => {
+      gearBtn = gear;   // whichever button opened the menu gets its answer
       picks = [];
       const wire = list => list.map(it => {
         if (it === "-") return { sep: 1 };
@@ -1526,7 +1606,7 @@ const Seabed = (() => {
         return o;
       });
       const items = wire(typeof sections === "function" ? sections() : sections);
-      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      if (version && withVersion){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
       // Just under the gear, its left edge on the gear's, in the page's own
       // pixels -- which are the web view's points, scaled or not, because the
       // plugin is scaled with a transform and this rect includes it.
@@ -1539,6 +1619,18 @@ const Seabed = (() => {
     // the plugin only after WebKit has passed it to the page, so the release
     // was already waiting when the menu appeared, and the menu took it as a
     // release over nothing and closed at once. Return and Space click too.
+    //
+    // `opts.secondary: true` opens it on a right-click (or Control-click)
+    // instead, and leaves the plain click to the caller. Same reason it waits
+    // for the release: the menu opens on the button coming UP, not on the
+    // contextmenu event, which WebKit fires on the press.
+    if (opts && opts.secondary){
+      gear.addEventListener("contextmenu", e => e.preventDefault());
+      gear.addEventListener("mouseup", e => {
+        if (e.button === 2 || (e.button === 0 && e.ctrlKey)){ e.preventDefault(); open(); }
+      });
+      return;
+    }
     gear.addEventListener("click", e => { e.preventDefault(); open(); });
   }
 
@@ -1555,6 +1647,227 @@ const Seabed = (() => {
   function choiceItems(options, current, set){
     return options.map(([title, value, tip]) => ({
       title, tip, checked: value === current, pick: () => set(value) }));
+  }
+
+
+  /* ---- Randomize: one multi-dimensional Weyl walk. ---------------------
+     Each press of Randomize is one point of a Kronecker sequence, the
+     many-dimensional form of the Weyl walk in weyl.h: one coordinate per
+     randomized parameter, each with its own irrational slope.
+
+       u[n][j] = frac(s[j] + n * alpha[j]),  alpha[j] = frac(sqrt(m[j]))
+
+     The m[j] are square-free and all different, so no slope is a rational
+     mix of the others: no two parameters rise and fall together (weyl.h's own
+     rule, for every pair at once). Why not random numbers: dice can land on
+     the same face twice; a Weyl walk turns a dial by an irrational amount
+     each press, so it never lands on the same spot twice and fills the dial
+     evenly. Two presses in a row never give two near-identical patterns, and
+     a few presses visit each knob's whole range.
+
+     Why not the textbook R_d slopes (powers of 1/phi_d): with eleven or more
+     dimensions most of them sit just under 1, so each press moved most knobs
+     by a few percent -- even over a hundred presses, and dull on every one.
+     Here each slope is kept only if it is far from 0 and from every fraction
+     with a denominator up to 6 (quality q*|q*alpha - p| >= 0.25; the golden
+     ratio scores 0.38), so every knob moves a long way on every press and
+     no knob settles into a short cycle.
+
+     The walk is fixed by the product's list of dimensions, the instance's
+     seed (s) and the press count (n), all saved with the project, so a
+     project reopened and pressed again continues where it left off. Include
+     only decides which coordinates are APPLIED; it never changes the walk.
+
+     A dimension is { id, group, lo, hi, int?, weights?, map?, varyMap?, vary? }:
+       lo..hi   the musical range a full Randomize lands in
+       int      round to whole numbers (pattern numbers, velocities, percents)
+       weights  [[value, weight], ...] instead of lo..hi (Swell's Octaves)
+       map      (u, state) => value, for a range that depends on another
+                parameter (Shoal's Hits are a share of Length); varyMap is
+                its Vary
+       vary     false: Vary leaves it alone (pattern tables have no "near")
+       also     more ids set to the same value
+       set, n   (us, state) => { id: value, ... } from n walk coordinates
+     A dimension with weights is left alone by Vary: those are the sparse,
+     structural ones (Octaves, Shift, Speed, Swing). */
+  /* The shortest a playhead flare may fade, in ms, in both products: a note
+     fades over its length but never faster than this (Brian, 2026-12-15:
+     Shoal's old fixed 260ms flash looked best). */
+  const FADE_MIN = 260;
+  /* How brightly a note flares, from its velocity 0..1: a quiet note glows
+     faintly, a loud one flashes. One curve for every product (--lit). */
+  const flareLevel = v01 => 0.35 + 0.65 * Math.max(0, Math.min(1, v01));
+  /* A thrown note's classes and digit (core.css .note.jumped): j octaves,
+     signed. Which way is the bar; the digit is only how far. */
+  const jumpClass = j => j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
+  const jumpLabel = j => j === 0 ? "" : String(Math.abs(j));
+  /* Randomize tables both products share (Brian, 2026-12-15).
+     Shift: 0 most presses, a step either way now and then, two rarely.
+     Swing (percent, 100 = half a step late): 0 straight two presses in 3;
+     33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%); 100 dotted
+     (3:1, MPC 75%). */
+  const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+  const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+  const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
+  const RAND_COUNT_MAX = (1 << 20) - 1;
+  const VARY = 0.15;                 // Vary moves up to 15% of the range each way
+  const SLOPE_QUALITY = 0.25;
+  let slopeList = [];
+  const squareFree = m => { for (let p = 2; p * p <= m; p++) if (m % (p * p) === 0) return false; return true; };
+  function slopeQuality(a){
+    let s = 1;
+    for (let q = 1; q <= 6; q++){ const x = q * a; s = Math.min(s, q * Math.abs(x - Math.round(x))); }
+    return s;
+  }
+  /* The first d slopes, in a fixed order (2, 3, 21, 29, 31, 53, ...): the
+     order is part of the walk, so it never changes. */
+  function randSlopes(d){
+    for (let m = slopeList.length ? slopeList[slopeList.length - 1].m + 1 : 2; slopeList.length < d; m++){
+      if (!squareFree(m)) continue;
+      const r = Math.sqrt(m), a = r - Math.floor(r);
+      if (slopeQuality(a) >= SLOPE_QUALITY) slopeList.push({ m, a });
+    }
+    return slopeList.slice(0, d).map(x => x.a);
+  }
+  const randSlopeRoots = d => { randSlopes(d); return slopeList.slice(0, d).map(x => x.m); };
+  const frac = v => v - Math.floor(v);
+  /* The point for press n: one 0..1 value per dimension. The seed sets each
+     coordinate's starting offset along its own slope, so two instances never
+     walk the same path. */
+  function randPoint(d, seed, n){
+    const a = randSlopes(d), s01 = seed / RAND_SEEDS, out = [];
+    for (let j = 0; j < d; j++) out.push(frac(s01 * (j + 1) * WEYL_B + s01 + n * a[j]));
+    return out;
+  }
+  const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  /* A value from [[value, weight], ...] for u in [0, 1). */
+  const randPick = (weights, u) => randFull({ weights }, u);
+  function randFull(dim, u, state){
+    if (dim.map) return dim.map(u, state);
+    if (dim.weights){
+      const total = dim.weights.reduce((t, w) => t + w[1], 0);
+      let acc = 0;
+      for (const [value, w] of dim.weights){ acc += w / total; if (u < acc) return value; }
+      return dim.weights[dim.weights.length - 1][0];
+    }
+    if (dim.int) return clampTo(Math.floor(dim.lo + u * (dim.hi - dim.lo + 1)), dim.lo, dim.hi);
+    return dim.lo + u * (dim.hi - dim.lo);
+  }
+  /* Vary: a step around the value you have, 15% of the musical range each
+     way at most, kept inside the musical range or where you already were. */
+  function randVary(dim, u, cur){
+    const lo = Math.min(dim.lo, cur), hi = Math.max(dim.hi, cur);
+    let v = cur + (u - 0.5) * 2 * VARY * (dim.hi - dim.lo);
+    if (dim.int) v = Math.round(v);
+    return clampTo(v, lo, hi);
+  }
+  /* The values press n sets: { id: value } for every dimension whose group
+     is in `include` (a set of group names). `mode` is "full" or "vary";
+     `state` is the page's current values, by id. */
+  function randomizeValues(dims, seed, n, include, mode, state){
+    const width = dim => dim.n || 1;
+    const u = randPoint(dims.reduce((t, d) => t + width(d), 0), seed, n), out = {};
+    let at = 0;
+    dims.forEach(dim => {
+      const j = at; at += width(dim);
+      if (!include.has(dim.group)) return;
+      // set: a dimension that moves several ids at once from n coordinates
+      // (Shoal's Swing: one value, on half the lanes). Full presses only.
+      if (dim.set){
+        if (mode !== "vary") Object.assign(out, dim.set(u.slice(j, j + width(dim)), state));
+        return;
+      }
+      if (mode === "vary"){
+        if (dim.vary === false || dim.weights) return;
+        out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
+      } else {
+        out[dim.id] = randFull(dim, u[j], state);
+      }
+      // also: more ids that take the same value (Shoal's Swing, one feel for
+      // every lane rather than eight swings fighting each other).
+      if (dim.also && out[dim.id] !== undefined) dim.also.forEach(id => { out[id] = out[dim.id]; });
+    });
+    return out;
+  }
+  /* A seed for an instance that has none yet: from the system's generator,
+     once. Everything after it is the walk. */
+  function randNewSeed(){
+    let r = 0;
+    if (typeof crypto !== "undefined" && crypto.getRandomValues){
+      const b = new Uint32Array(1); crypto.getRandomValues(b); r = b[0];
+    } else r = Math.floor(Math.random() * 0xFFFFFFFF);
+    return 1 + (r % (RAND_SEEDS - 1));
+  }
+
+  /* The Randomize button: the dice in the header. A click is one press of
+     Randomize. With menu: true it opens its own native menu instead (Brian
+     chose that on 2026-12-14, then on 2026-12-15 chose the plain click; the
+     menu is kept for later). The product passes:
+       dims       its dimensions, in a FIXED order (the order is the walk)
+       groups     [[name, bit], ...] for the Include submenu, in panel order
+       ids        { seed, count, include }: the hidden parameters that save
+                  the walk with the project
+       get(id)    the page's current value
+       apply(vals) set { id: value } as one gesture per parameter
+       send       the bridge's send
+     Undo keeps the values before each press, for this session (the editor
+     is parked, not destroyed, so it survives closing the window). */
+  function randomizeMenu(button, send, p){
+    const undo = [];
+    const UNDO_MAX = 32;
+    const includeSet = () => {
+      const mask = Math.round(p.get(p.ids.include));
+      return new Set(p.groups.filter(([, bit]) => mask & (1 << bit)).map(([name]) => name));
+    };
+    // Every value the page holds, by id: a dimension may read another
+    // parameter (Shoal's Hits read Length).
+    const current = () => new Proxy({}, { get: (_, k) => p.get(Number(k)) });
+    function press(mode){
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const state = current();
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, state);
+      const before = {};
+      Object.keys(vals).forEach(id => { before[id] = state[id]; });
+      before[p.ids.count] = p.get(p.ids.count);
+      undo.push(before);
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n;
+      p.apply(Object.assign(sets, vals));
+    }
+    function back(){
+      const before = undo.pop();
+      if (before) p.apply(before);
+    }
+    function toggle(bit){
+      const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
+      p.apply({ [p.ids.include]: mask });
+    }
+    // One click, one new pattern (Brian, 2026-12-15). The menu (Vary, Undo,
+    // Include) opens on a right-click (Brian, 2026-12-15, later), so the
+    // plain click never waits on it. menu: false leaves it out altogether.
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      if (!e.ctrlKey) press("full");
+    });
+    if (!p.menu) return { press, back, undoDepth: () => undo.length };
+    settingsMenu(button, send, () => {
+      const mask = Math.round(p.get(p.ids.include));
+      const none = !p.groups.some(([, bit]) => mask & (1 << bit));
+      return [
+        { title: "Randomize", disabled: none, pick: () => press("full"),
+          tip: "A new pattern from the included panels" },
+        { title: "Vary", disabled: none, pick: () => press("vary"),
+          tip: "Nudge the included knobs a little from where they are" },
+        { title: "Undo", disabled: undo.length === 0, pick: back },
+        "-",
+        { title: "Include", sub: p.groups.map(([name, bit]) => ({
+            title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+      ];
+    }, { version: false, secondary: true });
+    return { press, back, undoDepth: () => undo.length };
   }
 
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
@@ -1575,6 +1888,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -1587,11 +1901,16 @@ const Seabed = (() => {
    answer for a laptop screen; Shoal grew a fourteen-step ladder down to 50%
    and Swell never saw it. Same control, one definition. */
 Seabed.Size = (() => {
-  /* 50 and 75 were unreadable, and past 200 the window is larger than the
-     screens these run on. The ladder is what a person would actually pick. */
-  const LADDER = [90, 100, 110, 125, 133, 150, 175, 200];
+  /* The menu counts from the size a new window opens at, not from the
+     960-wide design: 100% here is a scale of UNIT (seabed::DEFAULT_SCALE in
+     window.h; keep the two the same). The scale sent to the plugin and the
+     one fit() reports stay relative to the design, so only the names move. */
+  const UNIT = 1.25;
+  /* 50 and 75 were unreadable, and past 175 (of the new 100%) the window is
+     larger than the screens these run on. */
+  const LADDER = [90, 100, 110, 125, 133, 150, 175];
 
-  /* send: given a scale (1 = 100%), asks the plugin to ask the HOST for a
+  /* send: given a scale (1 = the design size, UNIT = 100%), asks the plugin to ask the HOST for a
      window -- the host owns the window and may say no, so nothing here
      resizes anything directly.
 
@@ -1606,21 +1925,24 @@ Seabed.Size = (() => {
      scale it actually has, and a value that is not one of the steps shows as
      its own checked entry, greyed, above the ladder, rather than rounded
      away. */
+  /* startPct and set() take the scale x 100, as fit() has it; the menu shows
+     that over UNIT. */
   function build(send, startPct){
-    let now = Math.round(startPct || 100);
-    const set = pct => { now = Math.round(pct); };
+    const label = pct => Math.round(pct / UNIT);
+    let now = label(startPct || UNIT * 100);
+    const set = pct => { now = label(pct); };
     const items = () => {
       const list = [];
       if (LADDER.indexOf(now) < 0)
         list.push({ title: now + "%", checked: true, disabled: true }, "-");
       LADDER.forEach(pct => list.push({
-        title: pct + "%", checked: pct === now, pick: () => send(pct / 100) }));
+        title: pct + "%", checked: pct === now, pick: () => send(pct / 100 * UNIT) }));
       return list;
     };
     return { set, items };
   }
 
-  return { LADDER, build };
+  return { LADDER, UNIT, build };
 })();
 
 /* ---- Shoal: ui-product.js ---- */
@@ -1632,8 +1954,9 @@ Seabed.Size = (() => {
    names and every one of them a chance to put Lane 6's Rotate where Lane 7's
    should be. If this disagrees with parameters.cpp the interface silently
    drives the wrong control, so the two tables are written to be compared. */
-const GLOBAL_COUNT = 5, LANE_PARAMS = 17, LANES = 8, COLS = 32;
-const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
+const GLOBAL_COUNT = 8, LANE_PARAMS = 17, LANES = 8, COLS = 32;
+const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4,
+             RAND_SEED:5, RAND_COUNT:6, RAND_INCLUDE:7 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
              ACCENT:7, SPEED:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
              DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
@@ -1686,6 +2009,9 @@ const GLOBAL_SPEC = [
   {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
+  {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
+  {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
+  {def:15, lo:0, hi:15},         /* 7 randomize include: a bit per panel */
 ];
 
 const PARAMS = [];
@@ -1722,10 +2048,23 @@ const Shoal = {
   }
 };
 
+/* Muted hits come through here too: the engine reports them without playing
+   them, so a muted step lights as the playhead passes, as in Swell. */
 function lightNote(lane, pos){
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   if (!tr) return;
-  tr.querySelectorAll('.note[data-p="' + pos + '"]').forEach(n => {
+  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
+}
+/* The flare fades over the hit's GATE, half the lane's step (engine.cpp), as
+   a Swell note fades over its length: a Shoal step and a Swell note at
+   Length 0.50 decay alike (Brian, 2026-12-15), never under Seabed.FADE_MIN
+   (260ms, Shoal's old flash, which Brian liked better). The step is measured from the
+   lane marker, so it follows tempo, Rate and Speed. */
+const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
+function flare(list, lane){
+  const ms = Math.max(Seabed.FADE_MIN, Math.min(1500, 0.5 * (laneStepMs[lane] || 250)));
+  list.forEach(n => {
+    n.style.setProperty("--fade", Math.round(ms) + "ms");
     // Restart the animation by ALTERNATING between two identical ones, rather
     // than removing the class and reading offsetWidth to force a reflow.
     //
@@ -1744,6 +2083,12 @@ function lightNote(lane, pos){
    each pass of the main Rate's. */
 const laneCol = new Array(8).fill(-1);
 function setLaneStep(lane, col){
+  if (col >= 0 && col !== laneCol[lane]){
+    const now = performance.now(), dt = now - laneStepAt[lane];
+    if (laneStepAt[lane] && dt > 8 && dt < 4000)
+      laneStepMs[lane] = laneStepMs[lane] ? laneStepMs[lane] * 0.7 + dt * 0.3 : dt;
+    laneStepAt[lane] = now;
+  } else if (col < 0) laneStepAt[lane] = 0;
   laneCol[lane] = col;
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   const m = tr && tr.querySelector(".lph");
@@ -2211,6 +2556,86 @@ function reportGround(){
 sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
   (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100);
 
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Swell; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Length (grid timing), Motion
+   (Brian: skip), Note, Mute and Solo (the kit map and the mix are yours), and
+   every setting. Shift, Speed and Swing were left out at first and added
+   sparingly (2026-12-15, below).
+
+   Hits is a share of Length by what the lane usually plays, so a roll does
+   not hand out a 16th-note kick or a single hi-hat. Velocity sits at 70..90:
+   an accent adds 30 (100..120, short of 127 with Random's swing), a ghost is
+   35% (25..32, quiet but there), and Random (0..30%, up to +/-13) never
+   swings a plain hit as far as a ghost. */
+const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Feel", 3]];
+/* Kick, Rim, Snare, Clap, Closed HH, Low Tom, Open HH, Ride: the rows, not
+   the drums -- a MIDI Preset that remaps a lane keeps the row's range. */
+const RAND_HITS = [[0.12, 0.30], [0.06, 0.30], [0.06, 0.25], [0.06, 0.25],
+                   [0.25, 0.75], [0.06, 0.30], [0.06, 0.25], [0.25, 0.50]];
+const RAND_DIMS = [];
+for (let L = 0; L < LANES; L++){
+  const [lo, hi] = RAND_HITS[L];
+  const len = st => Math.max(1, Math.round(st[G.LENGTH]));
+  RAND_DIMS.push(
+    { id: lp(L, LP.HITS), group: "Steps", lo, hi,
+      map: (u, st) => Math.min(len(st), Math.max(1, Math.round((lo + u * (hi - lo)) * len(st)))),
+      varyMap: (u, st) => {
+        const n = len(st), cur = st[lp(L, LP.HITS)];
+        const v = Math.round(cur + (u - 0.5) * 2 * 0.15 * (hi - lo) * n);
+        return Math.max(1, Math.min(Math.max(Math.round(hi * n), cur), Math.max(Math.min(Math.round(lo * n), cur), v)));
+      } },
+    { id: lp(L, LP.MUTES),    group: "Steps",    lo: 0,  hi: 25, int: true },
+    { id: lp(L, LP.VELOCITY), group: "Dynamics", lo: 70, hi: 90, int: true },
+    { id: lp(L, LP.RANDVEL),  group: "Dynamics", lo: 0,  hi: 30, int: true },
+    { id: lp(L, LP.ACCENT),   group: "Dynamics", lo: 0,  hi: 50, int: true },
+    { id: lp(L, LP.GHOSTS),   group: "Dynamics", lo: 0,  hi: 30, int: true },
+    { id: lp(L, LP.REPEATS),  group: "Flam",     lo: 0,  hi: 25, int: true },
+    { id: lp(L, LP.FLAMTIME), group: "Flam",     lo: 0,  hi: 100, int: true },
+    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 12, int: true });   // capped at 12% (Brian, 2026-12-15: subtler)
+}
+/* Added 2026-12-15 (Brian): Shift, Speed and Swing, sparingly -- they rebuild
+   the groove, so most presses leave them alone. Shift moves a step or two
+   from the lane's OWN starting Shift (the snare's +8 is its backbeat; 0 would
+   put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
+   Swing is one value on half the lanes, from four feels that work. Appended
+   after the per-lane dimensions so the walk above is unchanged. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;            // shared with Swell
+const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
+for (let L = 0; L < LANES; L++){
+  RAND_DIMS.push(
+    { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
+      map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
+    { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
+}
+/* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
+   value, and the other half play straight (Brian, 2026-12-15): one feel
+   against a straight one reads as a groove, eight swings as a mess. Which
+   four is the second coordinate, over all 70 ways to choose 4 of 8. */
+const RAND_HALVES = [];
+for (let m = 0; m < 1 << LANES; m++){
+  let c = 0; for (let L = 0; L < LANES; L++) if (m & (1 << L)) c++;
+  if (c === LANES / 2) RAND_HALVES.push(m);
+}
+RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
+  const v = Seabed.randPick(RAND_SWING, uv);
+  const half = RAND_HALVES[Math.min(RAND_HALVES.length - 1, Math.floor(uh * RAND_HALVES.length))];
+  const out = {};
+  for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
+  return out;
+} });
+Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
+  ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
+
 /* The settings menu: the same shape as Swell's, from the same helper. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
   { title: "MIDI Preset", sub: noteMapCtl.items() },
@@ -2277,7 +2702,7 @@ function buildLanes(){
   lanesHost.textContent = "";
   for (let li = LANES - 1; li >= 0; li--){       /* lane 0 lowest, drawn last */
     const lane = document.createElement("div");
-    lane.className = "lane";
+    lane.className = "lane sb-click";   // a click selects it (seabed's cursor and hover contract)
     lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
 
     const nm = document.createElement("div"); nm.className = "lname";
@@ -2411,7 +2836,7 @@ function paint(){
     const solo  = state[lp(li,LP.SOLO)] > 0.5;
     const audible = anySolo ? solo : !muted;
 
-    R.lane.className = "lane" + (li === sel ? " sel" : "")
+    R.lane.className = "lane sb-click" + (li === sel ? " sel" : "")
                      + (!audible && muted  ? " muted" : "")
                      + (!audible && !muted ? " silenced" : "");
     R.bM.setAttribute("aria-pressed", String(muted));
@@ -2457,7 +2882,7 @@ function paint(){
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const muted = o => nestedMuted(F.nMute, F.k, o);
         const isMuted = muted(ord);
-        /* Accent and Flam start on the downbeat; Ghosts read the queue
+        /* Accent starts on the downbeat, Flam on hit 2; Ghosts read the queue
            backwards like Mutes, so a ghost falls just before an accent. */
         const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
         const hard = accented(ord);
@@ -2466,7 +2891,7 @@ function paint(){
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of all the hits, nested.
            Where the split falls: exactly the Timing, 15% to 50% of the step. */
-        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
+        const flam = nestedTake(F.nFlam, F.k, ord, F.k - 1, () => true);
         let split = 0;
         if (flam){
           split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
@@ -2511,7 +2936,8 @@ function paint(){
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
-          n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
+          /* Swell's curve (Brian, 2026-12-15: one highlight in both). */
+          n.style.setProperty("--lit", Seabed.flareLevel(vel / 127).toFixed(3));
           if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp

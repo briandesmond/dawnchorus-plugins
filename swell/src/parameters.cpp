@@ -95,6 +95,11 @@ void ParameterManager::initializeParams() {
   // the middle of one because the Mac was set to light. System is still there
   // for anyone who wants it -- it is just not what a new instance opens as.
   set(ParamID::APPEARANCE,            "global.appearance",    "Appearance",    "Settings",  2.0,  0.0,   2.0, true);
+  // Randomize's walk (see types.h). Seed 0 = not picked yet: the page picks
+  // one on the first press. Include is a bit per panel, all on by default.
+  set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
+  set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
+  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,      63.0, true);
 }
 
 double ParameterManager::normalize(uint32_t paramId, double value) {

@@ -74,6 +74,11 @@ constexpr ParamInfo GLOBALS[] = {
   // Shoal opened light while Swell opened dark -- the same pair of plugins
   // disagreeing about what they look like out of the box.
   { "global.appearance","Appearance","Global", 2, 0,  2, true  },
+  // Randomize's walk (parameters.h). Seed 0 = not picked yet: the page picks
+  // one on the first press. Include is a bit per panel, all on by default.
+  { "random.seed",     "Randomize Seed",    "Randomize", 0,  0, 16777215, true },
+  { "random.count",    "Randomize Count",   "Randomize", 0,  0,  1048575, true },
+  { "random.include",  "Randomize Include", "Randomize", 15, 0,       15, true },
 };
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");

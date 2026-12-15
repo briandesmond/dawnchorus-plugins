@@ -6,8 +6,9 @@
    names and every one of them a chance to put Lane 6's Rotate where Lane 7's
    should be. If this disagrees with parameters.cpp the interface silently
    drives the wrong control, so the two tables are written to be compared. */
-const GLOBAL_COUNT = 5, LANE_PARAMS = 17, LANES = 8, COLS = 32;
-const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4 };
+const GLOBAL_COUNT = 8, LANE_PARAMS = 17, LANES = 8, COLS = 32;
+const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4,
+             RAND_SEED:5, RAND_COUNT:6, RAND_INCLUDE:7 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
              ACCENT:7, SPEED:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
              DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
@@ -60,6 +61,9 @@ const GLOBAL_SPEC = [
   {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
+  {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
+  {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
+  {def:15, lo:0, hi:15},         /* 7 randomize include: a bit per panel */
 ];
 
 const PARAMS = [];
@@ -96,10 +100,23 @@ const Shoal = {
   }
 };
 
+/* Muted hits come through here too: the engine reports them without playing
+   them, so a muted step lights as the playhead passes, as in Swell. */
 function lightNote(lane, pos){
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   if (!tr) return;
-  tr.querySelectorAll('.note[data-p="' + pos + '"]').forEach(n => {
+  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
+}
+/* The flare fades over the hit's GATE, half the lane's step (engine.cpp), as
+   a Swell note fades over its length: a Shoal step and a Swell note at
+   Length 0.50 decay alike (Brian, 2026-12-15), never under Seabed.FADE_MIN
+   (260ms, Shoal's old flash, which Brian liked better). The step is measured from the
+   lane marker, so it follows tempo, Rate and Speed. */
+const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
+function flare(list, lane){
+  const ms = Math.max(Seabed.FADE_MIN, Math.min(1500, 0.5 * (laneStepMs[lane] || 250)));
+  list.forEach(n => {
+    n.style.setProperty("--fade", Math.round(ms) + "ms");
     // Restart the animation by ALTERNATING between two identical ones, rather
     // than removing the class and reading offsetWidth to force a reflow.
     //
@@ -118,6 +135,12 @@ function lightNote(lane, pos){
    each pass of the main Rate's. */
 const laneCol = new Array(8).fill(-1);
 function setLaneStep(lane, col){
+  if (col >= 0 && col !== laneCol[lane]){
+    const now = performance.now(), dt = now - laneStepAt[lane];
+    if (laneStepAt[lane] && dt > 8 && dt < 4000)
+      laneStepMs[lane] = laneStepMs[lane] ? laneStepMs[lane] * 0.7 + dt * 0.3 : dt;
+    laneStepAt[lane] = now;
+  } else if (col < 0) laneStepAt[lane] = 0;
   laneCol[lane] = col;
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   const m = tr && tr.querySelector(".lph");
@@ -585,6 +608,86 @@ function reportGround(){
 sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
   (document.getElementById("plugin").getBoundingClientRect().width / 960) * 100);
 
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Swell; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Length (grid timing), Motion
+   (Brian: skip), Note, Mute and Solo (the kit map and the mix are yours), and
+   every setting. Shift, Speed and Swing were left out at first and added
+   sparingly (2026-12-15, below).
+
+   Hits is a share of Length by what the lane usually plays, so a roll does
+   not hand out a 16th-note kick or a single hi-hat. Velocity sits at 70..90:
+   an accent adds 30 (100..120, short of 127 with Random's swing), a ghost is
+   35% (25..32, quiet but there), and Random (0..30%, up to +/-13) never
+   swings a plain hit as far as a ghost. */
+const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Feel", 3]];
+/* Kick, Rim, Snare, Clap, Closed HH, Low Tom, Open HH, Ride: the rows, not
+   the drums -- a MIDI Preset that remaps a lane keeps the row's range. */
+const RAND_HITS = [[0.12, 0.30], [0.06, 0.30], [0.06, 0.25], [0.06, 0.25],
+                   [0.25, 0.75], [0.06, 0.30], [0.06, 0.25], [0.25, 0.50]];
+const RAND_DIMS = [];
+for (let L = 0; L < LANES; L++){
+  const [lo, hi] = RAND_HITS[L];
+  const len = st => Math.max(1, Math.round(st[G.LENGTH]));
+  RAND_DIMS.push(
+    { id: lp(L, LP.HITS), group: "Steps", lo, hi,
+      map: (u, st) => Math.min(len(st), Math.max(1, Math.round((lo + u * (hi - lo)) * len(st)))),
+      varyMap: (u, st) => {
+        const n = len(st), cur = st[lp(L, LP.HITS)];
+        const v = Math.round(cur + (u - 0.5) * 2 * 0.15 * (hi - lo) * n);
+        return Math.max(1, Math.min(Math.max(Math.round(hi * n), cur), Math.max(Math.min(Math.round(lo * n), cur), v)));
+      } },
+    { id: lp(L, LP.MUTES),    group: "Steps",    lo: 0,  hi: 25, int: true },
+    { id: lp(L, LP.VELOCITY), group: "Dynamics", lo: 70, hi: 90, int: true },
+    { id: lp(L, LP.RANDVEL),  group: "Dynamics", lo: 0,  hi: 30, int: true },
+    { id: lp(L, LP.ACCENT),   group: "Dynamics", lo: 0,  hi: 50, int: true },
+    { id: lp(L, LP.GHOSTS),   group: "Dynamics", lo: 0,  hi: 30, int: true },
+    { id: lp(L, LP.REPEATS),  group: "Flam",     lo: 0,  hi: 25, int: true },
+    { id: lp(L, LP.FLAMTIME), group: "Flam",     lo: 0,  hi: 100, int: true },
+    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 12, int: true });   // capped at 12% (Brian, 2026-12-15: subtler)
+}
+/* Added 2026-12-15 (Brian): Shift, Speed and Swing, sparingly -- they rebuild
+   the groove, so most presses leave them alone. Shift moves a step or two
+   from the lane's OWN starting Shift (the snare's +8 is its backbeat; 0 would
+   put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
+   Swing is one value on half the lanes, from four feels that work. Appended
+   after the per-lane dimensions so the walk above is unchanged. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;            // shared with Swell
+const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
+for (let L = 0; L < LANES; L++){
+  RAND_DIMS.push(
+    { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
+      map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
+    { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
+}
+/* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
+   value, and the other half play straight (Brian, 2026-12-15): one feel
+   against a straight one reads as a groove, eight swings as a mess. Which
+   four is the second coordinate, over all 70 ways to choose 4 of 8. */
+const RAND_HALVES = [];
+for (let m = 0; m < 1 << LANES; m++){
+  let c = 0; for (let L = 0; L < LANES; L++) if (m & (1 << L)) c++;
+  if (c === LANES / 2) RAND_HALVES.push(m);
+}
+RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
+  const v = Seabed.randPick(RAND_SWING, uv);
+  const half = RAND_HALVES[Math.min(RAND_HALVES.length - 1, Math.floor(uh * RAND_HALVES.length))];
+  const out = {};
+  for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
+  return out;
+} });
+Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
+  ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
+
 /* The settings menu: the same shape as Swell's, from the same helper. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
   { title: "MIDI Preset", sub: noteMapCtl.items() },
@@ -651,7 +754,7 @@ function buildLanes(){
   lanesHost.textContent = "";
   for (let li = LANES - 1; li >= 0; li--){       /* lane 0 lowest, drawn last */
     const lane = document.createElement("div");
-    lane.className = "lane";
+    lane.className = "lane sb-click";   // a click selects it (seabed's cursor and hover contract)
     lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
 
     const nm = document.createElement("div"); nm.className = "lname";
@@ -785,7 +888,7 @@ function paint(){
     const solo  = state[lp(li,LP.SOLO)] > 0.5;
     const audible = anySolo ? solo : !muted;
 
-    R.lane.className = "lane" + (li === sel ? " sel" : "")
+    R.lane.className = "lane sb-click" + (li === sel ? " sel" : "")
                      + (!audible && muted  ? " muted" : "")
                      + (!audible && !muted ? " silenced" : "");
     R.bM.setAttribute("aria-pressed", String(muted));
@@ -831,7 +934,7 @@ function paint(){
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const muted = o => nestedMuted(F.nMute, F.k, o);
         const isMuted = muted(ord);
-        /* Accent and Flam start on the downbeat; Ghosts read the queue
+        /* Accent starts on the downbeat, Flam on hit 2; Ghosts read the queue
            backwards like Mutes, so a ghost falls just before an accent. */
         const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
         const hard = accented(ord);
@@ -840,7 +943,7 @@ function paint(){
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of all the hits, nested.
            Where the split falls: exactly the Timing, 15% to 50% of the step. */
-        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
+        const flam = nestedTake(F.nFlam, F.k, ord, F.k - 1, () => true);
         let split = 0;
         if (flam){
           split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
@@ -885,7 +988,8 @@ function paint(){
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
-          n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
+          /* Swell's curve (Brian, 2026-12-15: one highlight in both). */
+          n.style.setProperty("--lit", Seabed.flareLevel(vel / 127).toFixed(3));
           if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp

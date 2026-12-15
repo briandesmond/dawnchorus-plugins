@@ -70,6 +70,10 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   // put and old projects load, but hidden, because it no longer does anything.
   if (index == globalId(Global::REALIGN))
     info->flags = CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_STEPPED;
+  // Randomize's walk: saved with the project, written only by the page.
+  if (index == globalId(Global::RAND_SEED) || index == globalId(Global::RAND_COUNT) ||
+      index == globalId(Global::RAND_INCLUDE))
+    info->flags = CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_STEPPED;
   info->min_value = p.minValue;
   info->max_value = p.maxValue;
   info->default_value = p.defaultValue;

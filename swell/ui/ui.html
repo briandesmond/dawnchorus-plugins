@@ -168,12 +168,100 @@
      .sb-scrub is applied by whatever builds a draggable readout, so a new one
      cannot be added without it. */
   .knob,.sb-scrub{cursor:ns-resize}
-  .seg button,.mitem,.power,.lbtn,.bbtn,.cell{cursor:pointer}
+  .seg button,.mitem,.power,.lbtn,.bbtn,.cell,.sb-click{cursor:pointer}
+  /* What is already chosen does nothing when clicked, so it earns no finger:
+     the selected rate, bank, pattern and lane. */
+  .seg button[aria-pressed="true"],.bbtn.on,.cell.sel,.sb-click.sel{cursor:default}
 
-  /* And every scrubbable value takes the same hover the clickable ones have:
-     the text goes bright so you know it answers to the mouse before you
-     touch it. */
-  .sb-scrub:hover{color:var(--on)}
+  /* ---------- hover: one rule for every control ----------------------
+     Under the pointer, a control LIGHTS UP, in both products (Brian,
+     2026-12-15): text and numbers go to full ink (or --on), icons go from
+     the faint icon colour to --ink-dim, outlines and tracks step up a
+     shade, and a control already lit by its own colour (a pressed power
+     button) brightens. Nothing dims on hover. seabed/tools/hover.js checks
+     every control in the real page against this.
+
+     Every scrubbable value takes the same hover: the text goes bright so you
+     know it answers to the mouse before you touch it. #plugin, so it wins
+     over a product's own colour for the value (a gutter number, a selected
+     lane's note). */
+  #plugin .sb-scrub:hover{color:var(--on)}
+
+  /* ---- A note's flare, the same in every product (Brian, 2026-12-15) ----
+     Struck, then dying away. The overlay carries the BORDER as well as a
+     tint (the line is the part you see), a tight core and a wider halo, and
+     only its OPACITY animates: animating box-shadow or filter inside the
+     scaled #plugin made WebKit re-rasterize the subtree and hairlines
+     jittered. No will-change: a standing layer per note lagged the window.
+     A note sets its colours: --tone (resting), --tone-lit, --tone-soft,
+     --tone-glow. It lights with .lit (Swell) or alternating .lit-a/.lit-b
+     (Shoal: adding a name restarts the animation without a forced layout),
+     for --fade (its length or gate, never under Seabed.FADE_MIN), at --lit
+     strength (Seabed.flareLevel of its velocity). Nothing on the note or
+     above it may clip (overflow), or the halo goes. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1px solid var(--tone-lit,transparent);background:var(--tone-soft,transparent);
+    box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
+      0 0 10px var(--tone-glow,transparent);
+    opacity:0;pointer-events:none}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+
+  /* ---- A thrown note: an octave (or two) away from its row ----
+     It keeps its row (its place in the contour) and says how far in a digit
+     on the note; a bar on the edge it travelled toward gives the direction,
+     the same weight however far. The note pads by the bar so the digit sits
+     centred in what is left. Classes from Seabed.jumpClass, digit from
+     Seabed.jumpLabel; write the digit as text AND data-label, only into a
+     note wide enough (13px) -- the lit copy on ::before reads data-label. The
+     bar and the digit flare with the note. */
+  .note.jumped{display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
+    white-space:nowrap;font-weight:600;color:var(--tone)}
+  .note.jup, .note.jup2{box-shadow:inset 0  2px 0 var(--tone); padding-top:2px;
+    --flare-bar:inset 0  2px 0 var(--tone-lit)}
+  .note.jdn, .note.jdn2{box-shadow:inset 0 -2px 0 var(--tone); padding-bottom:2px;
+    --flare-bar:inset 0 -2px 0 var(--tone-lit)}
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--tone-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  /* Anyone who has asked not to see motion keeps a flat highlight. */
+  @media (prefers-reduced-motion:reduce){
+    .note.lit::after,.note.lit-a::after,.note.lit-b::after,
+    .note.lit[data-label]::before,.note.lit-a[data-label]::before,.note.lit-b[data-label]::before{animation:none;opacity:1}
+  }
+
+  /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
+     Corner brackets with even dashes between them. The browser's own dashed
+     border spaces its dashes by each box's length, so a Shoal square and a
+     Swell note broke up differently and the dashes looked ragged. Drawn here
+     instead: a 2px bracket at each corner, then a 5px tile (a dash split
+     across its two ends) repeated with `round`, so every edge gets a whole
+     number of identical dashes that meet the brackets. --mc is the step's
+     own colour; each product sets it. Opacity stays each product's 3:1
+     floor. */
+  #plugin .note.mute,#plugin .note.muted{
+    border-color:transparent !important;border-style:solid !important;
+    box-shadow:none !important;
+    background:
+      linear-gradient(var(--mc),var(--mc)) left top / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left top / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / var(--hair,1px) 2px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / 2px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / var(--hair,1px) 2px no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left bottom / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / var(--hair,1px) 5px no-repeat round,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) right top / var(--hair,1px) 5px no-repeat round !important;
+    background-origin:border-box !important;background-clip:border-box !important}
+  .knob:hover .trk{stroke:var(--ink-faint)}
   /* Nothing the platform draws on text belongs on a value you are dragging:
      no selection highlight (the system accent colour, which is red on some
      Macs), no spelling underline, no tap highlight. Dragging across digits
@@ -234,7 +322,8 @@
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
     padding:0;cursor:pointer;display:block;color:var(--ink-faint-icon)}
-  .power:hover{opacity:.75}
+  .power:hover{color:var(--ink-dim)}
+  .power[aria-pressed="true"]:hover{filter:brightness(1.3)}
 
   /* The loop counter. Weyl is indexed by absolute position, so stepping
      this walks every chance and drift decision forward deterministically —
@@ -258,8 +347,13 @@
      only the button is styled here. It lights while its menu is open. */
   #gearwrap{position:relative;flex:none}
   #gear{color:var(--ink-faint-icon)}
-  #gear:hover{color:var(--ink-dim)}
+  #gear:hover,#dice:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
+
+  /* ---------- Randomize ----------
+     The dice, left of the gear, drawn like it. A click is a new pattern. */
+  #dice{color:var(--ink-faint-icon)}
+  #dice svg{width:100%;height:100%;display:block}
 
   
 
@@ -355,7 +449,7 @@
   #hdr{height:16px;flex:none;display:flex;align-items:center;gap:10px;padding:0 4px}
   #brand{font-size:var(--brand);font-weight:700;letter-spacing:var(--track-brand);color:var(--ink);
     white-space:nowrap}
-  #hdr #gear{width:13px;height:13px}
+  #hdr #gear,#hdr #dice{width:13px;height:13px}
 
   /* ---------- sequence ---------- */
   #seq{height:158px;flex:none}
@@ -522,11 +616,11 @@
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
   /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
-     the same floors renderSequence gives a quiet note. The dashes, not the
-     dimness, are what say "muted". */
-  .note.muted{background:none !important;background-image:none !important}
-  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+     the same floors renderSequence gives a quiet note. */
+  /* Drawn by seabed's muted-step rule (core.css): brackets and dashes in
+     --mc. The brackets and dashes, not the dimness, say "muted". */
+  .note.a.muted{--mc:var(--anchor);opacity:.537 !important}
+  .note.m.muted{--mc:var(--move);box-shadow:none !important;
     opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.
@@ -552,21 +646,12 @@
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
      lost the whole effect. inset:-1px so it covers the note's own border. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change: a standing compositor layer per note lagged Shoal's
-       window; the animation promotes a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note.a::after{border-color:var(--anchor-lit);background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  .note.m::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .note.lit::after{animation:sb-flare-a var(--fade,180ms) ease-out forwards}
-  /* Anyone who has asked not to see motion keeps a flat highlight. */
-  @media (prefers-reduced-motion:reduce){
-    .note.lit::after{animation:none;opacity:1}
-  }
+  /* The flare itself (overlay, halo, animation) is seabed's (core.css). A
+     note says which colours it flares in: */
+  .note.a{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
+  .note.m{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
   .note{position:absolute;top:var(--nt,2px);height:var(--nh,auto);
     bottom:var(--nb,2px);border-radius:var(--radius-part)}
   /* --nt/--nh are set per lane by snapLanes, in CSS pixels chosen so the note's
@@ -574,24 +659,11 @@
      height wins and `bottom` is ignored; the fallbacks keep the old top/bottom
      behaviour if the script has not run. */
   .lane.snapped .note{bottom:auto}
-  /* Octave Jump: the note keeps its row -- its place in the contour, which is
-     the one thing every row is allowed to mean -- and says how far it was thrown
-     in words, right on the note. Giving the jumps rows of their own was the bug:
-     one +8ve row collected low, mid and high alike, so a single row played a
-     different note on every step.
-     A bar on the edge it travelled toward carries the direction at a glance and
-     is the same weight whichever way and however far -- the number carries the
-     distance. The note pads by the bar's width on that side so the digits sit
-     centred in the space left over rather than nudged off-centre by the bar. */
-  .note.jumped{display:flex;align-items:center;justify-content:center;
-    /* A pixel under the label size (Brian, 2026-12-10, in two half-pixel
-       steps): what seats the digit inside the note. */
-    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
-    overflow:hidden;white-space:nowrap;font-weight:600}
-  /* the hatch is what says "Movement"; under a number it just makes it muddy */
-  .note.m.jumped{color:var(--move);background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
-  .note.m.jup, .note.m.jup2{box-shadow:inset 0  2px 0 var(--move); padding-top:2px}
-  .note.m.jdn, .note.m.jdn2{box-shadow:inset 0 -2px 0 var(--move); padding-bottom:2px}
+  /* Octave Jump: the bar and digit (and their flare) are seabed's
+     .note.jumped/.jup/.jdn (core.css), so another product can throw notes the
+     same way. Swell's part: a thrown note keeps the voice's flat fill (the
+     hatch muddied the digit). */
+  .note.m.jumped{background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
@@ -716,6 +788,9 @@
     <div id="brand">SWELL</div>
     <div class="clabel">Duophonic note generator</div>
     <div class="spacer"></div>
+    <button id="dice" class="power" aria-label="Randomize" title="Randomize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="1.6"
+        width="12.8" height="12.8" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.15"/>
+        <circle cx="5" cy="5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="11" cy="11" r="1.25" fill="currentColor"/></svg></button>
 <div id="gearwrap"><button id="gear" class="power" aria-label="Settings" aria-haspopup="menu"
         aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
         stroke-width="1.15" stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2
@@ -1443,9 +1518,12 @@ const Seabed = (() => {
      opened on its own (a preview) never gets the call and shows no line. */
   function showVersion(text){ version = String(text || ""); }
 
-  function settingsMenu(gear, send, sections){
-    gearBtn = gear;
+  function settingsMenu(gear, send, sections, opts){
+    // `opts.version: false` leaves the version line off: the Randomize menu
+    // uses this same helper and has no business showing it.
+    const withVersion = !(opts && opts.version === false);
     const open = () => {
+      gearBtn = gear;   // whichever button opened the menu gets its answer
       picks = [];
       const wire = list => list.map(it => {
         if (it === "-") return { sep: 1 };
@@ -1459,7 +1537,7 @@ const Seabed = (() => {
         return o;
       });
       const items = wire(typeof sections === "function" ? sections() : sections);
-      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      if (version && withVersion){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
       // Just under the gear, its left edge on the gear's, in the page's own
       // pixels -- which are the web view's points, scaled or not, because the
       // plugin is scaled with a transform and this rect includes it.
@@ -1472,6 +1550,18 @@ const Seabed = (() => {
     // the plugin only after WebKit has passed it to the page, so the release
     // was already waiting when the menu appeared, and the menu took it as a
     // release over nothing and closed at once. Return and Space click too.
+    //
+    // `opts.secondary: true` opens it on a right-click (or Control-click)
+    // instead, and leaves the plain click to the caller. Same reason it waits
+    // for the release: the menu opens on the button coming UP, not on the
+    // contextmenu event, which WebKit fires on the press.
+    if (opts && opts.secondary){
+      gear.addEventListener("contextmenu", e => e.preventDefault());
+      gear.addEventListener("mouseup", e => {
+        if (e.button === 2 || (e.button === 0 && e.ctrlKey)){ e.preventDefault(); open(); }
+      });
+      return;
+    }
     gear.addEventListener("click", e => { e.preventDefault(); open(); });
   }
 
@@ -1488,6 +1578,227 @@ const Seabed = (() => {
   function choiceItems(options, current, set){
     return options.map(([title, value, tip]) => ({
       title, tip, checked: value === current, pick: () => set(value) }));
+  }
+
+
+  /* ---- Randomize: one multi-dimensional Weyl walk. ---------------------
+     Each press of Randomize is one point of a Kronecker sequence, the
+     many-dimensional form of the Weyl walk in weyl.h: one coordinate per
+     randomized parameter, each with its own irrational slope.
+
+       u[n][j] = frac(s[j] + n * alpha[j]),  alpha[j] = frac(sqrt(m[j]))
+
+     The m[j] are square-free and all different, so no slope is a rational
+     mix of the others: no two parameters rise and fall together (weyl.h's own
+     rule, for every pair at once). Why not random numbers: dice can land on
+     the same face twice; a Weyl walk turns a dial by an irrational amount
+     each press, so it never lands on the same spot twice and fills the dial
+     evenly. Two presses in a row never give two near-identical patterns, and
+     a few presses visit each knob's whole range.
+
+     Why not the textbook R_d slopes (powers of 1/phi_d): with eleven or more
+     dimensions most of them sit just under 1, so each press moved most knobs
+     by a few percent -- even over a hundred presses, and dull on every one.
+     Here each slope is kept only if it is far from 0 and from every fraction
+     with a denominator up to 6 (quality q*|q*alpha - p| >= 0.25; the golden
+     ratio scores 0.38), so every knob moves a long way on every press and
+     no knob settles into a short cycle.
+
+     The walk is fixed by the product's list of dimensions, the instance's
+     seed (s) and the press count (n), all saved with the project, so a
+     project reopened and pressed again continues where it left off. Include
+     only decides which coordinates are APPLIED; it never changes the walk.
+
+     A dimension is { id, group, lo, hi, int?, weights?, map?, varyMap?, vary? }:
+       lo..hi   the musical range a full Randomize lands in
+       int      round to whole numbers (pattern numbers, velocities, percents)
+       weights  [[value, weight], ...] instead of lo..hi (Swell's Octaves)
+       map      (u, state) => value, for a range that depends on another
+                parameter (Shoal's Hits are a share of Length); varyMap is
+                its Vary
+       vary     false: Vary leaves it alone (pattern tables have no "near")
+       also     more ids set to the same value
+       set, n   (us, state) => { id: value, ... } from n walk coordinates
+     A dimension with weights is left alone by Vary: those are the sparse,
+     structural ones (Octaves, Shift, Speed, Swing). */
+  /* The shortest a playhead flare may fade, in ms, in both products: a note
+     fades over its length but never faster than this (Brian, 2026-12-15:
+     Shoal's old fixed 260ms flash looked best). */
+  const FADE_MIN = 260;
+  /* How brightly a note flares, from its velocity 0..1: a quiet note glows
+     faintly, a loud one flashes. One curve for every product (--lit). */
+  const flareLevel = v01 => 0.35 + 0.65 * Math.max(0, Math.min(1, v01));
+  /* A thrown note's classes and digit (core.css .note.jumped): j octaves,
+     signed. Which way is the bar; the digit is only how far. */
+  const jumpClass = j => j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
+  const jumpLabel = j => j === 0 ? "" : String(Math.abs(j));
+  /* Randomize tables both products share (Brian, 2026-12-15).
+     Shift: 0 most presses, a step either way now and then, two rarely.
+     Swing (percent, 100 = half a step late): 0 straight two presses in 3;
+     33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%); 100 dotted
+     (3:1, MPC 75%). */
+  const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+  const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+  const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
+  const RAND_COUNT_MAX = (1 << 20) - 1;
+  const VARY = 0.15;                 // Vary moves up to 15% of the range each way
+  const SLOPE_QUALITY = 0.25;
+  let slopeList = [];
+  const squareFree = m => { for (let p = 2; p * p <= m; p++) if (m % (p * p) === 0) return false; return true; };
+  function slopeQuality(a){
+    let s = 1;
+    for (let q = 1; q <= 6; q++){ const x = q * a; s = Math.min(s, q * Math.abs(x - Math.round(x))); }
+    return s;
+  }
+  /* The first d slopes, in a fixed order (2, 3, 21, 29, 31, 53, ...): the
+     order is part of the walk, so it never changes. */
+  function randSlopes(d){
+    for (let m = slopeList.length ? slopeList[slopeList.length - 1].m + 1 : 2; slopeList.length < d; m++){
+      if (!squareFree(m)) continue;
+      const r = Math.sqrt(m), a = r - Math.floor(r);
+      if (slopeQuality(a) >= SLOPE_QUALITY) slopeList.push({ m, a });
+    }
+    return slopeList.slice(0, d).map(x => x.a);
+  }
+  const randSlopeRoots = d => { randSlopes(d); return slopeList.slice(0, d).map(x => x.m); };
+  const frac = v => v - Math.floor(v);
+  /* The point for press n: one 0..1 value per dimension. The seed sets each
+     coordinate's starting offset along its own slope, so two instances never
+     walk the same path. */
+  function randPoint(d, seed, n){
+    const a = randSlopes(d), s01 = seed / RAND_SEEDS, out = [];
+    for (let j = 0; j < d; j++) out.push(frac(s01 * (j + 1) * WEYL_B + s01 + n * a[j]));
+    return out;
+  }
+  const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  /* A value from [[value, weight], ...] for u in [0, 1). */
+  const randPick = (weights, u) => randFull({ weights }, u);
+  function randFull(dim, u, state){
+    if (dim.map) return dim.map(u, state);
+    if (dim.weights){
+      const total = dim.weights.reduce((t, w) => t + w[1], 0);
+      let acc = 0;
+      for (const [value, w] of dim.weights){ acc += w / total; if (u < acc) return value; }
+      return dim.weights[dim.weights.length - 1][0];
+    }
+    if (dim.int) return clampTo(Math.floor(dim.lo + u * (dim.hi - dim.lo + 1)), dim.lo, dim.hi);
+    return dim.lo + u * (dim.hi - dim.lo);
+  }
+  /* Vary: a step around the value you have, 15% of the musical range each
+     way at most, kept inside the musical range or where you already were. */
+  function randVary(dim, u, cur){
+    const lo = Math.min(dim.lo, cur), hi = Math.max(dim.hi, cur);
+    let v = cur + (u - 0.5) * 2 * VARY * (dim.hi - dim.lo);
+    if (dim.int) v = Math.round(v);
+    return clampTo(v, lo, hi);
+  }
+  /* The values press n sets: { id: value } for every dimension whose group
+     is in `include` (a set of group names). `mode` is "full" or "vary";
+     `state` is the page's current values, by id. */
+  function randomizeValues(dims, seed, n, include, mode, state){
+    const width = dim => dim.n || 1;
+    const u = randPoint(dims.reduce((t, d) => t + width(d), 0), seed, n), out = {};
+    let at = 0;
+    dims.forEach(dim => {
+      const j = at; at += width(dim);
+      if (!include.has(dim.group)) return;
+      // set: a dimension that moves several ids at once from n coordinates
+      // (Shoal's Swing: one value, on half the lanes). Full presses only.
+      if (dim.set){
+        if (mode !== "vary") Object.assign(out, dim.set(u.slice(j, j + width(dim)), state));
+        return;
+      }
+      if (mode === "vary"){
+        if (dim.vary === false || dim.weights) return;
+        out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
+      } else {
+        out[dim.id] = randFull(dim, u[j], state);
+      }
+      // also: more ids that take the same value (Shoal's Swing, one feel for
+      // every lane rather than eight swings fighting each other).
+      if (dim.also && out[dim.id] !== undefined) dim.also.forEach(id => { out[id] = out[dim.id]; });
+    });
+    return out;
+  }
+  /* A seed for an instance that has none yet: from the system's generator,
+     once. Everything after it is the walk. */
+  function randNewSeed(){
+    let r = 0;
+    if (typeof crypto !== "undefined" && crypto.getRandomValues){
+      const b = new Uint32Array(1); crypto.getRandomValues(b); r = b[0];
+    } else r = Math.floor(Math.random() * 0xFFFFFFFF);
+    return 1 + (r % (RAND_SEEDS - 1));
+  }
+
+  /* The Randomize button: the dice in the header. A click is one press of
+     Randomize. With menu: true it opens its own native menu instead (Brian
+     chose that on 2026-12-14, then on 2026-12-15 chose the plain click; the
+     menu is kept for later). The product passes:
+       dims       its dimensions, in a FIXED order (the order is the walk)
+       groups     [[name, bit], ...] for the Include submenu, in panel order
+       ids        { seed, count, include }: the hidden parameters that save
+                  the walk with the project
+       get(id)    the page's current value
+       apply(vals) set { id: value } as one gesture per parameter
+       send       the bridge's send
+     Undo keeps the values before each press, for this session (the editor
+     is parked, not destroyed, so it survives closing the window). */
+  function randomizeMenu(button, send, p){
+    const undo = [];
+    const UNDO_MAX = 32;
+    const includeSet = () => {
+      const mask = Math.round(p.get(p.ids.include));
+      return new Set(p.groups.filter(([, bit]) => mask & (1 << bit)).map(([name]) => name));
+    };
+    // Every value the page holds, by id: a dimension may read another
+    // parameter (Shoal's Hits read Length).
+    const current = () => new Proxy({}, { get: (_, k) => p.get(Number(k)) });
+    function press(mode){
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const state = current();
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, state);
+      const before = {};
+      Object.keys(vals).forEach(id => { before[id] = state[id]; });
+      before[p.ids.count] = p.get(p.ids.count);
+      undo.push(before);
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n;
+      p.apply(Object.assign(sets, vals));
+    }
+    function back(){
+      const before = undo.pop();
+      if (before) p.apply(before);
+    }
+    function toggle(bit){
+      const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
+      p.apply({ [p.ids.include]: mask });
+    }
+    // One click, one new pattern (Brian, 2026-12-15). The menu (Vary, Undo,
+    // Include) opens on a right-click (Brian, 2026-12-15, later), so the
+    // plain click never waits on it. menu: false leaves it out altogether.
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      if (!e.ctrlKey) press("full");
+    });
+    if (!p.menu) return { press, back, undoDepth: () => undo.length };
+    settingsMenu(button, send, () => {
+      const mask = Math.round(p.get(p.ids.include));
+      const none = !p.groups.some(([, bit]) => mask & (1 << bit));
+      return [
+        { title: "Randomize", disabled: none, pick: () => press("full"),
+          tip: "A new pattern from the included panels" },
+        { title: "Vary", disabled: none, pick: () => press("vary"),
+          tip: "Nudge the included knobs a little from where they are" },
+        { title: "Undo", disabled: undo.length === 0, pick: back },
+        "-",
+        { title: "Include", sub: p.groups.map(([name, bit]) => ({
+            title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+      ];
+    }, { version: false, secondary: true });
+    return { press, back, undoDepth: () => undo.length };
   }
 
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
@@ -1508,6 +1819,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -1520,11 +1832,16 @@ const Seabed = (() => {
    answer for a laptop screen; Shoal grew a fourteen-step ladder down to 50%
    and Swell never saw it. Same control, one definition. */
 Seabed.Size = (() => {
-  /* 50 and 75 were unreadable, and past 200 the window is larger than the
-     screens these run on. The ladder is what a person would actually pick. */
-  const LADDER = [90, 100, 110, 125, 133, 150, 175, 200];
+  /* The menu counts from the size a new window opens at, not from the
+     960-wide design: 100% here is a scale of UNIT (seabed::DEFAULT_SCALE in
+     window.h; keep the two the same). The scale sent to the plugin and the
+     one fit() reports stay relative to the design, so only the names move. */
+  const UNIT = 1.25;
+  /* 50 and 75 were unreadable, and past 175 (of the new 100%) the window is
+     larger than the screens these run on. */
+  const LADDER = [90, 100, 110, 125, 133, 150, 175];
 
-  /* send: given a scale (1 = 100%), asks the plugin to ask the HOST for a
+  /* send: given a scale (1 = the design size, UNIT = 100%), asks the plugin to ask the HOST for a
      window -- the host owns the window and may say no, so nothing here
      resizes anything directly.
 
@@ -1539,21 +1856,24 @@ Seabed.Size = (() => {
      scale it actually has, and a value that is not one of the steps shows as
      its own checked entry, greyed, above the ladder, rather than rounded
      away. */
+  /* startPct and set() take the scale x 100, as fit() has it; the menu shows
+     that over UNIT. */
   function build(send, startPct){
-    let now = Math.round(startPct || 100);
-    const set = pct => { now = Math.round(pct); };
+    const label = pct => Math.round(pct / UNIT);
+    let now = label(startPct || UNIT * 100);
+    const set = pct => { now = label(pct); };
     const items = () => {
       const list = [];
       if (LADDER.indexOf(now) < 0)
         list.push({ title: now + "%", checked: true, disabled: true }, "-");
       LADDER.forEach(pct => list.push({
-        title: pct + "%", checked: pct === now, pick: () => send(pct / 100) }));
+        title: pct + "%", checked: pct === now, pick: () => send(pct / 100 * UNIT) }));
       return list;
     };
     return { set, items };
   }
 
-  return { LADDER, build };
+  return { LADDER, UNIT, build };
 })();
 
 /* ---- Swell: ui-product.js ---- */
@@ -1571,7 +1891,8 @@ const P = {
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
-  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -1604,7 +1925,10 @@ const PARAMS = [
   {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
   {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
   {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
-  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
+  {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
+  {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
+  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -1920,7 +2244,9 @@ function buildSequence(){
       let cut = 100, grid = 100;
       for (let c = s + 1; c < COLS; c++){
         const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
-        if (!nx || nx.muted) continue;
+        // A muted hit ends the note too: a mute is a rest you can hear, not a
+        // note held through (Brian, 2026-12-15).
+        if (!nx) continue;
         cut = (c + nudgeAt(c)) * (100 / COLS);
         grid = c * (100 / COLS);     // the same, on the grid (waveNextGrid)
         break;
@@ -1993,7 +2319,9 @@ function drawPlayhead(){
     // Set the decay only on the transition into lit, so a note re-lighting on
     // the next pass restarts its animation rather than resuming a finished one.
     if (on && !n.classList.contains("lit"))
-      n.style.setProperty("--fade", Math.round(stepMillis() * (end - from)) + "ms");
+      // Never under FADE_MIN (Brian, 2026-12-15): a short note at a fast rate
+      // blinked. Shoal uses the same floor, so a step looks the same in both.
+      n.style.setProperty("--fade", Math.round(Math.max(Seabed.FADE_MIN, stepMillis() * (end - from))) + "ms");
     n.classList.toggle("lit", on);
   });
 }
@@ -2048,14 +2376,8 @@ function ladderRow(e){
   return 2 - e.tone;                 // slot 0 sits lowest, as in the thumbnail
 }
 // Octave Jump reads as a mark ON the note, never as a row of its own.
-function jumpClass(j){
-  return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
-}
-/* The distance only: which way it went is the bar on the note's edge
-   (Brian, 2026-12-10). */
-function jumpLabel(j){
-  return j === 0 ? "" : String(Math.abs(j));
-}
+// The bar and digit are seabed's (Seabed.jumpClass / jumpLabel, core.css).
+const { jumpClass, jumpLabel } = Seabed;
 
 // One line per step, at exactly the position a note on that step will take.
 function gridLines(){
@@ -2165,10 +2487,9 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
-  // Only a SOUNDING note cuts. A muted note plays nothing in the engine, so it
-  // cannot end the note before it; counting it here cut notes short in front
-  // of every mute. Each note, sounding or not, is drawn up to
-  // the next sounding note after it.
+  // On the Anchor line only a SOUNDING note cuts. A Waves note ends at its
+  // figure's next hit, muted or not (cutAt; Brian, 2026-12-15): a mute is a
+  // rest you can hear.
   //
   //
   // The Anchor is one line: a note ends where its next sounding note starts.
@@ -2271,6 +2592,11 @@ function renderSequence(){
     // what a half-length note is drawn at, so that one is still exactly square.
     n.style.width = "calc(round(var(--cellw, 1px) * " + ((left + drawnW) / w).toFixed(5)
       + ", var(--dev, 1px)) - round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) - var(--hair, 1px))";
+    // A half-step note is a SQUARE, exactly the height it is drawn at (Brian,
+    // 2026-12-15). Half a cell less the hairline came out a device pixel or
+    // two narrower than tall once rows snapped to whole pixels. It ends inside
+    // its cell, not on a line, so nothing it meets moves.
+    if (e.slots === 1 && Math.abs(drawnW - unitW * 0.5) < 1e-6) n.style.width = "var(--nh)";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -2319,7 +2645,7 @@ function renderSequence(){
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
-    n.style.setProperty("--lit", (0.35 + 0.65 * vel01).toFixed(3));
+    n.style.setProperty("--lit", Seabed.flareLevel(vel01).toFixed(3));
     // A muted step is drawn where it would have been, as an outline. The note
     // has not gone anywhere -- Mutes took it out of the sound, not out of the
     // pattern -- and showing the hole in place is what keeps the figure legible
@@ -2331,7 +2657,7 @@ function renderSequence(){
   // Now the notes are laid out, so their real width is known: label the jumps
   // that have room and leave the rest to their edge bar.
   jumpText.forEach(([n, txt]) => {
-    if (n.getBoundingClientRect().width >= 13) n.textContent = txt;
+    if (n.getBoundingClientRect().width >= 13){ n.textContent = txt; n.dataset.label = txt; }
   });
 
   drawPlayhead();
@@ -3059,6 +3385,50 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
+
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Shoal; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Sequence Length (grid timing),
+   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   amount (0..40% here, so +/-18), which leaves it room both ways without
+   clipping at 127 or going near silent. */
+/* Shift and Swing tables are seabed's, shared with Shoal. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;
+const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
+                     ["Range", 4], ["Feel", 5]];
+const RAND_DIMS = [
+  { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 0.4,  hi: 1 },     // Hits, 40..100% of Length
+  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 0.25 },
+  { id: P.VELOCITY,       group: "Notes",  lo: 70,   hi: 105, int: true },
+  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.NOTE_LENGTH,    group: "Notes",  lo: 0.5,  hi: 2 },
+  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
+  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.12 },   // capped at 12% (Brian, 2026-12-15: subtler)
+  // Added 2026-12-15 (Brian): Shift and Swing, sparingly. Shift stays put
+  // about 9 presses in 10 and only ever moves a step or two; Swing picks
+  // from four feels that are known to work (see RAND_SWING).
+  { id: P.SHIFT_ANCHOR,   group: "Anchor", weights: RAND_SHIFT },
+  { id: P.SHIFT_HIGH,     group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+];
+Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
+  ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
 
 buildPickers();
 

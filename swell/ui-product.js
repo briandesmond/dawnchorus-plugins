@@ -12,7 +12,8 @@ const P = {
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
-  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -45,7 +46,10 @@ const PARAMS = [
   {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
   {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
   {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
-  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
+  {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
+  {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
+  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -361,7 +365,9 @@ function buildSequence(){
       let cut = 100, grid = 100;
       for (let c = s + 1; c < COLS; c++){
         const nx = waveAt(wrapStep(c - rot - shiftRow[t], COLS));
-        if (!nx || nx.muted) continue;
+        // A muted hit ends the note too: a mute is a rest you can hear, not a
+        // note held through (Brian, 2026-12-15).
+        if (!nx) continue;
         cut = (c + nudgeAt(c)) * (100 / COLS);
         grid = c * (100 / COLS);     // the same, on the grid (waveNextGrid)
         break;
@@ -434,7 +440,9 @@ function drawPlayhead(){
     // Set the decay only on the transition into lit, so a note re-lighting on
     // the next pass restarts its animation rather than resuming a finished one.
     if (on && !n.classList.contains("lit"))
-      n.style.setProperty("--fade", Math.round(stepMillis() * (end - from)) + "ms");
+      // Never under FADE_MIN (Brian, 2026-12-15): a short note at a fast rate
+      // blinked. Shoal uses the same floor, so a step looks the same in both.
+      n.style.setProperty("--fade", Math.round(Math.max(Seabed.FADE_MIN, stepMillis() * (end - from))) + "ms");
     n.classList.toggle("lit", on);
   });
 }
@@ -489,14 +497,8 @@ function ladderRow(e){
   return 2 - e.tone;                 // slot 0 sits lowest, as in the thumbnail
 }
 // Octave Jump reads as a mark ON the note, never as a row of its own.
-function jumpClass(j){
-  return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
-}
-/* The distance only: which way it went is the bar on the note's edge
-   (Brian, 2026-12-10). */
-function jumpLabel(j){
-  return j === 0 ? "" : String(Math.abs(j));
-}
+// The bar and digit are seabed's (Seabed.jumpClass / jumpLabel, core.css).
+const { jumpClass, jumpLabel } = Seabed;
 
 // One line per step, at exactly the position a note on that step will take.
 function gridLines(){
@@ -606,10 +608,9 @@ function renderSequence(){
   // Length up would show a growing note that the engine never plays.
   const leftOf = e => (e.step + e.slot / e.slots) * w + e.nudge * (w / e.slots);
   const nextOn = new Map();
-  // Only a SOUNDING note cuts. A muted note plays nothing in the engine, so it
-  // cannot end the note before it; counting it here cut notes short in front
-  // of every mute. Each note, sounding or not, is drawn up to
-  // the next sounding note after it.
+  // On the Anchor line only a SOUNDING note cuts. A Waves note ends at its
+  // figure's next hit, muted or not (cutAt; Brian, 2026-12-15): a mute is a
+  // rest you can hear.
   //
   //
   // The Anchor is one line: a note ends where its next sounding note starts.
@@ -712,6 +713,11 @@ function renderSequence(){
     // what a half-length note is drawn at, so that one is still exactly square.
     n.style.width = "calc(round(var(--cellw, 1px) * " + ((left + drawnW) / w).toFixed(5)
       + ", var(--dev, 1px)) - round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) - var(--hair, 1px))";
+    // A half-step note is a SQUARE, exactly the height it is drawn at (Brian,
+    // 2026-12-15). Half a cell less the hairline came out a device pixel or
+    // two narrower than tall once rows snapped to whole pixels. It ends inside
+    // its cell, not on a line, so nothing it meets moves.
+    if (e.slots === 1 && Math.abs(drawnW - unitW * 0.5) < 1e-6) n.style.width = "var(--nh)";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -760,7 +766,7 @@ function renderSequence(){
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
-    n.style.setProperty("--lit", (0.35 + 0.65 * vel01).toFixed(3));
+    n.style.setProperty("--lit", Seabed.flareLevel(vel01).toFixed(3));
     // A muted step is drawn where it would have been, as an outline. The note
     // has not gone anywhere -- Mutes took it out of the sound, not out of the
     // pattern -- and showing the hole in place is what keeps the figure legible
@@ -772,7 +778,7 @@ function renderSequence(){
   // Now the notes are laid out, so their real width is known: label the jumps
   // that have room and leave the rest to their edge bar.
   jumpText.forEach(([n, txt]) => {
-    if (n.getBoundingClientRect().width >= 13) n.textContent = txt;
+    if (n.getBoundingClientRect().width >= 13){ n.textContent = txt; n.dataset.label = txt; }
   });
 
   drawPlayhead();
@@ -1500,6 +1506,50 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
+
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Shoal; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Sequence Length (grid timing),
+   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   amount (0..40% here, so +/-18), which leaves it room both ways without
+   clipping at 127 or going near silent. */
+/* Shift and Swing tables are seabed's, shared with Shoal. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;
+const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
+                     ["Range", 4], ["Feel", 5]];
+const RAND_DIMS = [
+  { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 0.4,  hi: 1 },     // Hits, 40..100% of Length
+  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 0.25 },
+  { id: P.VELOCITY,       group: "Notes",  lo: 70,   hi: 105, int: true },
+  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.NOTE_LENGTH,    group: "Notes",  lo: 0.5,  hi: 2 },
+  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
+  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.12 },   // capped at 12% (Brian, 2026-12-15: subtler)
+  // Added 2026-12-15 (Brian): Shift and Swing, sparingly. Shift stays put
+  // about 9 presses in 10 and only ever moves a step or two; Swing picks
+  // from four feels that are known to work (see RAND_SWING).
+  { id: P.SHIFT_ANCHOR,   group: "Anchor", weights: RAND_SHIFT },
+  { id: P.SHIFT_HIGH,     group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+];
+Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
+  ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
 
 buildPickers();
 

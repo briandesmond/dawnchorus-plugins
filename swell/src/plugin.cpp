@@ -451,7 +451,10 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
       static_cast<ParamID>(paramIndex) == ParamID::REROLL_PER_LOOP ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
-      static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
+      static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE ||
+      static_cast<ParamID>(paramIndex) == ParamID::RAND_SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::RAND_COUNT ||
+      static_cast<ParamID>(paramIndex) == ParamID::RAND_INCLUDE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
     info->flags |= CLAP_PARAM_IS_HIDDEN;
   }
@@ -889,6 +892,17 @@ bool SwellPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
     const double span = info.maxValue - info.minValue + 1.0;
     Values next = currentValues();
     next[seed] = info.minValue + std::fmod(next[seed] - info.minValue + 1.0, span);
+    // And the copy's Randomize walks its own path: a new seed is picked on
+    // its first press.
+    next[static_cast<size_t>(ParamID::RAND_SEED)]  = 0.0;
+    next[static_cast<size_t>(ParamID::RAND_COUNT)] = 0.0;
+    applyFromMain(next, false);
+  } else if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
+    // A preset saved from another Swell would otherwise walk the same
+    // Randomize path as the one it came from.
+    Values next = currentValues();
+    next[static_cast<size_t>(ParamID::RAND_SEED)]  = 0.0;
+    next[static_cast<size_t>(ParamID::RAND_COUNT)] = 0.0;
     applyFromMain(next, false);
   }
   notifyHostParamValues();

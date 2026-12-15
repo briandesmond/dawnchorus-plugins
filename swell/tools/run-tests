@@ -53,6 +53,7 @@ add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
 add fuzz    "ten minutes of random knobs and transport: no hung notes"
 add cpu     "the busiest setting stays inside its CPU budget"
 add resize  "any window size: fits, centred, settles, same however reached"
+add hover   "every control lights up on hover and shows the right cursor"
 add snap    "the editor looks as approved (ask before accepting new pictures)"
 add banks   "preset banks are distinct and downbeat-anchored"
 add blk     "no event is scheduled past its buffer"
@@ -66,6 +67,12 @@ pass=0; fail=0; failed=""
 AUDIT=0
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal" || AUDIT=1
 "$R/../seabed/tools/parity" || AUDIT=1
+# Randomize's walk: repeatable, in range, never two near-identical presses.
+if command -v node >/dev/null 2>&1; then
+  if node "$R/../seabed/tools/randomize.js" > out.randomize 2>&1; then
+    echo "  OK    Randomize: repeatable, in range, every knob moves, evenly spread"
+  else echo "  FAIL  Randomize's walk (see out.randomize)"; AUDIT=1; fi
+fi
 # The shared queue every count control uses: nested, even, downbeat-safe.
 if c++ -std=c++17 -O1 -o queue "$R/../seabed/tools/queue.cpp" -I"$R/../seabed/include" 2>/dev/null; then
   ./queue > out.queue; q=$?

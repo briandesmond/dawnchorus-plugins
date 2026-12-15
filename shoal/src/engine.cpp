@@ -155,7 +155,7 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
   const int nMute = shareOf(ln.mutes, k);
   auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
-  if (muted(ord)) return h;
+  if (muted(ord)) { h.rest = true; h.pos = pos; return h; }
 
   // Accent, Ghosts and Flam all ask the same question -- how many of the k
   // hits, and which -- and are all answered by the shared nested queue
@@ -190,14 +190,19 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
 
   // Flam: a DOUBLE, never a burst.
   //
-  // WHICH hits flam is the shared nested queue from the downbeat -- the same
-  // chooser as Accent, so "3 of 8" means three evenly spread hits double.
+  // WHICH hits flam is the shared nested queue -- the same chooser as Accent,
+  // so "3 of 8" means three evenly spread hits double -- started on hit 2.
   //
   // WHERE the second attack lands is the Timing knob, exactly: 15% to 50% of
   // the step. It was a centre that a Weyl walk spread +/-15%, so a flam at 50%
   // split off-centre and the readout lied (Brian, 2026-12-10).
-  // Flam starts on the downbeat like Accent, so flams land on strong hits.
-  const bool flam = seabed::nestedTake(shareOf(ln.repeats, k), k, ord, 0,
+  // Flam starts on hit 2 (rotation k-1), not on the downbeat (Brian,
+  // 2026-12-15): from hit 1, every lane with any Flam flammed its downbeat,
+  // so a randomized kit opened with every drum doubled. From hit 2 the same
+  // spread lands between the others: 2 of 8 flams hits 2 and 6, while Accent
+  // takes 1 and 5 and Mutes/Ghosts 4 and 8, so below 50% a flam never shares
+  // a hit with any of them.
+  const bool flam = seabed::nestedTake(shareOf(ln.repeats, k), k, ord, k - 1,
                                        [](int) { return true; });
   double split = 0.0;
   if (flam) {
@@ -257,6 +262,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // little ahead). A drum is a one-shot and the instrument owns the decay, so
   // the gate is short.
   const Hit h = hitAt(lane, s.step, gridStep, stepSamples);
+  // A muted hit plays nothing, but the page lights it as the playhead passes,
+  // as Swell lights its muted notes (Brian, 2026-12-15). Reported, not played.
+  if (h.rest) { s.firePos = h.pos; s.fireSeq++; }
   if (h.hit) {
     s.firePos = h.pos;
     s.fireSeq++;

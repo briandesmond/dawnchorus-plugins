@@ -149,8 +149,8 @@ struct Gui {
   SwellBridge*  bridge  = nil;
   NSTimer*       timer   = nil;
   // The size the host last asked for, which is what get_size has to answer.
-  uint32_t       w       = gui::WIDTH;
-  uint32_t       h       = gui::HEIGHT;
+  uint32_t       w       = gui::OPEN_WIDTH;
+  uint32_t       h       = gui::OPEN_HEIGHT;
   bool           loaded  = false;
   // The host's container and its window, painted the interface's ground
   // while the editor is in them (see paintHost). Weak: they are the host's.

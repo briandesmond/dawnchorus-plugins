@@ -424,8 +424,8 @@ void Arpeggiator::stepSequencer() {
 
   // How long a Waves note may ring is decided in its own FIGURE, not by
   // whatever happens to play next. Each row's notes are the figure at that
-  // row's Shift; the note ends, as it always has, where that figure plays its
-  // next note -- in any row -- and then it moves with its row. So:
+  // row's Shift; the note ends where that figure has its next hit -- in any
+  // row, sounding or muted -- and then it moves with its row. So:
   //   - every Shift equal: each note ends where the next one starts, exactly
   //     the one line Swell always played, strictly duophonic;
   //   - one row shifted: the other rows' notes end where they always ended,
@@ -449,8 +449,11 @@ void Arpeggiator::stepSequencer() {
     const int shiftHere = effRotate + rowShift[std::clamp(waveSlots[i], 0, 2)];
     for (int d = 1; d <= patternLength; d++) {
       const int c2 = (currentStep + d) % patternLength;
+      // Mutes 0: a MUTED hit ends the note as well. A mute is a rest you can
+      // hear; at a long Length the note before it used to play straight
+      // through it (Brian, 2026-12-15).
       movement.collectMovement(movementShape, c2, patternLength, movementDensity,
-                               shiftHere, movementPool, movementMutes, waveOctave,
+                               shiftHere, movementPool, 0.0f, waveOctave,
                                0, 0, scratchProbe);
       if (scratchProbe.empty()) continue;
       waveNextStart[i] = d * samplesPerStep + delayAt(c2);

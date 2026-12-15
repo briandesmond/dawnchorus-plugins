@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <seabed/window.h>
 
 namespace Shoal {
 
@@ -20,6 +21,10 @@ constexpr uint32_t WIDTH  = 960;
 // and nothing was given up for it -- so the bottom lane hung 11px below the
 // panel it lives in. The grid cell stays square at 23px; the window absorbs it.
 constexpr uint32_t HEIGHT = 421;
+// The size a new window opens at: the design size at seabed::DEFAULT_SCALE,
+// which the Size menu calls 100%.
+constexpr uint32_t OPEN_WIDTH  = seabed::openSize(WIDTH);
+constexpr uint32_t OPEN_HEIGHT = seabed::openSize(HEIGHT);
 
 Gui* create(ShoalPlugin* owner);
 void destroy(Gui* g);

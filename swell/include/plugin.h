@@ -247,8 +247,8 @@ private:
   Gui* parkedGui = nullptr;
   // The window size, kept here rather than in the view: it has to survive the
   // window being closed and reopened, and it is what get_size answers with.
-  uint32_t guiW = gui::WIDTH;
-  uint32_t guiH = gui::HEIGHT;
+  uint32_t guiW = gui::OPEN_WIDTH;
+  uint32_t guiH = gui::OPEN_HEIGHT;
   // The DESIGN height, which the picker layout can change: 4x3 banks need
   // 520, 4x2 need one 33px cell and its 8px gap less. Runtime rather than the
   // compile-time constant because it is now a setting, and every rule that
