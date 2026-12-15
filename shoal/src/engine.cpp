@@ -155,7 +155,7 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
   const int nMute = shareOf(ln.mutes, k);
   auto muted = [&](int o) { return seabed::nestedMuted(nMute, k, o); };
-  if (muted(ord)) return h;
+  if (muted(ord)) { h.rest = true; h.pos = pos; return h; }
 
   // Accent, Ghosts and Flam all ask the same question -- how many of the k
   // hits, and which -- and are all answered by the shared nested queue
@@ -262,6 +262,9 @@ void Engine::fireLaneStep(int lane, int32_t offset, double stepSamples,
   // little ahead). A drum is a one-shot and the instrument owns the decay, so
   // the gate is short.
   const Hit h = hitAt(lane, s.step, gridStep, stepSamples);
+  // A muted hit plays nothing, but the page lights it as the playhead passes,
+  // as Swell lights its muted notes (Brian, 2026-12-15). Reported, not played.
+  if (h.rest) { s.firePos = h.pos; s.fireSeq++; }
   if (h.hit) {
     s.firePos = h.pos;
     s.fireSeq++;

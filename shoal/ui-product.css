@@ -488,8 +488,10 @@
      the same frame does not, which is why the old code forced a reflow between
      them. */
 
-  .note.lit-a::after{animation:sb-flare-a 260ms ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b 260ms ease-out forwards}
+  /* Over the lane step (--fade, measured in the page), as a Swell note fades
+     over its length. */
+  .note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
 
 
   /* The column the engine is on right now, as Swell draws it: a wash, not a

@@ -100,10 +100,20 @@ const Shoal = {
   }
 };
 
+/* Muted hits come through here too: the engine reports them without playing
+   them, so a muted step lights as the playhead passes, as in Swell. */
 function lightNote(lane, pos){
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   if (!tr) return;
-  tr.querySelectorAll('.note[data-p="' + pos + '"]').forEach(n => {
+  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
+}
+/* The flare fades over the lane's own step, as a Swell note fades over its
+   length; measured from the marker, so it follows tempo, Rate and Speed. */
+const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
+function flare(list, lane){
+  const ms = Math.max(60, Math.min(1500, laneStepMs[lane] || 125));
+  list.forEach(n => {
+    n.style.setProperty("--fade", Math.round(ms) + "ms");
     // Restart the animation by ALTERNATING between two identical ones, rather
     // than removing the class and reading offsetWidth to force a reflow.
     //
@@ -122,6 +132,12 @@ function lightNote(lane, pos){
    each pass of the main Rate's. */
 const laneCol = new Array(8).fill(-1);
 function setLaneStep(lane, col){
+  if (col >= 0 && col !== laneCol[lane]){
+    const now = performance.now(), dt = now - laneStepAt[lane];
+    if (laneStepAt[lane] && dt > 8 && dt < 4000)
+      laneStepMs[lane] = laneStepMs[lane] ? laneStepMs[lane] * 0.7 + dt * 0.3 : dt;
+    laneStepAt[lane] = now;
+  } else if (col < 0) laneStepAt[lane] = 0;
   laneCol[lane] = col;
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   const m = tr && tr.querySelector(".lph");
@@ -972,7 +988,8 @@ function paint(){
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
-          n.style.setProperty("--lit", (0.12 + 0.88 * Math.pow(vel / 127, 1.6)).toFixed(3));
+          /* Swell's curve (Brian, 2026-12-15: one highlight in both). */
+          n.style.setProperty("--lit", (0.35 + 0.65 * vel / 127).toFixed(3));
           if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp

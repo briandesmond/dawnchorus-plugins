@@ -74,6 +74,7 @@ private:
   // play its grace note early.
   struct Hit {
     bool hit = false, hard = false, ghost = false, flam = false;
+    bool rest = false;     // a hit Mutes silenced: nothing plays, the page still lights it
     int pos = -1;
     double split = 0.0;    // flam Timing as a share of the step
     int vel = 0;           // the hit's velocity, after Accent/Ghosts/Random
