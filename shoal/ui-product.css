@@ -132,9 +132,8 @@
      is the brightest thing in the strip and it is draggable in place. */
   /* The note and its pitch are one field, set off from the buttons rather than
      floating beside them. */
-  /* One even rhythm (Brian, 2026-12-14): equal gaps from the edge to M, M
-     to S, S to the note number and the number to the edge; the divider is
-     centred in the gap between S and the number.
+  /* One even rhythm (Brian, 2026-12-14): M, S, the divider and the note
+     number are four items with equal gaps between them and at both edges.
      The note name is gone (Brian, 2026-12-14): hosts disagree on octave
      names, and the number is the same everywhere. The gaps are
      set in whole device pixels by layLeftStrip() in ui-product.js, and M, S

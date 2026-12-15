@@ -989,9 +989,9 @@ function layLeftStrip(k){
     let b = Math.round(want14);
     if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
     bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
-    // One even rhythm across the strip (Brian, 2026-12-14): the same gap
-    // from the edge to M, M to S, S to the number and the number to the
-    // edge, with the divider centred in the gap between S and the number.
+    // One even rhythm across the strip (Brian, 2026-12-14): M, S, the
+    // divider and the number are four items with the same gap between each
+    // and at both edges.
     // The number's box is two digits wide on every row (tabular figures,
     // text centred; most notes are two digits), so every row lays out the
     // same whatever its note.
@@ -1005,15 +1005,12 @@ function layLeftStrip(k){
       W = Math.ceil(probe.getBoundingClientRect().width * d);
       probe.remove();
     }
-    // Whole device px: one gap for all four, with the divider exactly
-    // centred in its gap ((g - hair) even). What does not divide goes into
-    // the number's box, whose text is centred.
+    // Whole device px: one gap for all five; what does not divide goes
+    // into the number's box, whose text is centred.
     const Lr = Math.round(L), Rr = Math.round(R);
-    let g = Math.floor((Rr - Lr - 2 * b - W) / 4);
-    if ((g - hair) % 2) g -= 1;
-    W = Rr - Lr - 2 * b - 4 * g;
-    const mL = Lr + g, sL = mL + b + g, nL = sL + b + g;
-    const dL = sL + b + (g - hair) / 2;                       // divider's left edge
+    const g = Math.floor((Rr - Lr - 2 * b - hair - W) / 5);
+    W = Rr - Lr - 2 * b - hair - 5 * g;
+    const mL = Lr + g, sL = mL + b + g, dL = sL + b + g, nL = dL + hair + g;
     const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
     put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
     if (nn){ put(nn, nL - (dL + hair)); nn.style.width = (W / unit).toFixed(5) + "px"; }
