@@ -713,7 +713,11 @@ const Seabed = (() => {
        map      (u, state) => value, for a range that depends on another
                 parameter (Shoal's Hits are a share of Length); varyMap is
                 its Vary
-       vary     false: Vary leaves it alone (pattern tables have no "near") */
+       vary     false: Vary leaves it alone (pattern tables have no "near")
+       also     more ids set to the same value
+       set, n   (us, state) => { id: value, ... } from n walk coordinates
+     A dimension with weights is left alone by Vary: those are the sparse,
+     structural ones (Octaves, Shift, Speed, Swing). */
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -746,6 +750,8 @@ const Seabed = (() => {
     return out;
   }
   const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  /* A value from [[value, weight], ...] for u in [0, 1). */
+  const randPick = (weights, u) => randFull({ weights }, u);
   function randFull(dim, u, state){
     if (dim.map) return dim.map(u, state);
     if (dim.weights){
@@ -769,15 +775,27 @@ const Seabed = (() => {
      is in `include` (a set of group names). `mode` is "full" or "vary";
      `state` is the page's current values, by id. */
   function randomizeValues(dims, seed, n, include, mode, state){
-    const u = randPoint(dims.length, seed, n), out = {};
-    dims.forEach((dim, j) => {
+    const width = dim => dim.n || 1;
+    const u = randPoint(dims.reduce((t, d) => t + width(d), 0), seed, n), out = {};
+    let at = 0;
+    dims.forEach(dim => {
+      const j = at; at += width(dim);
       if (!include.has(dim.group)) return;
+      // set: a dimension that moves several ids at once from n coordinates
+      // (Shoal's Swing: one value, on half the lanes). Full presses only.
+      if (dim.set){
+        if (mode !== "vary") Object.assign(out, dim.set(u.slice(j, j + width(dim)), state));
+        return;
+      }
       if (mode === "vary"){
         if (dim.vary === false || dim.weights) return;
         out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
       } else {
         out[dim.id] = randFull(dim, u[j], state);
       }
+      // also: more ids that take the same value (Shoal's Swing, one feel for
+      // every lane rather than eight swings fighting each other).
+      if (dim.also && out[dim.id] !== undefined) dim.also.forEach(id => { out[id] = out[dim.id]; });
     });
     return out;
   }
@@ -880,7 +898,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();

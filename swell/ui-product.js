@@ -1512,10 +1512,18 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Shift, Motion and Swing (Brian: skip), Anchor On and Waves On, and every
-   setting. Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
+/* Shift: 0 most of the time, a step either way now and then, two rarely
+   (P(moved) = 1.5 / 13.5, about 1 press in 9 per row). */
+const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+/* Swing: the four feels, as delay of every second step (100% = half a step):
+   0 straight; 33 a light 7:5 lean (MPC ~58%); 67 the triplet shuffle (2:1,
+   MPC ~66%); 100 dotted (3:1, MPC 75%). Straight 2 presses in 3. Shared
+   with Shoal, whose Swing reads the same. */
+const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
                      ["Range", 4], ["Feel", 5]];
 const RAND_DIMS = [
@@ -1529,7 +1537,15 @@ const RAND_DIMS = [
   { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
   { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
   { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
-  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.3 },
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.12 },   // capped at 12% (Brian, 2026-12-15: subtler)
+  // Added 2026-12-15 (Brian): Shift and Swing, sparingly. Shift stays put
+  // about 9 presses in 10 and only ever moves a step or two; Swing picks
+  // from four feels that are known to work (see RAND_SWING).
+  { id: P.SHIFT_ANCHOR,   group: "Anchor", weights: RAND_SHIFT },
+  { id: P.SHIFT_HIGH,     group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
 ];
 Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)

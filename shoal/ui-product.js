@@ -594,9 +594,10 @@ sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
    knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
    reorder, or every saved project's next press changes.
 
-   Left out on purpose: Rate, Division, Length and Speed (grid timing), Shift,
-   Motion and Swing (Brian: skip), Note, Mute and Solo (the kit map and the mix
-   are yours), and every setting.
+   Left out on purpose: Rate, Division and Length (grid timing), Motion
+   (Brian: skip), Note, Mute and Solo (the kit map and the mix are yours), and
+   every setting. Shift, Speed and Swing were left out at first and added
+   sparingly (2026-12-15, below).
 
    Hits is a share of Length by what the lane usually plays, so a roll does
    not hand out a 16th-note kick or a single hi-hat. Velocity sits at 70..90:
@@ -627,8 +628,41 @@ for (let L = 0; L < LANES; L++){
     { id: lp(L, LP.GHOSTS),   group: "Dynamics", lo: 0,  hi: 30, int: true },
     { id: lp(L, LP.REPEATS),  group: "Flam",     lo: 0,  hi: 25, int: true },
     { id: lp(L, LP.FLAMTIME), group: "Flam",     lo: 0,  hi: 100, int: true },
-    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 30, int: true });
+    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 12, int: true });   // capped at 12% (Brian, 2026-12-15: subtler)
 }
+/* Added 2026-12-15 (Brian): Shift, Speed and Swing, sparingly -- they rebuild
+   the groove, so most presses leave them alone. Shift moves a step or two
+   from the lane's OWN starting Shift (the snare's +8 is its backbeat; 0 would
+   put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
+   Swing is one value on half the lanes, from four feels that work. Appended
+   after the per-lane dimensions so the walk above is unchanged. */
+const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
+/* 0 straight; 33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%);
+   100 dotted (3:1, MPC 75%). Same table as Swell. */
+const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+for (let L = 0; L < LANES; L++){
+  RAND_DIMS.push(
+    { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
+      map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
+    { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
+}
+/* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
+   value, and the other half play straight (Brian, 2026-12-15): one feel
+   against a straight one reads as a groove, eight swings as a mess. Which
+   four is the second coordinate, over all 70 ways to choose 4 of 8. */
+const RAND_HALVES = [];
+for (let m = 0; m < 1 << LANES; m++){
+  let c = 0; for (let L = 0; L < LANES; L++) if (m & (1 << L)) c++;
+  if (c === LANES / 2) RAND_HALVES.push(m);
+}
+RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
+  const v = Seabed.randPick(RAND_SWING, uv);
+  const half = RAND_HALVES[Math.min(RAND_HALVES.length - 1, Math.floor(uh * RAND_HALVES.length))];
+  const out = {};
+  for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
+  return out;
+} });
 Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },

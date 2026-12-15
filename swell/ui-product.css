@@ -230,11 +230,11 @@
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
   /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
-     the same floors renderSequence gives a quiet note. The dashes, not the
-     dimness, are what say "muted". */
-  .note.muted{background:none !important;background-image:none !important}
-  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+     the same floors renderSequence gives a quiet note. */
+  /* Drawn by seabed's muted-step rule (core.css): brackets and dashes in
+     --mc. The brackets and dashes, not the dimness, say "muted". */
+  .note.a.muted{--mc:var(--anchor);opacity:.537 !important}
+  .note.m.muted{--mc:var(--move);box-shadow:none !important;
     opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.

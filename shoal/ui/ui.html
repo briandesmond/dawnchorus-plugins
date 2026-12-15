@@ -186,6 +186,33 @@
      over a product's own colour for the value (a gutter number, a selected
      lane's note). */
   #plugin .sb-scrub:hover{color:var(--on)}
+
+  /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
+     Corner brackets with even dashes between them. The browser's own dashed
+     border spaces its dashes by each box's length, so a Shoal square and a
+     Swell note broke up differently and the dashes looked ragged. Drawn here
+     instead: a 2.5px bracket at each corner, then a 5px tile (a dash split
+     across its two ends) repeated with `round`, so every edge gets a whole
+     number of identical dashes that meet the brackets. --mc is the step's
+     own colour; each product sets it. Opacity stays each product's 3:1
+     floor. */
+  #plugin .note.mute,#plugin .note.muted{
+    border-color:transparent !important;border-style:solid !important;
+    box-shadow:none !important;
+    background:
+      linear-gradient(var(--mc),var(--mc)) left top / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left top / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left bottom / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / var(--hair,1px) 5px no-repeat round,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) right top / var(--hair,1px) 5px no-repeat round !important;
+    background-origin:border-box !important;background-clip:border-box !important}
   .knob:hover .trk{stroke:var(--ink-faint)}
   /* Nothing the platform draws on text belongs on a value you are dragging:
      no selection highlight (the system accent colour, which is red on some
@@ -681,10 +708,10 @@
      hairline, so a ghost's top edge is as sharp as the step's. */
   .note.ghost{top:calc(var(--nt,4px) + round(down, var(--nh,15px) / 2, var(--dev,1px)) - var(--hair,1px));
     height:calc(var(--nh,15px) - round(down, var(--nh,15px) / 2, var(--dev,1px)) + var(--hair,1px));background-image:none}
-  /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
-     dimness, are what say "muted". */
-  .note.mute{background:none !important;box-shadow:none !important;
-    border-style:dashed;opacity:var(--floor)}
+  /* At the lane's 3:1 floor rather than .34 (2:1). Drawn by seabed's
+     muted-step rule (core.css) in the lane's own edge colour: grey on a muted
+     lane. The brackets and dashes, not the dimness, say "muted". */
+  .note.mute{--mc:var(--edge);opacity:var(--floor)}
 
   /* Passed over by Chance on THIS loop. Not dashed — dashed already means
      muted — but sunk to the ground, so stepping the loop counter shows the
@@ -1632,7 +1659,11 @@ const Seabed = (() => {
        map      (u, state) => value, for a range that depends on another
                 parameter (Shoal's Hits are a share of Length); varyMap is
                 its Vary
-       vary     false: Vary leaves it alone (pattern tables have no "near") */
+       vary     false: Vary leaves it alone (pattern tables have no "near")
+       also     more ids set to the same value
+       set, n   (us, state) => { id: value, ... } from n walk coordinates
+     A dimension with weights is left alone by Vary: those are the sparse,
+     structural ones (Octaves, Shift, Speed, Swing). */
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -1665,6 +1696,8 @@ const Seabed = (() => {
     return out;
   }
   const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  /* A value from [[value, weight], ...] for u in [0, 1). */
+  const randPick = (weights, u) => randFull({ weights }, u);
   function randFull(dim, u, state){
     if (dim.map) return dim.map(u, state);
     if (dim.weights){
@@ -1688,15 +1721,27 @@ const Seabed = (() => {
      is in `include` (a set of group names). `mode` is "full" or "vary";
      `state` is the page's current values, by id. */
   function randomizeValues(dims, seed, n, include, mode, state){
-    const u = randPoint(dims.length, seed, n), out = {};
-    dims.forEach((dim, j) => {
+    const width = dim => dim.n || 1;
+    const u = randPoint(dims.reduce((t, d) => t + width(d), 0), seed, n), out = {};
+    let at = 0;
+    dims.forEach(dim => {
+      const j = at; at += width(dim);
       if (!include.has(dim.group)) return;
+      // set: a dimension that moves several ids at once from n coordinates
+      // (Shoal's Swing: one value, on half the lanes). Full presses only.
+      if (dim.set){
+        if (mode !== "vary") Object.assign(out, dim.set(u.slice(j, j + width(dim)), state));
+        return;
+      }
       if (mode === "vary"){
         if (dim.vary === false || dim.weights) return;
         out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
       } else {
         out[dim.id] = randFull(dim, u[j], state);
       }
+      // also: more ids that take the same value (Shoal's Swing, one feel for
+      // every lane rather than eight swings fighting each other).
+      if (dim.also && out[dim.id] !== undefined) dim.also.forEach(id => { out[id] = out[dim.id]; });
     });
     return out;
   }
@@ -1799,7 +1844,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -2453,9 +2498,10 @@ sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
    knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
    reorder, or every saved project's next press changes.
 
-   Left out on purpose: Rate, Division, Length and Speed (grid timing), Shift,
-   Motion and Swing (Brian: skip), Note, Mute and Solo (the kit map and the mix
-   are yours), and every setting.
+   Left out on purpose: Rate, Division and Length (grid timing), Motion
+   (Brian: skip), Note, Mute and Solo (the kit map and the mix are yours), and
+   every setting. Shift, Speed and Swing were left out at first and added
+   sparingly (2026-12-15, below).
 
    Hits is a share of Length by what the lane usually plays, so a roll does
    not hand out a 16th-note kick or a single hi-hat. Velocity sits at 70..90:
@@ -2486,8 +2532,41 @@ for (let L = 0; L < LANES; L++){
     { id: lp(L, LP.GHOSTS),   group: "Dynamics", lo: 0,  hi: 30, int: true },
     { id: lp(L, LP.REPEATS),  group: "Flam",     lo: 0,  hi: 25, int: true },
     { id: lp(L, LP.FLAMTIME), group: "Flam",     lo: 0,  hi: 100, int: true },
-    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 30, int: true });
+    { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 12, int: true });   // capped at 12% (Brian, 2026-12-15: subtler)
 }
+/* Added 2026-12-15 (Brian): Shift, Speed and Swing, sparingly -- they rebuild
+   the groove, so most presses leave them alone. Shift moves a step or two
+   from the lane's OWN starting Shift (the snare's +8 is its backbeat; 0 would
+   put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
+   Swing is one value on half the lanes, from four feels that work. Appended
+   after the per-lane dimensions so the walk above is unchanged. */
+const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
+/* 0 straight; 33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%);
+   100 dotted (3:1, MPC 75%). Same table as Swell. */
+const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+for (let L = 0; L < LANES; L++){
+  RAND_DIMS.push(
+    { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
+      map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
+    { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
+}
+/* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
+   value, and the other half play straight (Brian, 2026-12-15): one feel
+   against a straight one reads as a groove, eight swings as a mess. Which
+   four is the second coordinate, over all 70 ways to choose 4 of 8. */
+const RAND_HALVES = [];
+for (let m = 0; m < 1 << LANES; m++){
+  let c = 0; for (let L = 0; L < LANES; L++) if (m & (1 << L)) c++;
+  if (c === LANES / 2) RAND_HALVES.push(m);
+}
+RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
+  const v = Seabed.randPick(RAND_SWING, uv);
+  const half = RAND_HALVES[Math.min(RAND_HALVES.length - 1, Math.floor(uh * RAND_HALVES.length))];
+  const out = {};
+  for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
+  return out;
+} });
 Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },

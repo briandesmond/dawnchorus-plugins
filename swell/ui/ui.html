@@ -186,6 +186,33 @@
      over a product's own colour for the value (a gutter number, a selected
      lane's note). */
   #plugin .sb-scrub:hover{color:var(--on)}
+
+  /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
+     Corner brackets with even dashes between them. The browser's own dashed
+     border spaces its dashes by each box's length, so a Shoal square and a
+     Swell note broke up differently and the dashes looked ragged. Drawn here
+     instead: a 2.5px bracket at each corner, then a 5px tile (a dash split
+     across its two ends) repeated with `round`, so every edge gets a whole
+     number of identical dashes that meet the brackets. --mc is the step's
+     own colour; each product sets it. Opacity stays each product's 3:1
+     floor. */
+  #plugin .note.mute,#plugin .note.muted{
+    border-color:transparent !important;border-style:solid !important;
+    box-shadow:none !important;
+    background:
+      linear-gradient(var(--mc),var(--mc)) left top / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left top / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right top / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) left bottom / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / 2.5px var(--hair,1px) no-repeat,
+      linear-gradient(var(--mc),var(--mc)) right bottom / var(--hair,1px) 2.5px no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to right,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left bottom / 5px var(--hair,1px) round no-repeat,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) left top / var(--hair,1px) 5px no-repeat round,
+      linear-gradient(to bottom,var(--mc) calc(2.5px / 2),transparent calc(2.5px / 2),transparent calc(100% - 2.5px / 2),var(--mc) calc(100% - 2.5px / 2)) right top / var(--hair,1px) 5px no-repeat round !important;
+    background-origin:border-box !important;background-clip:border-box !important}
   .knob:hover .trk{stroke:var(--ink-faint)}
   /* Nothing the platform draws on text belongs on a value you are dragging:
      no selection highlight (the system accent colour, which is red on some
@@ -541,11 +568,11 @@
      removed, so turning the knob punches visible holes in the figure instead of
      appearing to rearrange it. */
   /* At each voice's 3:1 floor (WCAG 1.4.11) rather than .34, which was 2:1 --
-     the same floors renderSequence gives a quiet note. The dashes, not the
-     dimness, are what say "muted". */
-  .note.muted{background:none !important;background-image:none !important}
-  .note.a.muted{border:1px dashed var(--anchor);opacity:.537 !important}
-  .note.m.muted{border:1px dashed var(--move);box-shadow:none !important;
+     the same floors renderSequence gives a quiet note. */
+  /* Drawn by seabed's muted-step rule (core.css): brackets and dashes in
+     --mc. The brackets and dashes, not the dimness, say "muted". */
+  .note.a.muted{--mc:var(--anchor);opacity:.537 !important}
+  .note.m.muted{--mc:var(--move);box-shadow:none !important;
     opacity:.480 !important}
   .note.muted.jumped{color:var(--ink-faint)}
   /* A lit note DECAYS over its own length rather than holding a flat glow.
@@ -1563,7 +1590,11 @@ const Seabed = (() => {
        map      (u, state) => value, for a range that depends on another
                 parameter (Shoal's Hits are a share of Length); varyMap is
                 its Vary
-       vary     false: Vary leaves it alone (pattern tables have no "near") */
+       vary     false: Vary leaves it alone (pattern tables have no "near")
+       also     more ids set to the same value
+       set, n   (us, state) => { id: value, ... } from n walk coordinates
+     A dimension with weights is left alone by Vary: those are the sparse,
+     structural ones (Octaves, Shift, Speed, Swing). */
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -1596,6 +1627,8 @@ const Seabed = (() => {
     return out;
   }
   const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  /* A value from [[value, weight], ...] for u in [0, 1). */
+  const randPick = (weights, u) => randFull({ weights }, u);
   function randFull(dim, u, state){
     if (dim.map) return dim.map(u, state);
     if (dim.weights){
@@ -1619,15 +1652,27 @@ const Seabed = (() => {
      is in `include` (a set of group names). `mode` is "full" or "vary";
      `state` is the page's current values, by id. */
   function randomizeValues(dims, seed, n, include, mode, state){
-    const u = randPoint(dims.length, seed, n), out = {};
-    dims.forEach((dim, j) => {
+    const width = dim => dim.n || 1;
+    const u = randPoint(dims.reduce((t, d) => t + width(d), 0), seed, n), out = {};
+    let at = 0;
+    dims.forEach(dim => {
+      const j = at; at += width(dim);
       if (!include.has(dim.group)) return;
+      // set: a dimension that moves several ids at once from n coordinates
+      // (Shoal's Swing: one value, on half the lanes). Full presses only.
+      if (dim.set){
+        if (mode !== "vary") Object.assign(out, dim.set(u.slice(j, j + width(dim)), state));
+        return;
+      }
       if (mode === "vary"){
         if (dim.vary === false || dim.weights) return;
         out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
       } else {
         out[dim.id] = randFull(dim, u[j], state);
       }
+      // also: more ids that take the same value (Shoal's Swing, one feel for
+      // every lane rather than eight swings fighting each other).
+      if (dim.also && out[dim.id] !== undefined) dim.also.forEach(id => { out[id] = out[dim.id]; });
     });
     return out;
   }
@@ -1730,7 +1775,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -3302,10 +3347,18 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Shift, Motion and Swing (Brian: skip), Anchor On and Waves On, and every
-   setting. Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
+/* Shift: 0 most of the time, a step either way now and then, two rarely
+   (P(moved) = 1.5 / 13.5, about 1 press in 9 per row). */
+const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+/* Swing: the four feels, as delay of every second step (100% = half a step):
+   0 straight; 33 a light 7:5 lean (MPC ~58%); 67 the triplet shuffle (2:1,
+   MPC ~66%); 100 dotted (3:1, MPC 75%). Straight 2 presses in 3. Shared
+   with Shoal, whose Swing reads the same. */
+const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
                      ["Range", 4], ["Feel", 5]];
 const RAND_DIMS = [
@@ -3319,7 +3372,15 @@ const RAND_DIMS = [
   { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
   { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
   { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
-  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.3 },
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.12 },   // capped at 12% (Brian, 2026-12-15: subtler)
+  // Added 2026-12-15 (Brian): Shift and Swing, sparingly. Shift stays put
+  // about 9 presses in 10 and only ever moves a step or two; Swing picks
+  // from four feels that are known to work (see RAND_SWING).
+  { id: P.SHIFT_ANCHOR,   group: "Anchor", weights: RAND_SHIFT },
+  { id: P.SHIFT_HIGH,     group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
+  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
 ];
 Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
