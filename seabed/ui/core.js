@@ -647,6 +647,18 @@ const Seabed = (() => {
     // the plugin only after WebKit has passed it to the page, so the release
     // was already waiting when the menu appeared, and the menu took it as a
     // release over nothing and closed at once. Return and Space click too.
+    //
+    // `opts.secondary: true` opens it on a right-click (or Control-click)
+    // instead, and leaves the plain click to the caller. Same reason it waits
+    // for the release: the menu opens on the button coming UP, not on the
+    // contextmenu event, which WebKit fires on the press.
+    if (opts && opts.secondary){
+      gear.addEventListener("contextmenu", e => e.preventDefault());
+      gear.addEventListener("mouseup", e => {
+        if (e.button === 2 || (e.button === 0 && e.ctrlKey)){ e.preventDefault(); open(); }
+      });
+      return;
+    }
     gear.addEventListener("click", e => { e.preventDefault(); open(); });
   }
 
@@ -825,13 +837,14 @@ const Seabed = (() => {
       const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
       p.apply({ [p.ids.include]: mask });
     }
-    // One click, one new pattern (Brian, 2026-12-15): the menu below
-    // (Vary, Undo, Include) stays in the code, off the interface, for a
-    // product that passes menu: true.
-    if (!p.menu){
-      button.addEventListener("click", e => { e.preventDefault(); press("full"); });
-      return { press, back, undoDepth: () => undo.length };
-    }
+    // One click, one new pattern (Brian, 2026-12-15). The menu (Vary, Undo,
+    // Include) opens on a right-click (Brian, 2026-12-15, later), so the
+    // plain click never waits on it. menu: false leaves it out altogether.
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      if (!e.ctrlKey) press("full");
+    });
+    if (!p.menu) return { press, back, undoDepth: () => undo.length };
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
@@ -845,7 +858,7 @@ const Seabed = (() => {
         { title: "Include", sub: p.groups.map(([name, bit]) => ({
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
       ];
-    }, { version: false });
+    }, { version: false, secondary: true });
     return { press, back, undoDepth: () => undo.length };
   }
 

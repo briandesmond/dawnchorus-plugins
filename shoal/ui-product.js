@@ -630,7 +630,7 @@ for (let L = 0; L < LANES; L++){
     { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 30, int: true });
 }
 Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
-  dims: RAND_DIMS, groups: RAND_GROUPS, menu: false,   // a click randomizes (Brian, 2026-12-15)
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
   apply: vals => Object.keys(vals).forEach(k => {
