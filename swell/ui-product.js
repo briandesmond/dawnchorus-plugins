@@ -717,6 +717,11 @@ function renderSequence(){
     // what a half-length note is drawn at, so that one is still exactly square.
     n.style.width = "calc(round(var(--cellw, 1px) * " + ((left + drawnW) / w).toFixed(5)
       + ", var(--dev, 1px)) - round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) - var(--hair, 1px))";
+    // A half-step note is a SQUARE, exactly the height it is drawn at (Brian,
+    // 2026-12-15). Half a cell less the hairline came out a device pixel or
+    // two narrower than tall once rows snapped to whole pixels. It ends inside
+    // its cell, not on a line, so nothing it meets moves.
+    if (e.slots === 1 && Math.abs(drawnW - unitW * 0.5) < 1e-6) n.style.width = "var(--nh)";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
