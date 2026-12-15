@@ -56,7 +56,9 @@ int main(int argc, char** argv){
         /* A number far outside any range this plugin uses means a printf
            argument went missing -- the 41883529 bug, exactly. */
         long big = 0;
-        if (sscanf(buf, "%ld", &big) == 1 && (big > 1000 || big < -1000)){
+        /* Randomize's seed and press count are big on purpose (and hidden). */
+        const int bigOk = inf.id == HZ_RAND_SEED || inf.id == HZ_RAND_COUNT;
+        if (!bigOk && sscanf(buf, "%ld", &big) == 1 && (big > 1000 || big < -1000)){
           bad++;
           if (!detail[0]) snprintf(detail, sizeof detail, "%s printed \"%s\"", inf.name, buf);
           break;
@@ -79,7 +81,8 @@ int main(int argc, char** argv){
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
       if (inf.id == 0  || inf.id == 2  || inf.id == 5 || inf.id == 7 ||
-          inf.id == 9  || inf.id == 15 || inf.id == 16 || inf.id == 22)
+          inf.id == 9  || inf.id == 15 || inf.id == 16 || inf.id == 22 ||
+          inf.id == HZ_RAND_SEED || inf.id == HZ_RAND_COUNT || inf.id == HZ_RAND_INCLUDE)
         continue;                                  /* numeric on purpose */
       char buf[128];
       const double mid = (inf.min_value + inf.max_value) * 0.5;

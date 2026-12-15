@@ -81,8 +81,8 @@ int main(int argc, char** argv) {
 
   int bad = 0;
   /* 4 globals + 8 lanes x 15. Update this WITH parameters.h, never after. */
-  /* 5 globals + 8 lanes x 16. Update WITH parameters.h, never after. */
-  if (n != 141)      { printf("FAIL expected 141 parameters (5 + 8 x 17), got %u\n", n); bad++; }
+  /* 8 globals + 8 lanes x 17. Update WITH parameters.h, never after. */
+  if (n != 144)      { printf("FAIL expected 144 parameters (8 + 8 x 17), got %u\n", n); bad++; }
   if (total_on == 0) { printf("FAIL it played nothing\n"); bad++; }
   if (total_off < total_on - 8) { printf("FAIL %d notes left hanging\n", total_on - total_off); bad++; }
   if (keys < 6)      { printf("FAIL only %d lanes sounded\n", keys); bad++; }

@@ -88,7 +88,13 @@ enum class ParamID : uint32_t {
   // slides that row's notes along the grid and nothing else.
   SHIFT_HIGH = 27, SHIFT_MID = 28, SHIFT_LOW = 29, SHIFT_ANCHOR = 30,
 
-  PARAM_COUNT = 31
+  // Randomize (the header's dice, 2026-12-15): where this instance's Weyl walk
+  // starts, how many presses it has taken, and which panels it touches. The
+  // page does the walking (seabed/ui/core.js); these only save it with the
+  // project. Hidden from hosts and never in presets.
+  RAND_SEED = 31, RAND_COUNT = 32, RAND_INCLUDE = 33,
+
+  PARAM_COUNT = 34
 };
 
 

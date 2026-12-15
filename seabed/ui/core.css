@@ -250,6 +250,17 @@
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
 
+  /* ---------- Randomize ----------
+     The dice and its name, left of the gear, in the header's caption type.
+     It opens its own native menu (Randomize, Vary, Undo, Include). */
+  #dice{display:flex;align-items:center;gap:5px;flex:none;background:none;border:none;
+    appearance:none;-webkit-appearance:none;padding:0;cursor:pointer;
+    font-family:inherit;font-size:var(--label);letter-spacing:var(--track-caps);
+    text-transform:uppercase;font-weight:600;color:var(--ink-dim-text);line-height:1}
+  #dice svg{width:13px;height:13px;flex:none;color:var(--ink-faint-icon)}
+  #dice:hover,#dice:hover svg{color:var(--ink)}
+  #dice[aria-expanded="true"],#dice[aria-expanded="true"] svg{color:var(--ink)}
+
   
 
   /* Two identically-defined animations. Adding a name the element does not

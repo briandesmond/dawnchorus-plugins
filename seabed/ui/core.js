@@ -615,9 +615,12 @@ const Seabed = (() => {
      opened on its own (a preview) never gets the call and shows no line. */
   function showVersion(text){ version = String(text || ""); }
 
-  function settingsMenu(gear, send, sections){
-    gearBtn = gear;
+  function settingsMenu(gear, send, sections, opts){
+    // `opts.version: false` leaves the version line off: the Randomize menu
+    // uses this same helper and has no business showing it.
+    const withVersion = !(opts && opts.version === false);
     const open = () => {
+      gearBtn = gear;   // whichever button opened the menu gets its answer
       picks = [];
       const wire = list => list.map(it => {
         if (it === "-") return { sep: 1 };
@@ -631,7 +634,7 @@ const Seabed = (() => {
         return o;
       });
       const items = wire(typeof sections === "function" ? sections() : sections);
-      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      if (version && withVersion){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
       // Just under the gear, its left edge on the gear's, in the page's own
       // pixels -- which are the web view's points, scaled or not, because the
       // plugin is scaled with a transform and this rect includes it.
@@ -662,6 +665,181 @@ const Seabed = (() => {
       title, tip, checked: value === current, pick: () => set(value) }));
   }
 
+
+  /* ---- Randomize: one multi-dimensional Weyl walk. ---------------------
+     Each press of Randomize is one point of a Kronecker sequence, the
+     many-dimensional form of the Weyl walk in weyl.h: one coordinate per
+     randomized parameter, each with its own irrational slope.
+
+       u[n][j] = frac(s[j] + n * alpha[j]),  alpha[j] = frac(sqrt(m[j]))
+
+     The m[j] are square-free and all different, so no slope is a rational
+     mix of the others: no two parameters rise and fall together (weyl.h's own
+     rule, for every pair at once). Why not random numbers: dice can land on
+     the same face twice; a Weyl walk turns a dial by an irrational amount
+     each press, so it never lands on the same spot twice and fills the dial
+     evenly. Two presses in a row never give two near-identical patterns, and
+     a few presses visit each knob's whole range.
+
+     Why not the textbook R_d slopes (powers of 1/phi_d): with eleven or more
+     dimensions most of them sit just under 1, so each press moved most knobs
+     by a few percent -- even over a hundred presses, and dull on every one.
+     Here each slope is kept only if it is far from 0 and from every fraction
+     with a denominator up to 6 (quality q*|q*alpha - p| >= 0.25; the golden
+     ratio scores 0.38), so every knob moves a long way on every press and
+     no knob settles into a short cycle.
+
+     The walk is fixed by the product's list of dimensions, the instance's
+     seed (s) and the press count (n), all saved with the project, so a
+     project reopened and pressed again continues where it left off. Include
+     only decides which coordinates are APPLIED; it never changes the walk.
+
+     A dimension is { id, group, lo, hi, int?, weights?, map?, varyMap?, vary? }:
+       lo..hi   the musical range a full Randomize lands in
+       int      round to whole numbers (pattern numbers, velocities, percents)
+       weights  [[value, weight], ...] instead of lo..hi (Swell's Octaves)
+       map      (u, state) => value, for a range that depends on another
+                parameter (Shoal's Hits are a share of Length); varyMap is
+                its Vary
+       vary     false: Vary leaves it alone (pattern tables have no "near") */
+  const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
+  const RAND_COUNT_MAX = (1 << 20) - 1;
+  const VARY = 0.15;                 // Vary moves up to 15% of the range each way
+  const SLOPE_QUALITY = 0.25;
+  let slopeList = [];
+  const squareFree = m => { for (let p = 2; p * p <= m; p++) if (m % (p * p) === 0) return false; return true; };
+  function slopeQuality(a){
+    let s = 1;
+    for (let q = 1; q <= 6; q++){ const x = q * a; s = Math.min(s, q * Math.abs(x - Math.round(x))); }
+    return s;
+  }
+  /* The first d slopes, in a fixed order (2, 3, 21, 29, 31, 53, ...): the
+     order is part of the walk, so it never changes. */
+  function randSlopes(d){
+    for (let m = slopeList.length ? slopeList[slopeList.length - 1].m + 1 : 2; slopeList.length < d; m++){
+      if (!squareFree(m)) continue;
+      const r = Math.sqrt(m), a = r - Math.floor(r);
+      if (slopeQuality(a) >= SLOPE_QUALITY) slopeList.push({ m, a });
+    }
+    return slopeList.slice(0, d).map(x => x.a);
+  }
+  const randSlopeRoots = d => { randSlopes(d); return slopeList.slice(0, d).map(x => x.m); };
+  const frac = v => v - Math.floor(v);
+  /* The point for press n: one 0..1 value per dimension. The seed sets each
+     coordinate's starting offset along its own slope, so two instances never
+     walk the same path. */
+  function randPoint(d, seed, n){
+    const a = randSlopes(d), s01 = seed / RAND_SEEDS, out = [];
+    for (let j = 0; j < d; j++) out.push(frac(s01 * (j + 1) * WEYL_B + s01 + n * a[j]));
+    return out;
+  }
+  const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  function randFull(dim, u, state){
+    if (dim.map) return dim.map(u, state);
+    if (dim.weights){
+      const total = dim.weights.reduce((t, w) => t + w[1], 0);
+      let acc = 0;
+      for (const [value, w] of dim.weights){ acc += w / total; if (u < acc) return value; }
+      return dim.weights[dim.weights.length - 1][0];
+    }
+    if (dim.int) return clampTo(Math.floor(dim.lo + u * (dim.hi - dim.lo + 1)), dim.lo, dim.hi);
+    return dim.lo + u * (dim.hi - dim.lo);
+  }
+  /* Vary: a step around the value you have, 15% of the musical range each
+     way at most, kept inside the musical range or where you already were. */
+  function randVary(dim, u, cur){
+    const lo = Math.min(dim.lo, cur), hi = Math.max(dim.hi, cur);
+    let v = cur + (u - 0.5) * 2 * VARY * (dim.hi - dim.lo);
+    if (dim.int) v = Math.round(v);
+    return clampTo(v, lo, hi);
+  }
+  /* The values press n sets: { id: value } for every dimension whose group
+     is in `include` (a set of group names). `mode` is "full" or "vary";
+     `state` is the page's current values, by id. */
+  function randomizeValues(dims, seed, n, include, mode, state){
+    const u = randPoint(dims.length, seed, n), out = {};
+    dims.forEach((dim, j) => {
+      if (!include.has(dim.group)) return;
+      if (mode === "vary"){
+        if (dim.vary === false || dim.weights) return;
+        out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
+      } else {
+        out[dim.id] = randFull(dim, u[j], state);
+      }
+    });
+    return out;
+  }
+  /* A seed for an instance that has none yet: from the system's generator,
+     once. Everything after it is the walk. */
+  function randNewSeed(){
+    let r = 0;
+    if (typeof crypto !== "undefined" && crypto.getRandomValues){
+      const b = new Uint32Array(1); crypto.getRandomValues(b); r = b[0];
+    } else r = Math.floor(Math.random() * 0xFFFFFFFF);
+    return 1 + (r % (RAND_SEEDS - 1));
+  }
+
+  /* The Randomize button: the dice in the header, opening its own native
+     menu (Brian, 2026-12-14: option B). The product passes:
+       dims       its dimensions, in a FIXED order (the order is the walk)
+       groups     [[name, bit], ...] for the Include submenu, in panel order
+       ids        { seed, count, include }: the hidden parameters that save
+                  the walk with the project
+       get(id)    the page's current value
+       apply(vals) set { id: value } as one gesture per parameter
+       send       the bridge's send
+     Undo keeps the values before each press, for this session (the editor
+     is parked, not destroyed, so it survives closing the window). */
+  function randomizeMenu(button, send, p){
+    const undo = [];
+    const UNDO_MAX = 32;
+    const includeSet = () => {
+      const mask = Math.round(p.get(p.ids.include));
+      return new Set(p.groups.filter(([, bit]) => mask & (1 << bit)).map(([name]) => name));
+    };
+    // Every value the page holds, by id: a dimension may read another
+    // parameter (Shoal's Hits read Length).
+    const current = () => new Proxy({}, { get: (_, k) => p.get(Number(k)) });
+    function press(mode){
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const state = current();
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, state);
+      const before = {};
+      Object.keys(vals).forEach(id => { before[id] = state[id]; });
+      before[p.ids.count] = p.get(p.ids.count);
+      undo.push(before);
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n;
+      p.apply(Object.assign(sets, vals));
+    }
+    function back(){
+      const before = undo.pop();
+      if (before) p.apply(before);
+    }
+    function toggle(bit){
+      const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
+      p.apply({ [p.ids.include]: mask });
+    }
+    settingsMenu(button, send, () => {
+      const mask = Math.round(p.get(p.ids.include));
+      const none = !p.groups.some(([, bit]) => mask & (1 << bit));
+      return [
+        { title: "Randomize", disabled: none, pick: () => press("full"),
+          tip: "A new pattern from the included panels" },
+        { title: "Vary", disabled: none, pick: () => press("vary"),
+          tip: "Nudge the included knobs a little from where they are" },
+        { title: "Undo", disabled: undo.length === 0, pick: back },
+        "-",
+        { title: "Include", sub: p.groups.map(([name, bit]) => ({
+            title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+      ];
+    }, { version: false });
+    return { press, back, undoDepth: () => undo.length };
+  }
+
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
      in a plugin window. Controls that offer the host's menu stop the event
      themselves before it gets here. (Guarded: the parity test loads this
@@ -680,6 +858,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();

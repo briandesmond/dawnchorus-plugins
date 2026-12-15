@@ -18,6 +18,12 @@ enum class Global : uint32_t {
   // Which theme. Not a musical parameter, but it belongs in state so the
   // window opens the way you left it, and Swell carries it the same way.
   APPEARANCE,      // 0 system, 1 light, 2 dark
+  // Randomize (the header's dice, 2026-12-15): where this instance's Weyl
+  // walk starts, how many presses it has taken, and which panels it touches.
+  // The page does the walking (seabed/ui/core.js); these only save it with
+  // the project. Hidden, not automatable, never in presets. Globals keep
+  // id == index, and lane ids start at 1000, so no other id moves.
+  RAND_SEED, RAND_COUNT, RAND_INCLUDE,
   COUNT
 };
 

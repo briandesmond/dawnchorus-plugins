@@ -526,8 +526,19 @@ bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextT
 
 bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
   // stateLoad already keeps your Appearance, for a project and a preset alike.
-  (void)contextType;
-  return stateLoad(stream);
+  if (!stateLoad(stream)) return false;
+  // A copy, or a preset saved from another Shoal, would otherwise walk the
+  // same Randomize path as the one it came from. Clearing the seed makes the
+  // next press pick a new one; Include is a preference and stays.
+  if (contextType == CLAP_STATE_CONTEXT_FOR_DUPLICATE ||
+      contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
+    Values next = currentValues();
+    next[globalId(Global::RAND_SEED)]  = 0.0;
+    next[globalId(Global::RAND_COUNT)] = 0.0;
+    applyFromMain(next);
+    notifyHostParamValues();
+  }
+  return true;
 }
 
 // Nothing of our own, deliberately.

@@ -12,7 +12,8 @@ const P = {
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
-  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -45,7 +46,10 @@ const PARAMS = [
   {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
   {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
   {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
-  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
+  {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
+  {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
+  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -1500,6 +1504,40 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
+
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Shoal; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Sequence Length (grid timing),
+   Shift, Motion and Swing (Brian: skip), Anchor On and Waves On, and every
+   setting. Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   amount (0..40% here, so +/-18), which leaves it room both ways without
+   clipping at 127 or going near silent. */
+const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
+                     ["Range", 4], ["Feel", 5]];
+const RAND_DIMS = [
+  { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 0.4,  hi: 1 },     // Hits, 40..100% of Length
+  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 0.25 },
+  { id: P.VELOCITY,       group: "Notes",  lo: 70,   hi: 105, int: true },
+  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.NOTE_LENGTH,    group: "Notes",  lo: 0.5,  hi: 2 },
+  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
+  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.3 },
+];
+Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS,
+  ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
 
 buildPickers();
 

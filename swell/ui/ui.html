@@ -261,6 +261,17 @@
   #gear:hover{color:var(--ink-dim)}
   #gear[aria-expanded="true"]{color:var(--ink)}
 
+  /* ---------- Randomize ----------
+     The dice and its name, left of the gear, in the header's caption type.
+     It opens its own native menu (Randomize, Vary, Undo, Include). */
+  #dice{display:flex;align-items:center;gap:5px;flex:none;background:none;border:none;
+    appearance:none;-webkit-appearance:none;padding:0;cursor:pointer;
+    font-family:inherit;font-size:var(--label);letter-spacing:var(--track-caps);
+    text-transform:uppercase;font-weight:600;color:var(--ink-dim-text);line-height:1}
+  #dice svg{width:13px;height:13px;flex:none;color:var(--ink-faint-icon)}
+  #dice:hover,#dice:hover svg{color:var(--ink)}
+  #dice[aria-expanded="true"],#dice[aria-expanded="true"] svg{color:var(--ink)}
+
   
 
   /* Two identically-defined animations. Adding a name the element does not
@@ -716,6 +727,12 @@
     <div id="brand">SWELL</div>
     <div class="clabel">Duophonic note generator</div>
     <div class="spacer"></div>
+    <button id="dice" aria-label="Randomize" aria-haspopup="menu" aria-expanded="false"
+        title="Randomize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="1.6"
+        width="12.8" height="12.8" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.15"/>
+        <circle cx="5.3" cy="5.3" r="1.15" fill="currentColor"/><circle cx="10.7" cy="5.3" r="1.15" fill="currentColor"/>
+        <circle cx="8" cy="8" r="1.15" fill="currentColor"/><circle cx="5.3" cy="10.7" r="1.15" fill="currentColor"/>
+        <circle cx="10.7" cy="10.7" r="1.15" fill="currentColor"/></svg><span>Randomize</span></button>
 <div id="gearwrap"><button id="gear" class="power" aria-label="Settings" aria-haspopup="menu"
         aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
         stroke-width="1.15" stroke-linejoin="round"><path d="M13.4 9.1a5.5 5.5 0 0 0 0-2.2
@@ -1443,9 +1460,12 @@ const Seabed = (() => {
      opened on its own (a preview) never gets the call and shows no line. */
   function showVersion(text){ version = String(text || ""); }
 
-  function settingsMenu(gear, send, sections){
-    gearBtn = gear;
+  function settingsMenu(gear, send, sections, opts){
+    // `opts.version: false` leaves the version line off: the Randomize menu
+    // uses this same helper and has no business showing it.
+    const withVersion = !(opts && opts.version === false);
     const open = () => {
+      gearBtn = gear;   // whichever button opened the menu gets its answer
       picks = [];
       const wire = list => list.map(it => {
         if (it === "-") return { sep: 1 };
@@ -1459,7 +1479,7 @@ const Seabed = (() => {
         return o;
       });
       const items = wire(typeof sections === "function" ? sections() : sections);
-      if (version){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
+      if (version && withVersion){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
       // Just under the gear, its left edge on the gear's, in the page's own
       // pixels -- which are the web view's points, scaled or not, because the
       // plugin is scaled with a transform and this rect includes it.
@@ -1490,6 +1510,181 @@ const Seabed = (() => {
       title, tip, checked: value === current, pick: () => set(value) }));
   }
 
+
+  /* ---- Randomize: one multi-dimensional Weyl walk. ---------------------
+     Each press of Randomize is one point of a Kronecker sequence, the
+     many-dimensional form of the Weyl walk in weyl.h: one coordinate per
+     randomized parameter, each with its own irrational slope.
+
+       u[n][j] = frac(s[j] + n * alpha[j]),  alpha[j] = frac(sqrt(m[j]))
+
+     The m[j] are square-free and all different, so no slope is a rational
+     mix of the others: no two parameters rise and fall together (weyl.h's own
+     rule, for every pair at once). Why not random numbers: dice can land on
+     the same face twice; a Weyl walk turns a dial by an irrational amount
+     each press, so it never lands on the same spot twice and fills the dial
+     evenly. Two presses in a row never give two near-identical patterns, and
+     a few presses visit each knob's whole range.
+
+     Why not the textbook R_d slopes (powers of 1/phi_d): with eleven or more
+     dimensions most of them sit just under 1, so each press moved most knobs
+     by a few percent -- even over a hundred presses, and dull on every one.
+     Here each slope is kept only if it is far from 0 and from every fraction
+     with a denominator up to 6 (quality q*|q*alpha - p| >= 0.25; the golden
+     ratio scores 0.38), so every knob moves a long way on every press and
+     no knob settles into a short cycle.
+
+     The walk is fixed by the product's list of dimensions, the instance's
+     seed (s) and the press count (n), all saved with the project, so a
+     project reopened and pressed again continues where it left off. Include
+     only decides which coordinates are APPLIED; it never changes the walk.
+
+     A dimension is { id, group, lo, hi, int?, weights?, map?, varyMap?, vary? }:
+       lo..hi   the musical range a full Randomize lands in
+       int      round to whole numbers (pattern numbers, velocities, percents)
+       weights  [[value, weight], ...] instead of lo..hi (Swell's Octaves)
+       map      (u, state) => value, for a range that depends on another
+                parameter (Shoal's Hits are a share of Length); varyMap is
+                its Vary
+       vary     false: Vary leaves it alone (pattern tables have no "near") */
+  const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
+  const RAND_COUNT_MAX = (1 << 20) - 1;
+  const VARY = 0.15;                 // Vary moves up to 15% of the range each way
+  const SLOPE_QUALITY = 0.25;
+  let slopeList = [];
+  const squareFree = m => { for (let p = 2; p * p <= m; p++) if (m % (p * p) === 0) return false; return true; };
+  function slopeQuality(a){
+    let s = 1;
+    for (let q = 1; q <= 6; q++){ const x = q * a; s = Math.min(s, q * Math.abs(x - Math.round(x))); }
+    return s;
+  }
+  /* The first d slopes, in a fixed order (2, 3, 21, 29, 31, 53, ...): the
+     order is part of the walk, so it never changes. */
+  function randSlopes(d){
+    for (let m = slopeList.length ? slopeList[slopeList.length - 1].m + 1 : 2; slopeList.length < d; m++){
+      if (!squareFree(m)) continue;
+      const r = Math.sqrt(m), a = r - Math.floor(r);
+      if (slopeQuality(a) >= SLOPE_QUALITY) slopeList.push({ m, a });
+    }
+    return slopeList.slice(0, d).map(x => x.a);
+  }
+  const randSlopeRoots = d => { randSlopes(d); return slopeList.slice(0, d).map(x => x.m); };
+  const frac = v => v - Math.floor(v);
+  /* The point for press n: one 0..1 value per dimension. The seed sets each
+     coordinate's starting offset along its own slope, so two instances never
+     walk the same path. */
+  function randPoint(d, seed, n){
+    const a = randSlopes(d), s01 = seed / RAND_SEEDS, out = [];
+    for (let j = 0; j < d; j++) out.push(frac(s01 * (j + 1) * WEYL_B + s01 + n * a[j]));
+    return out;
+  }
+  const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  function randFull(dim, u, state){
+    if (dim.map) return dim.map(u, state);
+    if (dim.weights){
+      const total = dim.weights.reduce((t, w) => t + w[1], 0);
+      let acc = 0;
+      for (const [value, w] of dim.weights){ acc += w / total; if (u < acc) return value; }
+      return dim.weights[dim.weights.length - 1][0];
+    }
+    if (dim.int) return clampTo(Math.floor(dim.lo + u * (dim.hi - dim.lo + 1)), dim.lo, dim.hi);
+    return dim.lo + u * (dim.hi - dim.lo);
+  }
+  /* Vary: a step around the value you have, 15% of the musical range each
+     way at most, kept inside the musical range or where you already were. */
+  function randVary(dim, u, cur){
+    const lo = Math.min(dim.lo, cur), hi = Math.max(dim.hi, cur);
+    let v = cur + (u - 0.5) * 2 * VARY * (dim.hi - dim.lo);
+    if (dim.int) v = Math.round(v);
+    return clampTo(v, lo, hi);
+  }
+  /* The values press n sets: { id: value } for every dimension whose group
+     is in `include` (a set of group names). `mode` is "full" or "vary";
+     `state` is the page's current values, by id. */
+  function randomizeValues(dims, seed, n, include, mode, state){
+    const u = randPoint(dims.length, seed, n), out = {};
+    dims.forEach((dim, j) => {
+      if (!include.has(dim.group)) return;
+      if (mode === "vary"){
+        if (dim.vary === false || dim.weights) return;
+        out[dim.id] = dim.varyMap ? dim.varyMap(u[j], state) : randVary(dim, u[j], state[dim.id]);
+      } else {
+        out[dim.id] = randFull(dim, u[j], state);
+      }
+    });
+    return out;
+  }
+  /* A seed for an instance that has none yet: from the system's generator,
+     once. Everything after it is the walk. */
+  function randNewSeed(){
+    let r = 0;
+    if (typeof crypto !== "undefined" && crypto.getRandomValues){
+      const b = new Uint32Array(1); crypto.getRandomValues(b); r = b[0];
+    } else r = Math.floor(Math.random() * 0xFFFFFFFF);
+    return 1 + (r % (RAND_SEEDS - 1));
+  }
+
+  /* The Randomize button: the dice in the header, opening its own native
+     menu (Brian, 2026-12-14: option B). The product passes:
+       dims       its dimensions, in a FIXED order (the order is the walk)
+       groups     [[name, bit], ...] for the Include submenu, in panel order
+       ids        { seed, count, include }: the hidden parameters that save
+                  the walk with the project
+       get(id)    the page's current value
+       apply(vals) set { id: value } as one gesture per parameter
+       send       the bridge's send
+     Undo keeps the values before each press, for this session (the editor
+     is parked, not destroyed, so it survives closing the window). */
+  function randomizeMenu(button, send, p){
+    const undo = [];
+    const UNDO_MAX = 32;
+    const includeSet = () => {
+      const mask = Math.round(p.get(p.ids.include));
+      return new Set(p.groups.filter(([, bit]) => mask & (1 << bit)).map(([name]) => name));
+    };
+    // Every value the page holds, by id: a dimension may read another
+    // parameter (Shoal's Hits read Length).
+    const current = () => new Proxy({}, { get: (_, k) => p.get(Number(k)) });
+    function press(mode){
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const state = current();
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, state);
+      const before = {};
+      Object.keys(vals).forEach(id => { before[id] = state[id]; });
+      before[p.ids.count] = p.get(p.ids.count);
+      undo.push(before);
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n;
+      p.apply(Object.assign(sets, vals));
+    }
+    function back(){
+      const before = undo.pop();
+      if (before) p.apply(before);
+    }
+    function toggle(bit){
+      const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
+      p.apply({ [p.ids.include]: mask });
+    }
+    settingsMenu(button, send, () => {
+      const mask = Math.round(p.get(p.ids.include));
+      const none = !p.groups.some(([, bit]) => mask & (1 << bit));
+      return [
+        { title: "Randomize", disabled: none, pick: () => press("full"),
+          tip: "A new pattern from the included panels" },
+        { title: "Vary", disabled: none, pick: () => press("vary"),
+          tip: "Nudge the included knobs a little from where they are" },
+        { title: "Undo", disabled: undo.length === 0, pick: back },
+        "-",
+        { title: "Include", sub: p.groups.map(([name, bit]) => ({
+            title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+      ];
+    }, { version: false });
+    return { press, back, undoDepth: () => undo.length };
+  }
+
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
      in a plugin window. Controls that offer the host's menu stop the event
      themselves before it gets here. (Guarded: the parity test loads this
@@ -1508,6 +1703,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -1571,7 +1767,8 @@ const P = {
   RETRIG:17, SYNC_TO_SONG:18, MTS_ENABLE:19,
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
-  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30
+  SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -1604,7 +1801,10 @@ const PARAMS = [
   {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
   {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
   {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
-  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true}
+  {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
+  {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
+  {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
+  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -3059,6 +3259,40 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
 makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
+
+/* Randomize (Brian, 2026-12-15): the header's dice and its menu. The walk and
+   the menu are seabed's (core.js), shared with Shoal; what is here is which
+   knobs it moves and how far. The ORDER of RAND_DIMS is the walk: append, never
+   reorder, or every saved project's next press changes.
+
+   Left out on purpose: Rate, Division and Sequence Length (grid timing),
+   Shift, Motion and Swing (Brian: skip), Anchor On and Waves On, and every
+   setting. Velocity sits at 70..105: Random Velocity swings up to 45 x its
+   amount (0..40% here, so +/-18), which leaves it room both ways without
+   clipping at 127 or going near silent. */
+const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
+                     ["Range", 4], ["Feel", 5]];
+const RAND_DIMS = [
+  { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
+  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 0.4,  hi: 1 },     // Hits, 40..100% of Length
+  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 0.25 },
+  { id: P.VELOCITY,       group: "Notes",  lo: 70,   hi: 105, int: true },
+  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.NOTE_LENGTH,    group: "Notes",  lo: 0.5,  hi: 2 },
+  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
+  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.3 },
+];
+Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+  dims: RAND_DIMS, groups: RAND_GROUPS,
+  ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
+  get: id => state[id],
+  apply: vals => Object.keys(vals).forEach(k => {
+    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
+  }),
+});
 
 buildPickers();
 
