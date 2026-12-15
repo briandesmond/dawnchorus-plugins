@@ -69,16 +69,16 @@ int main() {
 
   uint32_t w = 0, h = 0;
 
-  /* ---- 1. a size opens at the design size ------------------------------- */
+  /* ---- 1. a window opens at the menu's 100%: 1.25x the design size ------ */
   plug.guiGetSize(&w, &h);
-  check(w == 960 && h == 479, "before anything is asked, the size is 960x479",
+  check(w == 1200 && h == 599, "before anything is asked, the size is 1200x599",
         "%ux%u", w, h);
 
   /* ---- 2. the menu asks the host, in pixels ----------------------------- */
   nRequests = 0; hostAccepts = true;
   const bool ok125 = plug.uiRequestScale(1.25);
   check(ok125 && nRequests == 1 && reqW == 1200 && reqH == 599,
-        "125% asks the host for 1200x599",
+        "scale 1.25 (menu 100%) asks the host for 1200x599",
         "%d request(s), %ux%u", nRequests, reqW, reqH);
 
   /* ---- 3. and an accepted size is what get_size then reports ------------ */
@@ -93,7 +93,7 @@ int main() {
   plug.uiRequestScale(2.0);
   plug.guiGetSize(&w, &h);
   check(nRequests == 1 && reqW == 1920 && reqH == 958 && w == 1920,
-        "200% asks for 1920x958", "%ux%u", reqW, reqH);
+        "scale 2.0 (menu 160%) asks for 1920x958", "%ux%u", reqW, reqH);
 
   /* ---- 4. a refusal leaves everything where it was ----------------------- */
   /* 200% does not fit on a small screen, and the host says so. The buttons in

@@ -163,7 +163,7 @@ private:
   // The editor from the last time the window was open, kept so reopening it
   // does not build a new web view. See gui::park.
   Gui* parkedGui = nullptr;
-  uint32_t guiW = gui::WIDTH, guiH = gui::HEIGHT;
+  uint32_t guiW = gui::OPEN_WIDTH, guiH = gui::OPEN_HEIGHT;
   double sampleRate = 48000.0;
   // Only to notice the transport stopping, so sounding notes get closed. The
   // pattern's position comes from the timeline, never from this.

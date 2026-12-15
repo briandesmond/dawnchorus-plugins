@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <seabed/window.h>
 
 namespace Arpeggio {
 
@@ -22,6 +23,10 @@ constexpr uint32_t WIDTH  = 960;
 // one 33px cell row and its 8px gap shorter than four banks of twelve. The
 // 4x3 layout is still offered in Settings and asks the host for 520.
 constexpr uint32_t HEIGHT = 479;
+// The size a new window opens at: the design size at seabed::DEFAULT_SCALE,
+// which the Size menu calls 100%.
+constexpr uint32_t OPEN_WIDTH  = seabed::openSize(WIDTH);
+constexpr uint32_t OPEN_HEIGHT = seabed::openSize(HEIGHT);
 
 Gui* create(SwellPlugin* owner);
 void destroy(Gui* g);

@@ -46,10 +46,11 @@ int main(int argc, char** argv){
             "%u:%u, preserve %d", h.aspect_ratio_width, h.aspect_ratio_height,
             (int)h.preserve_aspect_ratio);
 
-  /* Before a window exists, the design size is the honest answer. */
+  /* Before a window exists, the answer is the size one opens at: 1.25x the
+     design size, which the Size menu calls 100%. */
   uint32_t w = 0, hh = 0;
-  hz_checkf(g->get_size(hz_plugin, &w, &hh) && w == 960 && hh == 479,
-            "with no window open, the size is the design size",
+  hz_checkf(g->get_size(hz_plugin, &w, &hh) && w == 1200 && hh == 599,
+            "with no window open, the size is the opening size (menu 100%)",
             "%ux%u", w, hh);
 
   /* A host that asks is told the floor, which is HALF the design size.

@@ -20,6 +20,17 @@ namespace seabed {
 constexpr double MIN_SCALE = 0.5;
 constexpr double MAX_SCALE = 4.0;
 
+// The size a new window opens at, and what the Size menu calls 100%. The
+// interface was drawn at 960 wide, but on the screens it runs on it reads best
+// a quarter larger, so that is the size people should meet first and the one
+// the ladder counts from. The scale itself stays relative to the design size,
+// so the floor, the ceiling and a saved window size all mean what they did.
+constexpr double DEFAULT_SCALE = 1.25;
+
+constexpr uint32_t openSize(uint32_t design) {
+  return static_cast<uint32_t>(design * DEFAULT_SCALE + 0.5);
+}
+
 inline bool scaleAllowed(double s) {
   return s >= MIN_SCALE && s <= MAX_SCALE;
 }
