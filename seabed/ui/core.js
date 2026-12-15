@@ -722,6 +722,20 @@ const Seabed = (() => {
      fades over its length but never faster than this (Brian, 2026-12-15:
      Shoal's old fixed 260ms flash looked best). */
   const FADE_MIN = 260;
+  /* How brightly a note flares, from its velocity 0..1: a quiet note glows
+     faintly, a loud one flashes. One curve for every product (--lit). */
+  const flareLevel = v01 => 0.35 + 0.65 * Math.max(0, Math.min(1, v01));
+  /* A thrown note's classes and digit (core.css .note.jumped): j octaves,
+     signed. Which way is the bar; the digit is only how far. */
+  const jumpClass = j => j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
+  const jumpLabel = j => j === 0 ? "" : String(Math.abs(j));
+  /* Randomize tables both products share (Brian, 2026-12-15).
+     Shift: 0 most presses, a step either way now and then, two rarely.
+     Swing (percent, 100 = half a step late): 0 straight two presses in 3;
+     33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%); 100 dotted
+     (3:1, MPC 75%). */
+  const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+  const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -902,7 +916,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();

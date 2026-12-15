@@ -187,6 +187,54 @@
      lane's note). */
   #plugin .sb-scrub:hover{color:var(--on)}
 
+  /* ---- A note's flare, the same in every product (Brian, 2026-12-15) ----
+     Struck, then dying away. The overlay carries the BORDER as well as a
+     tint (the line is the part you see), a tight core and a wider halo, and
+     only its OPACITY animates: animating box-shadow or filter inside the
+     scaled #plugin made WebKit re-rasterize the subtree and hairlines
+     jittered. No will-change: a standing layer per note lagged the window.
+     A note sets its colours: --tone (resting), --tone-lit, --tone-soft,
+     --tone-glow. It lights with .lit (Swell) or alternating .lit-a/.lit-b
+     (Shoal: adding a name restarts the animation without a forced layout),
+     for --fade (its length or gate, never under Seabed.FADE_MIN), at --lit
+     strength (Seabed.flareLevel of its velocity). Nothing on the note or
+     above it may clip (overflow), or the halo goes. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1px solid var(--tone-lit,transparent);background:var(--tone-soft,transparent);
+    box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
+      0 0 10px var(--tone-glow,transparent);
+    opacity:0;pointer-events:none}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+
+  /* ---- A thrown note: an octave (or two) away from its row ----
+     It keeps its row (its place in the contour) and says how far in a digit
+     on the note; a bar on the edge it travelled toward gives the direction,
+     the same weight however far. The note pads by the bar so the digit sits
+     centred in what is left. Classes from Seabed.jumpClass, digit from
+     Seabed.jumpLabel; write the digit as text AND data-label, only into a
+     note wide enough (13px) -- the lit copy on ::before reads data-label. The
+     bar and the digit flare with the note. */
+  .note.jumped{display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
+    white-space:nowrap;font-weight:600;color:var(--tone)}
+  .note.jup, .note.jup2{box-shadow:inset 0  2px 0 var(--tone); padding-top:2px;
+    --flare-bar:inset 0  2px 0 var(--tone-lit)}
+  .note.jdn, .note.jdn2{box-shadow:inset 0 -2px 0 var(--tone); padding-bottom:2px;
+    --flare-bar:inset 0 -2px 0 var(--tone-lit)}
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--tone-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  /* Anyone who has asked not to see motion keeps a flat highlight. */
+  @media (prefers-reduced-motion:reduce){
+    .note.lit::after,.note.lit-a::after,.note.lit-b::after,
+    .note.lit[data-label]::before,.note.lit-a[data-label]::before,.note.lit-b[data-label]::before{animation:none;opacity:1}
+  }
+
   /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
      Corner brackets with even dashes between them. The browser's own dashed
      border spaces its dashes by each box's length, so a Shoal square and a
@@ -801,36 +849,12 @@
   #bottom .ptitle{color:var(--anchor)}
 
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
-  /* A struck note flares and DECAYS rather than holding a highlight: struck,
-     then dying away, which is what a drum does. Only opacity animates -- it
-     composites on its own and touches nothing else, where animating box-shadow
-     or filter inside #plugin's transform makes WebKit re-rasterize the whole
-     scaled subtree and hairlines jitter several panels away. Swell learned
-     that one the hard way; the comment there is worth reading. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change here: it promoted every note's flare to its own compositor
-       layer, 256 of them, and the whole window lagged. The animation promotes
-       a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .lane.sel .note::after{border-color:var(--anchor-lit);
-    background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  /* How hard the note was hit decides how bright it flares -- --lit is set per
-     note from its velocity, so a soft hit glows faintly and an accent flashes. */
-  /* Two identical animations under different names. Adding a name the element
-     does not already carry restarts it; toggling one name off and on again in
-     the same frame does not, which is why the old code forced a reflow between
-     them. */
-
-  /* Over the hit's gate (--fade, half the lane step, measured in the page), as a Swell note fades
-     over its length. */
-  .note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
-
+  /* The flare (overlay, halo, animation, fade) is seabed's (core.css), the
+     same as Swell's. A step flares in its lane's colours: */
+  .note{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
+  .lane.sel .note{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
 
   /* The column the engine is on right now, as Swell draws it: a wash, not a
      bar. The beat should read from the notes lighting up, with this only
@@ -1670,6 +1694,20 @@ const Seabed = (() => {
      fades over its length but never faster than this (Brian, 2026-12-15:
      Shoal's old fixed 260ms flash looked best). */
   const FADE_MIN = 260;
+  /* How brightly a note flares, from its velocity 0..1: a quiet note glows
+     faintly, a loud one flashes. One curve for every product (--lit). */
+  const flareLevel = v01 => 0.35 + 0.65 * Math.max(0, Math.min(1, v01));
+  /* A thrown note's classes and digit (core.css .note.jumped): j octaves,
+     signed. Which way is the bar; the digit is only how far. */
+  const jumpClass = j => j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
+  const jumpLabel = j => j === 0 ? "" : String(Math.abs(j));
+  /* Randomize tables both products share (Brian, 2026-12-15).
+     Shift: 0 most presses, a step either way now and then, two rarely.
+     Swing (percent, 100 = half a step late): 0 straight two presses in 3;
+     33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%); 100 dotted
+     (3:1, MPC 75%). */
+  const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+  const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -1850,7 +1888,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -2565,11 +2603,8 @@ for (let L = 0; L < LANES; L++){
    put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
    Swing is one value on half the lanes, from four feels that work. Appended
    after the per-lane dimensions so the walk above is unchanged. */
-const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+const { RAND_SHIFT, RAND_SWING } = Seabed;            // shared with Swell
 const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
-/* 0 straight; 33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%);
-   100 dotted (3:1, MPC 75%). Same table as Swell. */
-const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
 for (let L = 0; L < LANES; L++){
   RAND_DIMS.push(
     { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
@@ -2902,7 +2937,7 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           /* Swell's curve (Brian, 2026-12-15: one highlight in both). */
-          n.style.setProperty("--lit", (0.35 + 0.65 * vel / 127).toFixed(3));
+          n.style.setProperty("--lit", Seabed.flareLevel(vel / 127).toFixed(3));
           if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp

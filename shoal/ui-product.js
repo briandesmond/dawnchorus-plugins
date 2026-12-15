@@ -655,11 +655,8 @@ for (let L = 0; L < LANES; L++){
    put it on the downbeat); Speed stays x1 about 7 presses in 8 per lane.
    Swing is one value on half the lanes, from four feels that work. Appended
    after the per-lane dimensions so the walk above is unchanged. */
-const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+const { RAND_SHIFT, RAND_SWING } = Seabed;            // shared with Swell
 const RAND_SPEED = [[1, 14], [0, 1], [2, 1]];          // x1, /2, x2
-/* 0 straight; 33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%);
-   100 dotted (3:1, MPC 75%). Same table as Swell. */
-const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
 for (let L = 0; L < LANES; L++){
   RAND_DIMS.push(
     { id: lp(L, LP.ROTATE), group: "Steps", vary: false,
@@ -992,7 +989,7 @@ function paint(){
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));
           /* Swell's curve (Brian, 2026-12-15: one highlight in both). */
-          n.style.setProperty("--lit", (0.35 + 0.65 * vel / 127).toFixed(3));
+          n.style.setProperty("--lit", Seabed.flareLevel(vel / 127).toFixed(3));
           if (flam && !isMuted){
             n.style.setProperty("--split", String(split));
             /* The first attack is the grace note at 70% of the hit (engine.cpp

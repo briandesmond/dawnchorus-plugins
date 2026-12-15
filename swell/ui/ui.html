@@ -187,6 +187,54 @@
      lane's note). */
   #plugin .sb-scrub:hover{color:var(--on)}
 
+  /* ---- A note's flare, the same in every product (Brian, 2026-12-15) ----
+     Struck, then dying away. The overlay carries the BORDER as well as a
+     tint (the line is the part you see), a tight core and a wider halo, and
+     only its OPACITY animates: animating box-shadow or filter inside the
+     scaled #plugin made WebKit re-rasterize the subtree and hairlines
+     jittered. No will-change: a standing layer per note lagged the window.
+     A note sets its colours: --tone (resting), --tone-lit, --tone-soft,
+     --tone-glow. It lights with .lit (Swell) or alternating .lit-a/.lit-b
+     (Shoal: adding a name restarts the animation without a forced layout),
+     for --fade (its length or gate, never under Seabed.FADE_MIN), at --lit
+     strength (Seabed.flareLevel of its velocity). Nothing on the note or
+     above it may clip (overflow), or the halo goes. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1px solid var(--tone-lit,transparent);background:var(--tone-soft,transparent);
+    box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
+      0 0 10px var(--tone-glow,transparent);
+    opacity:0;pointer-events:none}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+
+  /* ---- A thrown note: an octave (or two) away from its row ----
+     It keeps its row (its place in the contour) and says how far in a digit
+     on the note; a bar on the edge it travelled toward gives the direction,
+     the same weight however far. The note pads by the bar so the digit sits
+     centred in what is left. Classes from Seabed.jumpClass, digit from
+     Seabed.jumpLabel; write the digit as text AND data-label, only into a
+     note wide enough (13px) -- the lit copy on ::before reads data-label. The
+     bar and the digit flare with the note. */
+  .note.jumped{display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
+    white-space:nowrap;font-weight:600;color:var(--tone)}
+  .note.jup, .note.jup2{box-shadow:inset 0  2px 0 var(--tone); padding-top:2px;
+    --flare-bar:inset 0  2px 0 var(--tone-lit)}
+  .note.jdn, .note.jdn2{box-shadow:inset 0 -2px 0 var(--tone); padding-bottom:2px;
+    --flare-bar:inset 0 -2px 0 var(--tone-lit)}
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--tone-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  /* Anyone who has asked not to see motion keeps a flat highlight. */
+  @media (prefers-reduced-motion:reduce){
+    .note.lit::after,.note.lit-a::after,.note.lit-b::after,
+    .note.lit[data-label]::before,.note.lit-a[data-label]::before,.note.lit-b[data-label]::before{animation:none;opacity:1}
+  }
+
   /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
      Corner brackets with even dashes between them. The browser's own dashed
      border spaces its dashes by each box's length, so a Shoal square and a
@@ -598,21 +646,12 @@
      inside a saturated 1px line, and the line is the part you actually see --
      brightness(1.75) flared it, and an overlay that tinted only the interior
      lost the whole effect. inset:-1px so it covers the note's own border. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change: a standing compositor layer per note lagged Shoal's
-       window; the animation promotes a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note.a::after{border-color:var(--anchor-lit);background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  .note.m::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .note.lit::after{animation:sb-flare-a var(--fade,180ms) ease-out forwards}
-  /* Anyone who has asked not to see motion keeps a flat highlight. */
-  @media (prefers-reduced-motion:reduce){
-    .note.lit::after{animation:none;opacity:1}
-  }
+  /* The flare itself (overlay, halo, animation) is seabed's (core.css). A
+     note says which colours it flares in: */
+  .note.a{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
+  .note.m{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
   .note{position:absolute;top:var(--nt,2px);height:var(--nh,auto);
     bottom:var(--nb,2px);border-radius:var(--radius-part)}
   /* --nt/--nh are set per lane by snapLanes, in CSS pixels chosen so the note's
@@ -620,43 +659,11 @@
      height wins and `bottom` is ignored; the fallbacks keep the old top/bottom
      behaviour if the script has not run. */
   .lane.snapped .note{bottom:auto}
-  /* Octave Jump: the note keeps its row -- its place in the contour, which is
-     the one thing every row is allowed to mean -- and says how far it was thrown
-     in words, right on the note. Giving the jumps rows of their own was the bug:
-     one +8ve row collected low, mid and high alike, so a single row played a
-     different note on every step.
-     A bar on the edge it travelled toward carries the direction at a glance and
-     is the same weight whichever way and however far -- the number carries the
-     distance. The note pads by the bar's width on that side so the digits sit
-     centred in the space left over rather than nudged off-centre by the bar. */
-  .note.jumped{display:flex;align-items:center;justify-content:center;
-    /* A pixel under the label size (Brian, 2026-12-10, in two half-pixel
-       steps): what seats the digit inside the note. */
-    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
-    white-space:nowrap;font-weight:600}
-  /* No overflow:hidden: it clipped the flare's glow (box-shadow on ::after),
-     so a thrown note lit with no halo (Brian, 2026-12-15). The digit is only
-     written into a note wide enough for it, so nothing spills. */
-  /* the hatch is what says "Movement"; under a number it just makes it muddy */
-  .note.m.jumped{color:var(--move);background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
-  .note.m.jup, .note.m.jup2{box-shadow:inset 0  2px 0 var(--move); padding-top:2px}
-  .note.m.jdn, .note.m.jdn2{box-shadow:inset 0 -2px 0 var(--move); padding-bottom:2px}
-  /* The bar flares with the note (Brian, 2026-12-15: only the border lit, so
-     a thrown note looked like it lit differently). The overlay sits over the
-     note's border, so its own inset shadow lands exactly on the bar. */
-  .note.m.jup::after, .note.m.jup2::after{box-shadow:inset 0  2px 0 var(--move-lit),
-    0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .note.m.jdn::after, .note.m.jdn2::after{box-shadow:inset 0 -2px 0 var(--move-lit),
-    0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  /* The digit flares too: a lit copy of it on ::before, over the note's own,
-     and like the overlay only its opacity animates (Brian, 2026-12-15). */
-  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
-    display:flex;align-items:center;justify-content:center;color:var(--move-lit);
-    opacity:0;pointer-events:none}
-  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
-  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
-  .note.lit[data-label]::before{animation:sb-flare-a var(--fade,180ms) ease-out forwards}
-  @media (prefers-reduced-motion:reduce){ .note.lit[data-label]::before{animation:none;opacity:1} }
+  /* Octave Jump: the bar and digit (and their flare) are seabed's
+     .note.jumped/.jup/.jdn (core.css), so another product can throw notes the
+     same way. Swell's part: a thrown note keeps the voice's flat fill (the
+     hatch muddied the digit). */
+  .note.m.jumped{background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
@@ -1618,6 +1625,20 @@ const Seabed = (() => {
      fades over its length but never faster than this (Brian, 2026-12-15:
      Shoal's old fixed 260ms flash looked best). */
   const FADE_MIN = 260;
+  /* How brightly a note flares, from its velocity 0..1: a quiet note glows
+     faintly, a loud one flashes. One curve for every product (--lit). */
+  const flareLevel = v01 => 0.35 + 0.65 * Math.max(0, Math.min(1, v01));
+  /* A thrown note's classes and digit (core.css .note.jumped): j octaves,
+     signed. Which way is the bar; the digit is only how far. */
+  const jumpClass = j => j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
+  const jumpLabel = j => j === 0 ? "" : String(Math.abs(j));
+  /* Randomize tables both products share (Brian, 2026-12-15).
+     Shift: 0 most presses, a step either way now and then, two rarely.
+     Swing (percent, 100 = half a step late): 0 straight two presses in 3;
+     33 light (7:5, MPC ~58%); 67 triplet shuffle (2:1, MPC ~66%); 100 dotted
+     (3:1, MPC 75%). */
+  const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
+  const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -1798,7 +1819,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -2355,14 +2376,8 @@ function ladderRow(e){
   return 2 - e.tone;                 // slot 0 sits lowest, as in the thumbnail
 }
 // Octave Jump reads as a mark ON the note, never as a row of its own.
-function jumpClass(j){
-  return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
-}
-/* The distance only: which way it went is the bar on the note's edge
-   (Brian, 2026-12-10). */
-function jumpLabel(j){
-  return j === 0 ? "" : String(Math.abs(j));
-}
+// The bar and digit are seabed's (Seabed.jumpClass / jumpLabel, core.css).
+const { jumpClass, jumpLabel } = Seabed;
 
 // One line per step, at exactly the position a note on that step will take.
 function gridLines(){
@@ -2630,7 +2645,7 @@ function renderSequence(){
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
-    n.style.setProperty("--lit", (0.35 + 0.65 * vel01).toFixed(3));
+    n.style.setProperty("--lit", Seabed.flareLevel(vel01).toFixed(3));
     // A muted step is drawn where it would have been, as an outline. The note
     // has not gone anywhere -- Mutes took it out of the sound, not out of the
     // pattern -- and showing the hole in place is what keeps the figure legible
@@ -3381,14 +3396,8 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
-/* Shift: 0 most of the time, a step either way now and then, two rarely
-   (P(moved) = 1.5 / 13.5, about 1 press in 9 per row). */
-const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
-/* Swing: the four feels, as delay of every second step (100% = half a step):
-   0 straight; 33 a light 7:5 lean (MPC ~58%); 67 the triplet shuffle (2:1,
-   MPC ~66%); 100 dotted (3:1, MPC 75%). Straight 2 presses in 3. Shared
-   with Shoal, whose Swing reads the same. */
-const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+/* Shift and Swing tables are seabed's, shared with Shoal. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
                      ["Range", 4], ["Feel", 5]];
 const RAND_DIMS = [

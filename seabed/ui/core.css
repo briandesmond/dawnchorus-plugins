@@ -176,6 +176,54 @@
      lane's note). */
   #plugin .sb-scrub:hover{color:var(--on)}
 
+  /* ---- A note's flare, the same in every product (Brian, 2026-12-15) ----
+     Struck, then dying away. The overlay carries the BORDER as well as a
+     tint (the line is the part you see), a tight core and a wider halo, and
+     only its OPACITY animates: animating box-shadow or filter inside the
+     scaled #plugin made WebKit re-rasterize the subtree and hairlines
+     jittered. No will-change: a standing layer per note lagged the window.
+     A note sets its colours: --tone (resting), --tone-lit, --tone-soft,
+     --tone-glow. It lights with .lit (Swell) or alternating .lit-a/.lit-b
+     (Shoal: adding a name restarts the animation without a forced layout),
+     for --fade (its length or gate, never under Seabed.FADE_MIN), at --lit
+     strength (Seabed.flareLevel of its velocity). Nothing on the note or
+     above it may clip (overflow), or the halo goes. */
+  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+    border:1px solid var(--tone-lit,transparent);background:var(--tone-soft,transparent);
+    box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
+      0 0 10px var(--tone-glow,transparent);
+    opacity:0;pointer-events:none}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+
+  /* ---- A thrown note: an octave (or two) away from its row ----
+     It keeps its row (its place in the contour) and says how far in a digit
+     on the note; a bar on the edge it travelled toward gives the direction,
+     the same weight however far. The note pads by the bar so the digit sits
+     centred in what is left. Classes from Seabed.jumpClass, digit from
+     Seabed.jumpLabel; write the digit as text AND data-label, only into a
+     note wide enough (13px) -- the lit copy on ::before reads data-label. The
+     bar and the digit flare with the note. */
+  .note.jumped{display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
+    white-space:nowrap;font-weight:600;color:var(--tone)}
+  .note.jup, .note.jup2{box-shadow:inset 0  2px 0 var(--tone); padding-top:2px;
+    --flare-bar:inset 0  2px 0 var(--tone-lit)}
+  .note.jdn, .note.jdn2{box-shadow:inset 0 -2px 0 var(--tone); padding-bottom:2px;
+    --flare-bar:inset 0 -2px 0 var(--tone-lit)}
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--tone-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  /* Anyone who has asked not to see motion keeps a flat highlight. */
+  @media (prefers-reduced-motion:reduce){
+    .note.lit::after,.note.lit-a::after,.note.lit-b::after,
+    .note.lit[data-label]::before,.note.lit-a[data-label]::before,.note.lit-b[data-label]::before{animation:none;opacity:1}
+  }
+
   /* ---- A muted step, the same in both products (Brian, 2026-12-15) ----
      Corner brackets with even dashes between them. The browser's own dashed
      border spaces its dashes by each box's length, so a Shoal square and a

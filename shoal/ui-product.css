@@ -463,36 +463,12 @@
   #bottom .ptitle{color:var(--anchor)}
 
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
-  /* A struck note flares and DECAYS rather than holding a highlight: struck,
-     then dying away, which is what a drum does. Only opacity animates -- it
-     composites on its own and touches nothing else, where animating box-shadow
-     or filter inside #plugin's transform makes WebKit re-rasterize the whole
-     scaled subtree and hairlines jitter several panels away. Swell learned
-     that one the hard way; the comment there is worth reading. */
-  .note::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
-    /* No will-change here: it promoted every note's flare to its own compositor
-       layer, 256 of them, and the whole window lagged. The animation promotes
-       a layer only while it runs. */
-    border:1px solid transparent;opacity:0;pointer-events:none}
-  /* A tight core and a wider halo, not one soft blur: see --flare-lift in
-     seabed for why the pop cannot come from opacity. */
-  .note::after{border-color:var(--move-lit);background:var(--move-lit-soft);
-    box-shadow:0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
-  .lane.sel .note::after{border-color:var(--anchor-lit);
-    background:var(--anchor-lit-soft);
-    box-shadow:0 0 2px var(--anchor-glow), 0 0 10px var(--anchor-glow)}
-  /* How hard the note was hit decides how bright it flares -- --lit is set per
-     note from its velocity, so a soft hit glows faintly and an accent flashes. */
-  /* Two identical animations under different names. Adding a name the element
-     does not already carry restarts it; toggling one name off and on again in
-     the same frame does not, which is why the old code forced a reflow between
-     them. */
-
-  /* Over the hit's gate (--fade, half the lane step, measured in the page), as a Swell note fades
-     over its length. */
-  .note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
-
+  /* The flare (overlay, halo, animation, fade) is seabed's (core.css), the
+     same as Swell's. A step flares in its lane's colours: */
+  .note{--tone:var(--move);--tone-lit:var(--move-lit);
+    --tone-soft:var(--move-lit-soft);--tone-glow:var(--move-glow)}
+  .lane.sel .note{--tone:var(--anchor);--tone-lit:var(--anchor-lit);
+    --tone-soft:var(--anchor-lit-soft);--tone-glow:var(--anchor-glow)}
 
   /* The column the engine is on right now, as Swell draws it: a wash, not a
      bar. The beat should read from the notes lighting up, with this only

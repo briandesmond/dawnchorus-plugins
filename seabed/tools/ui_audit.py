@@ -241,8 +241,10 @@ def audit(root, peer=None):
     # A fired step has to pop, and opacity cannot do it at full velocity --
     # there is no headroom. So the recipe is shared, and each half is checked.
     check("sb-flare" in css, "the strike uses seabed's shared animation")
-    two_stop = re.findall(r"box-shadow:0 0 \dpx var\(--\w+-glow\), 0 0 \d+px", css)
-    check(len(two_stop) >= 2, "the flare is a tight core plus a halo, not one blur",
+    # The flare lives in seabed's core.css since 2026-12-15 (one recipe for
+    # every product, colours from --tone-*): a tight core and a wider halo.
+    two_stop = re.findall(r"0 0 \dpx var\(--[\w-]*glow[^)]*\),\s*0 0 \d+px", css)
+    check(len(two_stop) >= 1, "the flare is a tight core plus a halo, not one blur",
           f"{len(two_stop)} rule(s)")
     # The token's own definition is the one legitimate place the literal
     # appears -- same rule as the hex check above.

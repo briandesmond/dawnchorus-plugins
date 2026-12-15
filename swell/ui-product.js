@@ -497,14 +497,8 @@ function ladderRow(e){
   return 2 - e.tone;                 // slot 0 sits lowest, as in the thumbnail
 }
 // Octave Jump reads as a mark ON the note, never as a row of its own.
-function jumpClass(j){
-  return j === 0 ? "" : " jumped j" + (j > 0 ? "up" : "dn") + (Math.abs(j) > 1 ? "2" : "");
-}
-/* The distance only: which way it went is the bar on the note's edge
-   (Brian, 2026-12-10). */
-function jumpLabel(j){
-  return j === 0 ? "" : String(Math.abs(j));
-}
+// The bar and digit are seabed's (Seabed.jumpClass / jumpLabel, core.css).
+const { jumpClass, jumpLabel } = Seabed;
 
 // One line per step, at exactly the position a note on that step will take.
 function gridLines(){
@@ -772,7 +766,7 @@ function renderSequence(){
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
-    n.style.setProperty("--lit", (0.35 + 0.65 * vel01).toFixed(3));
+    n.style.setProperty("--lit", Seabed.flareLevel(vel01).toFixed(3));
     // A muted step is drawn where it would have been, as an outline. The note
     // has not gone anywhere -- Mutes took it out of the sound, not out of the
     // pattern -- and showing the hole in place is what keeps the figure legible
@@ -1523,14 +1517,8 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
-/* Shift: 0 most of the time, a step either way now and then, two rarely
-   (P(moved) = 1.5 / 13.5, about 1 press in 9 per row). */
-const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
-/* Swing: the four feels, as delay of every second step (100% = half a step):
-   0 straight; 33 a light 7:5 lean (MPC ~58%); 67 the triplet shuffle (2:1,
-   MPC ~66%); 100 dotted (3:1, MPC 75%). Straight 2 presses in 3. Shared
-   with Shoal, whose Swing reads the same. */
-const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+/* Shift and Swing tables are seabed's, shared with Shoal. */
+const { RAND_SHIFT, RAND_SWING } = Seabed;
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
                      ["Range", 4], ["Feel", 5]];
 const RAND_DIMS = [
