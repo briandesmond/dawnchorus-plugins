@@ -2,6 +2,9 @@ defaults.state 0 4
 defaults.state 1 0
 defaults.state 2 32
 defaults.state 3 0
+defaults.state 5 0
+defaults.state 6 0
+defaults.state 7 15
 defaults.state 1000 0
 defaults.state 1001 0
 defaults.state 1002 36
@@ -142,6 +145,9 @@ preset-backwash.state 0 4
 preset-backwash.state 1 0
 preset-backwash.state 2 32
 preset-backwash.state 3 0
+preset-backwash.state 5 0
+preset-backwash.state 6 0
+preset-backwash.state 7 15
 preset-backwash.state 1000 0
 preset-backwash.state 1001 0
 preset-backwash.state 1002 36
@@ -282,6 +288,9 @@ preset-breaker.state 0 4
 preset-breaker.state 1 0
 preset-breaker.state 2 32
 preset-breaker.state 3 0
+preset-breaker.state 5 0
+preset-breaker.state 6 0
+preset-breaker.state 7 15
 preset-breaker.state 1000 0
 preset-breaker.state 1001 0
 preset-breaker.state 1002 36
@@ -422,6 +431,9 @@ preset-chop.state 0 4
 preset-chop.state 1 0
 preset-chop.state 2 32
 preset-chop.state 3 0
+preset-chop.state 5 0
+preset-chop.state 6 0
+preset-chop.state 7 15
 preset-chop.state 1000 0
 preset-chop.state 1001 0
 preset-chop.state 1002 36
@@ -562,6 +574,9 @@ preset-ebb.state 0 4
 preset-ebb.state 1 0
 preset-ebb.state 2 32
 preset-ebb.state 3 0
+preset-ebb.state 5 0
+preset-ebb.state 6 0
+preset-ebb.state 7 15
 preset-ebb.state 1000 0
 preset-ebb.state 1001 0
 preset-ebb.state 1002 36
@@ -702,6 +717,9 @@ preset-eddy.state 0 4
 preset-eddy.state 1 0
 preset-eddy.state 2 32
 preset-eddy.state 3 0
+preset-eddy.state 5 0
+preset-eddy.state 6 0
+preset-eddy.state 7 15
 preset-eddy.state 1000 0
 preset-eddy.state 1001 0
 preset-eddy.state 1002 36
@@ -842,6 +860,9 @@ preset-flood.state 0 4
 preset-flood.state 1 0
 preset-flood.state 2 32
 preset-flood.state 3 0
+preset-flood.state 5 0
+preset-flood.state 6 0
+preset-flood.state 7 15
 preset-flood.state 1000 0
 preset-flood.state 1001 0
 preset-flood.state 1002 36
@@ -982,6 +1003,9 @@ preset-slack.state 0 4
 preset-slack.state 1 0
 preset-slack.state 2 32
 preset-slack.state 3 0
+preset-slack.state 5 0
+preset-slack.state 6 0
+preset-slack.state 7 15
 preset-slack.state 1000 0
 preset-slack.state 1001 0
 preset-slack.state 1002 36
@@ -1122,6 +1146,9 @@ preset-spume.state 0 4
 preset-spume.state 1 0
 preset-spume.state 2 32
 preset-spume.state 3 0
+preset-spume.state 5 0
+preset-spume.state 6 0
+preset-spume.state 7 15
 preset-spume.state 1000 0
 preset-spume.state 1001 0
 preset-spume.state 1002 36
@@ -1262,6 +1289,9 @@ random-1.state 0 3
 random-1.state 1 0
 random-1.state 2 18
 random-1.state 3 2
+random-1.state 5 0
+random-1.state 6 0
+random-1.state 7 15
 random-1.state 1000 0
 random-1.state 1001 1
 random-1.state 1002 111
@@ -1402,6 +1432,9 @@ random-2.state 0 5
 random-2.state 1 1
 random-2.state 2 23
 random-2.state 3 2
+random-2.state 5 0
+random-2.state 6 0
+random-2.state 7 15
 random-2.state 1000 0
 random-2.state 1001 0
 random-2.state 1002 66
@@ -1542,6 +1575,9 @@ random-3.state 0 0
 random-3.state 1 2
 random-3.state 2 22
 random-3.state 3 3
+random-3.state 5 0
+random-3.state 6 0
+random-3.state 7 15
 random-3.state 1000 1
 random-3.state 1001 0
 random-3.state 1002 118
@@ -1682,6 +1718,9 @@ random-4.state 0 1
 random-4.state 1 2
 random-4.state 2 24
 random-4.state 3 1
+random-4.state 5 0
+random-4.state 6 0
+random-4.state 7 15
 random-4.state 1000 0
 random-4.state 1001 1
 random-4.state 1002 34
@@ -1822,6 +1861,9 @@ random-5.state 0 6
 random-5.state 1 1
 random-5.state 2 26
 random-5.state 3 2
+random-5.state 5 0
+random-5.state 6 0
+random-5.state 7 15
 random-5.state 1000 1
 random-5.state 1001 0
 random-5.state 1002 105
@@ -1962,6 +2004,9 @@ random-6.state 0 2
 random-6.state 1 2
 random-6.state 2 29
 random-6.state 3 2
+random-6.state 5 0
+random-6.state 6 0
+random-6.state 7 15
 random-6.state 1000 1
 random-6.state 1001 1
 random-6.state 1002 35
