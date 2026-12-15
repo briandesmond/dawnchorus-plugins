@@ -884,7 +884,7 @@ function paint(){
            Humanize are Feel and stay on the column. Mirrors engine.cpp. */
         const muted = o => nestedMuted(F.nMute, F.k, o);
         const isMuted = muted(ord);
-        /* Accent and Flam start on the downbeat; Ghosts read the queue
+        /* Accent starts on the downbeat, Flam on hit 2; Ghosts read the queue
            backwards like Mutes, so a ghost falls just before an accent. */
         const accented = o => nestedTake(F.nAcc, F.k, o, 0, () => true);
         const hard = accented(ord);
@@ -893,7 +893,7 @@ function paint(){
         /* Flam: mirrors engine.cpp exactly, or the grid draws a double the
            plugin does not play. Which hits: a share of all the hits, nested.
            Where the split falls: exactly the Timing, 15% to 50% of the step. */
-        const flam = nestedTake(F.nFlam, F.k, ord, 0, () => true);
+        const flam = nestedTake(F.nFlam, F.k, ord, F.k - 1, () => true);
         let split = 0;
         if (flam){
           split = Math.max(0.15, Math.min(0.5, 0.15 + 0.35 * (F.flamTime / 100)));   /* engine.cpp FLAM_MIN .. half */
