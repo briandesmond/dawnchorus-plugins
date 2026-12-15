@@ -23,7 +23,7 @@ function harness(input){
     window.dispatchEvent(new Event("resize"));
   }
   function snapshot(){
-    const parts = [plugin.style.transform, plugin.style.left, plugin.style.top,
+    const parts = [plugin.style.transform, plugin.style.zoom, plugin.style.left, plugin.style.top,
                    root.getPropertyValue("--gap"), root.getPropertyValue("--pad"),
                    root.getPropertyValue("--hair")];
     for (const el of all){
@@ -64,7 +64,8 @@ function harness(input){
     if (a !== b) bad.push(key + " moves on a second resize: " + firstDiff(a, b));
 
     const k = Math.min(w / dW, h / dH);
-    const m = /scale\(([\d.e+-]+)\)/.exec(plugin.style.transform);
+    const m = /scale\(([\d.e+-]+)\)/.exec(plugin.style.transform)
+           || (plugin.style.zoom ? [0, plugin.style.zoom] : null);
     if (!m || Math.abs(parseFloat(m[1]) - k) > 1e-4)   /* CSS keeps 5 decimals */
       bad.push(key + " scale " + (m && m[1]) + ", expected " + k);
     const pr = plugin.getBoundingClientRect(), sr = stage.getBoundingClientRect();

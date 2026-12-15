@@ -576,11 +576,12 @@ function buildLanes(){
     row.appendChild(shiftReadout(ROW_SHIFT[L.tone], L.label));
     host.appendChild(row);
   });
-  // The Anchor owns the bottom rung and nothing else can reach it. Its mark
-  // says "root" on its own -- the word would only repeat the icon.
+  // The Anchor owns the bottom rung and nothing else can reach it. Named
+  // like the Waves rows, icon and word, as on the Anchor panel (Brian,
+  // 2026-12-14: the bare icon read as a row missing its label).
   const row = document.createElement("div");
   row.className = "lane band-start anchor-lane";
-  row.innerHTML = '<div class="lname">' + GLYPH_A + '</div>'
+  row.innerHTML = '<div class="lname">' + GLYPH_A + '<span>Anchor</span></div>'
     + '<div class="ltrack">' + gridLines() + '</div>';
   row.appendChild(shiftReadout(P.SHIFT_ANCHOR, "Anchor"));
   host.appendChild(row);
@@ -674,7 +675,15 @@ function renderSequence(){
     // every gap between neighbours is the same. As a percentage the right edge
     // fell on a fraction and rounded up or down by turns -- which is the gap
     // between two full-length notes looking a pixel wider here than there.
-    n.style.left = "calc(var(--cellw, 1px) * " + (left / w).toFixed(5) + " + var(--hair, 1px))";
+    // Both edges are rounded to whole DEVICE pixels (--dev is one of them in
+    // design px), against the track's own left edge, which snapColumns puts on
+    // a pixel. A quarter of a cell is rarely a whole pixel, so an edge on the
+    // quarter grid fell between two and smeared; it now lands on the pixel
+    // nearest its grid line, and the next note starts from the same rounding,
+    // so the gap between them is still the line and nothing more (Brian,
+    // 2026-12-14).
+    const fL = (left / w).toFixed(5);
+    n.style.left = "calc(round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) + var(--hair, 1px))";
     const untilStolen = Math.max(0.35, nextOn.get(e) - left);
     // Width loses the same hairline, so the right edge lands exactly ON the
     // next boundary: the note fills its cell from the inside of one line to the
@@ -701,7 +710,8 @@ function renderSequence(){
     // a two-cell note twice the gap after a one-cell note -- visible along the
     // anchor row, where lengths differ from note to note. The height below is
     // what a half-length note is drawn at, so that one is still exactly square.
-    n.style.width = "calc(var(--cellw, 1px) * " + (drawnW / w).toFixed(5) + " - var(--hair, 1px))";
+    n.style.width = "calc(round(var(--cellw, 1px) * " + ((left + drawnW) / w).toFixed(5)
+      + ", var(--dev, 1px)) - round(var(--cellw, 1px) * " + fL + ", var(--dev, 1px)) - var(--hair, 1px))";
     // How long the note stays lit, in steps, taken from the width just drawn
     // rather than worked out again from lenSteps.
     //
@@ -739,7 +749,14 @@ function renderSequence(){
     // The lowest opacity that clears it on --sunk, per colour; louder notes
     // are untouched. seabed/tools/contrast.py derives both numbers.
     const floor = e.voice === "a" ? 0.537 : 0.480;
-    n.style.opacity = Math.max(floor, 0.35 + 0.65 * vel01).toFixed(3);
+    const op = Math.max(floor, 0.35 + 0.65 * vel01);
+    n.style.opacity = op.toFixed(3);
+    // The fill carries most of the range (Brian, 2026-12-14, "B3 at 28%"):
+    // 28% of the colour times velocity squared, so a quiet note is nearly an
+    // outline and a loud one is full. The border keeps the fade above, which
+    // is what the 3:1 floor is about. Divided by the opacity, which the fill
+    // also sits under. Shoal: the same sum in CSS (.note).
+    n.style.setProperty("--fill", (28 * vel01 * vel01 / op).toFixed(2) + "%");
     // The flare scales with velocity too, so a quiet note flares quietly. It
     // used to strike at full whatever it played, which made the graph's
     // dynamics disappear the moment the transport rolled.
@@ -1200,19 +1217,56 @@ function fit(){
                              document.getElementById("plugin"), 960, DESIGN_H);
   if (sizeCtl) sizeCtl.set(k * 100);
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("ruler"), centre: Seabed.STEP });
   Seabed.snapColumns(k, {
     ruler:  document.getElementById("ruler"),
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: GUTTER
+    // centre: the same column rule as Shoal's, so the two grids are the same
+    // width at every size (Swell's was a pixel wider per column whenever
+    // Shoal gave one up to centre its steps).
+    cols: COLS, gutter: GUTTER, centre: Seabed.STEP
   });
+  // The Shift gutter starts where the grid ends, as Shoal's does (it is a
+  // flex child there). Pinned to the lane's right edge it sat up to 16px
+  // further right than Shoal's whenever the columns left slack, so the two
+  // plugins' Shift columns disagreed. The caption follows the values.
+  document.querySelectorAll(".lane").forEach(ln => {
+    const sg = ln.querySelector(".lsig"), tr = ln.querySelector(".ltrack");
+    if (!sg || !tr || !(k > 0)) return;
+    sg.style.right = "";
+    const gap = (sg.getBoundingClientRect().left - tr.getBoundingClientRect().right) / k;
+    sg.style.right = gap.toFixed(5) + "px";
+  });
+  {
+    const gr = document.querySelector(".gh-r"), sg = document.querySelector(".lsig");
+    if (gr && sg && k > 0){
+      gr.style.transform = "";
+      const dx = (sg.getBoundingClientRect().right - gr.getBoundingClientRect().right) / k;
+      // Down with the ruler, which fillLaneRows may have moved: the caption
+      // sits a pixel above the ruler's numbers, as Shoal's does.
+      const lab = document.querySelector("#ruler *");
+      const dy = lab ? (lab.getBoundingClientRect().bottom - gr.querySelector("i").getBoundingClientRect().bottom) / k - 1 : 0;
+      gr.style.transform = "translate(" + dx.toFixed(5) + "px," + dy.toFixed(5) + "px)";
+    }
+  }
   // One cell, in design pixels, for anything that must land on the grid.
   {
     const t = document.querySelector(".ltrack");
     if (t && k > 0)
       document.documentElement.style.setProperty(
-        "--cellw", (t.getBoundingClientRect().width / k / COLS).toFixed(5) + "px");
+        // From the track's width in whole device pixels (it is snapped to
+        // them), so layout's 1/64px rounding does not creep into every note.
+        "--cellw", (Math.round(t.getBoundingClientRect().width * (window.devicePixelRatio || 1))
+                    / (k * (window.devicePixelRatio || 1)) / COLS).toFixed(8) + "px");
+    // One device pixel in design px, the step notes' edges are rounded to.
+    if (k > 0)
+      document.documentElement.style.setProperty(
+        "--dev", (1 / (k * (window.devicePixelRatio || 1))).toFixed(8) + "px");
   }
   // A fallback height, from the row. The real one comes from the COLUMN,
   // just below: a note is exactly twice as wide as it is tall at Length 1.00,
@@ -1238,19 +1292,23 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh);
     }
   }
   document.querySelectorAll(".grid").forEach(g =>
     Seabed.snapTiles(k, g, 4, PICKER_LAYOUTS[pickerLayout].rows));
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
   sizeHandleLine(k);
+  Seabed.snapGrip(k);
   sizeDrawers.forEach(f => f(k));
 }
 
@@ -1310,7 +1368,10 @@ function sizeHandleLine(k){
   if (!track) return;
   const dpr  = window.devicePixelRatio || 1;
   const unit = dpr * k;
-  const START = 15;                       // where the line begins, below the grip
+  // Where the line begins, below the grip: read from the CSS, so moving the
+  // grip can't leave the line running past the grid again (it was a constant
+  // 15 after the line moved to 21, and overshot by 6px).
+  const START = parseFloat(getComputedStyle(handle, "::before").top) || 21;
   // Stop at the INSIDE of the grid's closing border, not its outer edge. Ending
   // on the outer edge ran the vertical line through the horizontal one and out
   // the other side, which is what reads as going too low -- the two rules should
@@ -1328,6 +1389,11 @@ function sizeHandleLine(k){
 // ../seabed/ui/core.js, shared with Shoal.
 
 window.addEventListener("resize", fit);
+// --cap-nudge, as Shoal measures it for M/S: the gutter's values use it to put
+// the digits' middle on the row's middle. Measured on caption-size type.
+const capNudge = () => { const el = document.querySelector(".lname"); if (el) Seabed.capNudge(el, "MS"); };
+capNudge();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(capNudge);
 
 /* ===== Build ===== */
 makePower(document.getElementById("pw-anchor"), P.ANCHOR_ON,   "pAnchor");
@@ -1451,7 +1517,7 @@ function drawLinks(){
   const cells = [...rowEl.querySelectorAll(".ctl")];
   if (cells.length < 4) return;
   const base = body.getBoundingClientRect();
-  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const scale = Seabed.k || 1;
 
   [[1, 0], [3, 2]].forEach(([from, to]) => {
     const a = cells[to].getBoundingClientRect();

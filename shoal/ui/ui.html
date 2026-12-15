@@ -118,7 +118,7 @@
        rounded corner there shows the bar through it. */
     border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
-    gap:var(--gap);padding:var(--pad);overflow:hidden;
+    gap:var(--pad);padding:var(--pad);overflow:hidden;
     /* The chassis is permanently on its own compositing layer.
        Everything here lives inside transform: scale(k). When a layer is
        created and destroyed inside that subtree -- which is what an animation
@@ -128,7 +128,9 @@
        it promoted means the text is rasterized at this scale and left alone. */
     will-change:transform;backface-visibility:hidden;
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
-  .row{display:flex;gap:var(--gap);min-height:0}
+  /* Panels sit --pad apart, the same as the chassis's own inset, so the dark
+     ground around and between them is one width everywhere (Brian, 2026-12-14). */
+  .row{display:flex;gap:var(--pad);min-height:0}
 
   /* ---------- panel shell ---------- */
   .panel{background:var(--inset);border:1px solid var(--line);
@@ -340,12 +342,9 @@
      be mapped onto one. Abbreviated because 90px at this size fits three
      characters and a word, and two lines of wrapped label is worse than a
      short one. */
-  #rulerrow .gh-l{position:absolute;left:0;top:12px;width:var(--gutter);text-align:right;padding-right:5px}
   #rulerrow .gh-r{position:absolute;right:0;top:12px;width:var(--gutter);
-    display:flex;gap:4px;padding:0 4px;justify-content:flex-end}
-  #rulerrow .gh-r i{font-style:normal;text-align:right;flex:none}
-  #rulerrow .gh-r i:nth-child(1){width:30px}   /* Speed */
-  #rulerrow .gh-r i:nth-child(2){width:34px}   /* Shift, outermost as in Swell */
+    display:flex;padding:0 5px 0 6px}           /* 6 = the lsig border + 5 */
+  #rulerrow .gh-r i{font-style:normal;text-align:center;flex:1 1 0}   /* Speed, Shift */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
   .tick{position:absolute;top:12px;font-family:var(--mono);
     font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
@@ -369,11 +368,15 @@
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   /* The grip ends where the line begins (26px): the two are one control,
      and a gap between them reads as two. */
-  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
+  /* 15 tall, not 14: inside the 1px border that leaves 13, and the three
+     lines and two gaps (7) then sit 3px from each end. At 14 they needed
+     2.5px, which rounds down, and the lines sat a pixel low (Brian,
+     2026-12-14). Still ends where the line begins (21px). */
+  #grip{position:absolute;left:1px;top:6px;width:7px;height:15px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px}
-  #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
+  #grip i{width:3px;height:var(--hair,1px);background:var(--ink-dim);display:block}
   #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
   #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
 
@@ -409,7 +412,6 @@
      draws its lines at 1..31, so both ends were open and the rows ran off into
      the panel. One hairline each, the same weight as the row dividers. */
   .lname{width:var(--gutter);flex:none;background:var(--sunk);
-    border-right:1px solid var(--line);
     display:flex;align-items:center;gap:4px;padding:0 5px;
     font-family:var(--mono);font-size:var(--label);color:var(--move)}
   /* .lnote, NOT .note. The note number used class="note", which is also the
@@ -422,10 +424,20 @@
      is the brightest thing in the strip and it is draggable in place. */
   /* The note and its pitch are one field, set off from the buttons rather than
      floating beside them. */
-  .lname .lnote{color:var(--ink);margin-left:auto;padding-left:5px;
-    border-left:1px solid var(--line-soft);
-    font-size:var(--value);font-variant-numeric:tabular-nums}
-  .lname .lpitch{color:var(--ink-dim-text);min-width:20px;text-align:right}
+  /* One even rhythm (Brian, 2026-12-14): M, S, the divider and the note
+     number are four items with equal gaps between them and at both edges.
+     The note name is gone (Brian, 2026-12-14): hosts disagree on octave
+     names, and the number is the same everywhere. The gaps are
+     set in whole device pixels by layLeftStrip() in ui-product.js, and M, S
+     and the divider take the step's own top and size (--nt, --nh), so all
+     three sit on whole pixels like the steps beside them. */
+  .lname{gap:0;padding:0;justify-content:flex-start}
+  .lname .lbtn,.lname .ldiv{align-self:flex-start;margin-top:var(--nt,4px)}
+  .lname .lbtn{margin-left:7px}            /* placed exactly by layLeftStrip() */
+  .lname .ldiv{width:var(--hair,1px);height:var(--nh,14px);flex:none;background:var(--line-soft);margin-left:7px}
+  .lname .lnote{flex:none;line-height:1;font-variant-numeric:tabular-nums;text-align:center}
+  .lname .lnote{color:var(--ink);font-size:var(--value);margin-left:0;
+    padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
   .lane.sel .lname .lnote{color:var(--anchor)}
   /* Which lane the control row is editing. A tint was not enough: the notes go
      orange, the whole panel row below is orange, and nothing said WHERE. The
@@ -486,12 +498,16 @@
      The hit count drops its "/32": the denominator is the same on every lane
      and every loop, the Steps knob says it in full, and losing four characters
      is what buys the columns enough room to stop feeling squeezed. */
-  .lsig{gap:4px;padding:0 4px;justify-content:flex-end}
-  .lsig > *{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  /* Two equal columns, each value centred in its own, with the same 5px
+     inset as the left strip; the captions above use the same columns. The
+     cap-height nudge (as on M/S, scaled from --label to --value) puts the
+     digits' middle, not the line box's, on the row's middle. */
+  .lsig{gap:0;padding:0 5px;justify-content:space-between}
+  .lsig > *{flex:1 1 0;text-align:center;font-variant-numeric:tabular-nums;
+    line-height:1;padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}
   .lsig .kn{width:15px}
   .lsig .q-mute{width:15px}
-  .lsig .q-rot{width:34px}
-  .lsig .q-rate{width:30px}
+
   /* A gutter value you have changed reads bright, like every other value you
      drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
      defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
@@ -505,14 +521,20 @@
   /* The outermost edges belong to the ring around the whole ground, so the
      first row does not draw its own top and the last does not draw its own
      bottom. Two lines a pixel apart read as one thick one. */
-  .lane:first-child .ltrack{border-top:0}
+  .lane:first-child .ltrack{border-top-width:0}   /* the header line is its top; snapLaneRows makes this row a line shorter */
   .lane:last-child .ltrack,
   .lane:last-child .lname,
   .lane:last-child .lsig{border-bottom:0}
+  /* The gutters give up the same 1px the track's divider takes, so the
+     buttons, note number and gutter values are centred in the room the steps
+     are centred in (Seabed.centerSteps). Without it they sat half a pixel
+     above the middle and the steps a pixel below them. */
+  .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
+  .lane:first-child .lname,.lane:first-child .lsig{padding-top:0}
   .lane:hover .ltrack{background-color:var(--lane-hover)}
   .lane.sel .ltrack{background-color:var(--lane-sel)}
 
-  .gl{position:absolute;top:0;bottom:0;width:1px;pointer-events:none;
+  .gl{position:absolute;top:0;bottom:0;width:var(--hair,1px);pointer-events:none;
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
 
@@ -520,16 +542,17 @@
      lane's colour inside a saturated 1px line. Square, because the cell is.
      The colour ROLE is the only new idea — cyan is every lane, orange is
      the lane you are editing, which is the meaning --anchor already carries. */
-  /* --nt and --nh are set per row by Seabed.snapRows, in CSS pixels chosen so
-     the note's top and bottom land on whole DEVICE pixels. The fallbacks are
-     what it looks like before the first measurement. */
+  /* --nh (the side), --nt (inset from the row's divider) and --nx (inset from
+     the column line) are set per row by Seabed.centerSteps, so the square sits
+     in the middle of the room the grid lines leave it, level with the row's
+     controls. The fallbacks are what it looks like before the first measurement. */
   /* How hard the step is hit is visible on the step, not only in its flare:
      --vel is 0..1 from the lane's Velocity, and it drives the fill and the
      border's strength. A quiet lane reads quiet standing still, which is what
      you want when you are setting one up with the transport stopped. */
   .note{position:absolute;top:var(--nt,4px);height:var(--nh,15px);
     width:var(--nh,15px);border-radius:var(--radius-part);
-    background:var(--move-soft);border:1px solid var(--move);
+    border:1px solid var(--move);--edge:var(--move);
     /* Swell's curve, to the digit: linear, floor 0.35. Two earlier attempts
        there used power curves and both crushed the usable range -- opacity
        over a dark ground is already close to linear in perceived brightness,
@@ -539,14 +562,23 @@
        lightest ground each colour sits on -- the hovered lane for cyan, the
        selected lane for orange. Steps already above it are untouched. */
     --floor:.479;
-    opacity:max(var(--floor), calc(.35 + .65 * var(--vel,1)))}
-  .lane.sel .note{background:var(--anchor-soft);border-color:var(--anchor);
+    --op:max(var(--floor), calc(.35 + .65 * var(--vel,1)));
+    opacity:var(--op);
+    /* The fill carries most of the range, as in Swell (Brian, 2026-12-14,
+       "B3 at 28%"): 28% of the colour times velocity squared, divided by the
+       opacity the fill also sits under. The border keeps the fade above. */
+    --fill:calc(28% * var(--vel,1) * var(--vel,1) / var(--op));
+    background-color:color-mix(in srgb, var(--move) var(--fill), transparent)}
+  .lane.sel .note{background-color:color-mix(in srgb, var(--anchor) var(--fill), transparent);border-color:var(--anchor);--edge:var(--anchor);
     --floor:.538}
   /* The grace half (left of the cut) is dimmer, so the second,
      stronger attack reads as the main hit (Brian, 2026-12-10). */
   /* Where the cut is drawn, inside the square: 15% to 50% of Timing maps
-     from 2px in from the left border to the exact centre. */
-  .note.flam{--cut:calc(2px + (var(--split,.5) - .15) / .35 * ((var(--nh,15px) - 2px) / 2 - 2px));
+     from 2px in from the left border to the exact centre. In PERCENT of the
+     inside of the square, not worked out from --nh and --hair: WebKit draws
+     the note's border at its own rounded width, and a cut computed from the
+     declared width sat 2 device px left of centre at 50% on Brian's Mac. */
+  .note.flam{--cut:calc(2px + (var(--split,.5) - .15) / .35 * (50% - 2px));
     background-image:linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
   .note.flam.acc{background-image:linear-gradient(225deg,var(--move) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
   .lane.sel .note.flam.acc{background-image:linear-gradient(225deg,var(--anchor) 0 3px,transparent 3px),linear-gradient(to right, rgb(11 9 13 / .6) 0 var(--cut), transparent 0)}
@@ -557,27 +589,33 @@
      It meets the top and bottom edges in small round fillets (--fr), as the
      square's own corners turn: a border masked to a hairline plus four
      concave corners. */
-  .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:1px;
+  .note.flam::before{content:"";position:absolute;top:0;bottom:0;--fr:calc(2 * var(--hair,1px));
     /* Moves smoothly with Timing (no pixel snapping: that left it three
      positions). 15% to 50% maps onto 2px-in-from-the-border to the exact
      centre, so at 15% the line no longer crowds the border and draws thin
      (Brian, 2026-12-10). --cut is set on .note.flam.
      The line is 1px, the note border's own width, at every scale (it was a
      device hairline, thinner than the border at most sizes; Brian). */
-    left:calc(var(--cut) - 0.5px - var(--fr));width:0;
-    border-left:calc(2 * var(--fr) + 1px) solid;border-left-color:inherit;
-    -webkit-mask:
-      linear-gradient(#000,#000) 50% 0 / 1px 100% no-repeat,
-      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat;
-    mask:
-      linear-gradient(#000,#000) 50% 0 / 1px 100% no-repeat,
-      radial-gradient(circle at 0 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 100%,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 0 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
-      radial-gradient(circle at 100% 0,transparent var(--fr),#000 calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat}
+    /* 2026-12-14: the line is one note border (--hair) wide and its left
+       edge is rounded to a device pixel, so it is as crisp as the border.
+       A 1px line at a fractional position smeared over two or three device
+       pixels and read thicker than the border (Brian). It still moves with
+       Timing, one device pixel at a time. The fillets (--fr) are two
+       hairlines, so every edge of this box is a whole device pixel too; at
+       1 design px they put the box, and the line inside it, between pixels. */
+    /* 2026-12-14 (WebKit, Brian's Mac): a border or a mask gets rounded
+       on its own, so the line came out wider than the note's border and
+       2-3 device px left of centre. Now the line and its fillets are
+       backgrounds on a box whose edges are whole device px: the line is
+       --hair wide, the width a 1px border draws at this scale. */
+    left:calc(round(var(--cut) - var(--hair,1px) / 2, var(--dev,1px)) - var(--fr));
+    width:calc(2 * var(--fr) + var(--hair,1px));
+    background:
+      linear-gradient(var(--edge),var(--edge)) 50% 0 / var(--hair,1px) 100% no-repeat,
+      radial-gradient(circle at 0 100%,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 0 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 100%,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 100% 0 / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 0 0,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 0 100% / var(--fr) var(--fr) no-repeat,
+      radial-gradient(circle at 100% 0,transparent var(--fr),var(--edge) calc(var(--fr) + .5px)) 100% 100% / var(--fr) var(--fr) no-repeat}
 
 
   /* An accent is a MARK ON the note, the way Swell marks an octave jump with a
@@ -620,8 +658,10 @@
      border, so halving the box left the ghost's inside under half and it read
      short (Brian, 2026-12-10). Height = (nh - 2)/2 + 2 = nh/2 + 1px, sitting
      on the note's bottom edge. */
-  .note.ghost{top:calc(var(--nt,4px) + var(--nh,15px)/2 - 1px);
-    height:calc(var(--nh,15px)/2 + 1px);background-image:none}
+  /* Halved to a whole device pixel (--dev), and the extra line is the
+     hairline, so a ghost's top edge is as sharp as the step's. */
+  .note.ghost{top:calc(var(--nt,4px) + round(down, var(--nh,15px) / 2, var(--dev,1px)) - var(--hair,1px));
+    height:calc(var(--nh,15px) - round(down, var(--nh,15px) / 2, var(--dev,1px)) + var(--hair,1px));background-image:none}
   /* At the lane's 3:1 floor rather than .34 (2:1). The dashes, not the
      dimness, are what say "muted". */
   .note.mute{background:none !important;box-shadow:none !important;
@@ -641,7 +681,7 @@
   /* Hollow and grey. --ink-faint at .35 was 1.2:1; the icon grey at .988 is
      the lowest that reaches 3:1 on the lightest lane ground (selected). */
   .lane.muted .note{background:none !important;
-    border-color:var(--ink-faint-icon) !important;box-shadow:none !important;
+    border-color:var(--ink-faint-icon) !important;--edge:var(--ink-faint-icon);box-shadow:none !important;
     opacity:.988}
 
   /* Mute and Solo, the vocabulary eight lanes actually want. Both use the
@@ -808,7 +848,6 @@
     </div>
     <div class="pbody" id="seqbody">
       <div id="rulerrow">
-        <span class="gh-l">Note</span>
         <div id="ruler"></div>
         <span class="gh-r"><i>Speed</i><i>Shift</i></span>
       </div>
@@ -1047,18 +1086,89 @@ const Seabed = (() => {
   const dpr = () => window.devicePixelRatio || 1;
 
   /* Scale the chassis to its container and centre it on whole device pixels.
-     Returns the scale, which the snap helpers need. */
+     Returns the scale, which the snap helpers need.
+     ZOOM, not transform: scale(k). Measured in WKWebView on Brian's Mac
+     (2026-12-14): under a transform WebKit lays the chassis out and rounds its
+     geometry at 2x in UNSCALED units, then stretches the result by k, so a
+     hairline sized to 3 device px drew as 2.68 (.04/1/1/.67) whatever method
+     drew it. Under zoom the page is laid out at the real scale and the same
+     line is exactly 3 solid device px. Border and outline widths still round
+     down before zoom, so hairlines that must be whole device px are drawn as
+     backgrounds, boxes or inset shadows, never borders.
+     Engines have disagreed on what getBoundingClientRect reports inside a
+     zoomed element (WebKit bug 185034). Every snap helper reads it in screen
+     px, so the first fit checks a probe and falls back to the transform if
+     the numbers do not come back in screen px. */
+  /* A hairline in device px: what a 1px border draws as at this scale.
+     Under zoom WebKit floors border widths to whole device px (1px at
+     k=1.34 on a 2x screen is 2 device px, not 2.68 or 3), so every line we
+     size ourselves -- grid dividers, the flam cut, the grip -- takes the
+     same floor and matches the panel and note borders exactly. */
+  const hairPx = unit => Math.max(1, Math.floor(unit + 1e-6));
+  /* A border's drawn width in device px. Under zoom it is floored to whole
+     device px (and engines differ on whether getComputedStyle reports it
+     before or after zoom, so floor the product either way); under the
+     transform fallback it is the plain product. */
+  const borderDev = (css, unit) => {
+    const w = (parseFloat(css) || 0) * unit;
+    return w <= 0 ? 0 : (api.scaleMode === "zoom" ? Math.max(1, Math.floor(w + 1e-3)) : w);
+  };
+  const api = { k: 1, scaleMode: "zoom" };
+  let mode = null;                      // "zoom" | "transform", fixed at first fit
+  function placePlugin(plugin, how, k, x, y){
+    if (how === "zoom"){
+      plugin.style.transform = "none";
+      plugin.style.zoom = String(k);
+      // left/top of a zoomed element are themselves zoomed.
+      plugin.style.left = (x / k) + "px";
+      plugin.style.top  = (y / k) + "px";
+    } else {
+      plugin.style.zoom = "";
+      plugin.style.transform = "scale(" + k + ")";
+      plugin.style.transformOrigin = "top left";
+      plugin.style.left = x + "px";
+      plugin.style.top  = y + "px";
+    }
+  }
+  function zoomReadsInScreenPx(stage, plugin, k, x, y){
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;left:100px;top:40px;width:200px;height:20px;visibility:hidden;pointer-events:none";
+    plugin.appendChild(probe);
+    const S = stage.getBoundingClientRect(), P = plugin.getBoundingClientRect(), r = probe.getBoundingClientRect();
+    probe.remove();
+    const bl = parseFloat(getComputedStyle(plugin).borderLeftWidth) || 0;
+    const bt = parseFloat(getComputedStyle(plugin).borderTopWidth) || 0;
+    const near = (a, b) => Math.abs(a - b) < 0.75;
+    return near(P.left, S.left + x) && near(P.top, S.top + y)
+        && near(r.width, 200 * k) && near(r.left, P.left + (bl + 100) * k)
+        && near(r.top, P.top + (bt + 40) * k);
+  }
   function fitPlugin(stage, plugin, designW, designH){
     const w = stage.clientWidth  || window.innerWidth  || designW;
     const h = stage.clientHeight || window.innerHeight || designH;
     const d = dpr();
     const k = Math.min(w / designW, h / designH);
-    plugin.style.transform = "scale(" + k + ")";
-    plugin.style.transformOrigin = "top left";
     plugin.style.position = "absolute";
     const snap = v => Math.round(Math.max(0, v) * d) / d;
-    plugin.style.left = snap((w - designW * k) / 2) + "px";
-    plugin.style.top  = snap((h - designH * k) / 2) + "px";
+    const x = snap((w - designW * k) / 2), y = snap((h - designH * k) / 2);
+    if (mode === null){
+      mode = "zoom";
+      if (!("zoom" in plugin.style)) mode = "transform";
+      else {
+        placePlugin(plugin, "zoom", k, x, y);
+        if (Math.abs(k - 1) > 0.01 && !zoomReadsInScreenPx(stage, plugin, k, x, y)) mode = "transform";
+        else if (Math.abs(k - 1) <= 0.01) mode = null;   // cannot tell at 1:1; decide next fit
+      }
+    }
+    placePlugin(plugin, mode || "zoom", k, x, y);
+    // The chassis itself a whole number of device px, so its four edges (and
+    // with them the inset around the panels) all land on pixels. Floored: at
+    // most a device pixel less, which the flexible row absorbs.
+    const unit = k * d;
+    plugin.style.width  = (Math.floor(designW * unit + 1e-6) / unit) + "px";
+    plugin.style.height = (Math.floor(designH * unit + 1e-6) / unit) + "px";
+    api.k = k;
+    api.scaleMode = mode || "zoom";
     return k;
   }
 
@@ -1074,12 +1184,26 @@ const Seabed = (() => {
       root.setProperty(name, (Math.max(1, Math.round(px * unit)) / unit).toFixed(4) + "px");
     // A 1px line is `unit` device pixels, fractional at almost every size, so
     // it covers a whole pixel at one end and part of one at the other.
-    root.setProperty("--hair", (Math.max(1, Math.round(unit)) / unit).toFixed(4) + "px");
+    // Rounded UP at the 6th place: a border a hair under a whole device pixel
+    // is floored by the renderer, so 2.99997 drew as 2 and a 1px padding
+    // beside it (the gutters) stopped matching the track's divider.
+    root.setProperty("--hair", (Math.ceil(hairPx(unit) / unit * 1e6) / 1e6) + "px");
   }
 
   /* A column grid whose every boundary lands on a device pixel, with equal
      columns. The leftover is SPLIT between the two gutters rather than handed
      to one, so the grid stays centred in its panel. */
+  /* A step's side in device px. Its parity follows the hairline's, so a
+     hairline (Shoal's flam line) centred inside the step's border is exactly
+     centred too: (side - 3 hairlines) even. One rule for every caller, or
+     rows, columns and steps would disagree about the side. */
+  function stepPx(design, unit){
+    const hD = hairPx(unit);
+    let h = Math.max(2, Math.round(design * unit));
+    if ((h - hD) % 2) h -= 1;
+    return h;
+  }
+
   function snapColumns(k, cfg){
     const d = dpr(), unit = k * d;
     const { ruler, tracks, names, lanes, cols, gutter } = cfg;
@@ -1092,7 +1216,16 @@ const Seabed = (() => {
     const r = ruler.getBoundingClientRect();
     const left  = r.left  * d - gutter * unit;
     const right = r.right * d + gutter * unit;
-    const width = Math.floor((right - left - 2 * gutter * unit) / cols) * cols;
+    let cell = Math.floor((right - left - 2 * gutter * unit) / cols);
+    // A step centred in its column needs the room beside it (cell less the
+    // column line less the step) to be even, or it sits half a pixel off.
+    // cfg.centre is the step's side in design px; one pixel of cell goes to
+    // the gutters when the parity is wrong.
+    if (cfg.centre > 0){
+      const room = cell - hairPx(unit) - stepPx(cfg.centre, unit);
+      if (room % 2) cell -= 1;
+    }
+    const width = cell * cols;
     if (width <= 0) return;
     const slack = (right - left) - width;
     const startDev = Math.round(left + slack / 2);
@@ -1120,8 +1253,8 @@ const Seabed = (() => {
       if (!track) return;
       const r = track.getBoundingClientRect();
       const cs = getComputedStyle(track);
-      const bt = (parseFloat(cs.borderTopWidth) || 0) * unit;
-      const bb = (parseFloat(cs.borderBottomWidth) || 0) * unit;
+      const bt = borderDev(cs.borderTopWidth, unit);
+      const bb = borderDev(cs.borderBottomWidth, unit);
       const origin = r.top * d + bt;
       const inner = r.height * d - bt - bb;
       if (inner > 0) info.push({ row, origin, inner });
@@ -1135,6 +1268,157 @@ const Seabed = (() => {
       x.row.style.setProperty("--nt", ((t - x.origin) / unit).toFixed(4) + "px");
       x.row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
     });
+  }
+
+  /* The rows, on whole device pixels: the stack's top edge moved onto a pixel
+     (margin-top on `shift`, the box that carries the grid's outline), and
+     every row the same whole number of pixels tall. Columns already work this
+     way (snapColumns); without it rows started at fractions at in-between
+     window sizes, so dividers, steps and buttons went soft. What a row loses
+     to rounding is left below the last row (Brian, 2026-12-14).
+     fixed: each row's height in design px, or 0 to share `stack`'s height.
+     centre: the step's side in design px; the row height is nudged by a pixel
+     so the room under each row's divider less the step is even, and the step
+     is exactly centred rather than half a pixel off. */
+  function snapLaneRows(k, stack, shift, rows, fixed, centre){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !stack || !rows.length) return;
+    shift.style.marginTop = "";
+    rows.forEach(r => { r.style.height = ""; r.style.flex = ""; });
+    stack.style.height = ""; stack.style.flex = "";
+    const top = stack.getBoundingClientRect().top * d;
+    const lead = Math.ceil(top - 0.001) - top;
+    const base = parseFloat(getComputedStyle(shift).marginTop) || 0;
+    if (lead > 0.001) shift.style.marginTop = (base + lead / unit).toFixed(5) + "px";
+    const total = fixed > 0 ? fixed * unit * rows.length : stack.getBoundingClientRect().height * d;
+    // The first row has no divider of its own (the line above the stack is
+    // its top), so it is one divider shorter: every row then has the same room.
+    const hairD = centre > 0 ? hairPx(unit) : 0;
+    let h = fixed > 0 ? Math.max(1, Math.round(fixed * unit))
+                      : Math.max(1, Math.floor((total + hairD) / rows.length + 0.001));
+    if (centre > 0 && (h - hairD - stepPx(centre, unit)) % 2)
+      h += (fixed > 0 && fixed * unit > h) ? 1 : -1;
+    rows.forEach((r, i) => { r.style.height = ((i ? h : h - hairD) / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    if (!(fixed > 0)){
+      stack.style.height = ((h * rows.length - hairD) / unit).toFixed(5) + "px";
+      stack.style.flex = "none";
+    }
+  }
+
+  /* The Steps handle's grip, drawn in whole device pixels (Brian,
+     2026-12-14: the two plugins' grips looked different -- at in-between
+     sizes the grip and its three lines fell between pixels, differently in
+     each, so one line smeared thin). Outside, lines, gaps and insets are
+     whole device pixels, the lines exactly centred both ways, the grip
+     centred on the handle's line and ending where that line begins.
+     Sizes follow the CSS design: 7 x 15, 3-wide lines, 2px gaps. */
+  function snapGrip(k){
+    const grip = document.getElementById("grip"), handle = document.getElementById("handle");
+    if (!grip || !handle) return;
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0)) return;
+    const lines = [...grip.querySelectorAll("i")];
+    const hD = hairPx(unit);                // a hairline
+    let W = Math.max(5, Math.round(7 * unit));
+    let lw = Math.max(1, Math.round(3 * unit));
+    if ((W - hD) % 2) W += 1;                                 // centred on the line
+    if ((W - 2 * hD - lw) % 2) lw += 1;                       // line centred in grip
+    let H = Math.max(7, Math.round(15 * unit));
+    const g = Math.max(1, Math.round(2 * unit));
+    if ((H - 5 * hD) % 2) H += 1;                             // even space top and bottom
+    const lineTop = parseFloat(getComputedStyle(handle, "::before").top) || 21;
+    const hr = handle.getBoundingClientRect();
+    const hTop = hr.top * d, hLeft = hr.left * d;
+    const lineX = Math.round(hLeft + 4 * unit);               // the handle's line, left edge
+    const bottom = Math.round(hTop + lineTop * unit);
+    const px = v => (v / unit).toFixed(5) + "px";
+    Object.assign(grip.style, {
+      boxSizing: "border-box", width: px(W), height: px(H), borderWidth: api.scaleMode === "zoom" ? "1px" : px(hD),
+      left: px(lineX + hD / 2 - W / 2 - hLeft), top: px(bottom - H - hTop), gap: px(g)
+    });
+    lines.forEach(i => { i.style.width = px(lw); i.style.height = px(hD); });
+  }
+
+  /* Rows that FILL the sequence panel, leaving the same space under the grid
+     as beside it (Brian, 2026-12-14: one even border around the grid, in
+     both plugins). Rows are equal whole device pixels (the first a divider
+     shorter, as snapLaneRows); the few pixels that equal rows cannot use go
+     ABOVE the ruler (`above` gets them as margin-top), where the big gap
+     under the Rate bar hides them, so the bottom margin is exact.
+     cfg: { stack, rows, panel, above, centre } */
+  function fillLaneRows(k, cfg){
+    const { stack, rows, panel, above, centre } = cfg;
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !stack || !rows.length || !panel || !above) return;
+    above.style.marginTop = "";
+    rows.forEach(r => { r.style.height = ""; r.style.flex = ""; });
+    stack.style.height = ""; stack.style.flex = "";
+    const base = parseFloat(getComputedStyle(above).marginTop) || 0;
+    const pcs = getComputedStyle(panel), P = panel.getBoundingClientRect();
+    const S = stack.getBoundingClientRect();
+    const side = Math.round((S.left - P.left) * d - borderDev(pcs.borderLeftWidth, unit));
+    const B = Math.round(P.bottom * d - borderDev(pcs.borderBottomWidth, unit)) - side;
+    const top0 = S.top * d, n = rows.length;
+    const hairD = hairPx(unit);
+    let h = Math.floor((B - Math.ceil(top0 - 0.001) + hairD) / n);
+    if (centre > 0 && (h - hairD - stepPx(centre, unit)) % 2) h -= 1;
+    if (h < 2) return;
+    const used = h * n - hairD;
+    const shift = (B - used) - top0;               // >= 0: the rest goes above
+    if (shift > 0.001) above.style.marginTop = (base + shift / unit).toFixed(5) + "px";
+    rows.forEach((r, i) => { r.style.height = ((i ? h : h - hairD) / unit).toFixed(5) + "px"; r.style.flex = "none"; });
+    stack.style.height = (used / unit).toFixed(5) + "px";
+    stack.style.flex = "none";
+  }
+
+  /* The step square, centred in the space a row's grid lines leave it. Each
+     track draws the divider ABOVE it as a border-top (the first row has none and
+     is that much shorter),
+     so the room a step has is the track's height LESS that border, and its
+     middle is half a border below the row's middle. The gutters beside the
+     track take the same 1px as padding-top (CSS: .lane + .lane), so the M/S
+     buttons, the note number and the gutter values are centred in that same
+     space and a step lines up with them on every row at every size. Measuring
+     the border-box height instead is what put every step but the first row's
+     a whole border lower than its row's controls.
+     Every edge lands on a whole DEVICE pixel: the side is rounded once for all
+     rows, and the inset rounded per row. A square at a half pixel smears its
+     1px border over two device pixels, and how wide that smear looks depends
+     on the colour -- a hollow grey step read wider than a filled cyan one of
+     the same size. When the room and the side differ by an odd number of
+     device pixels the step sits half a device pixel high; every row the same.
+     rows: [{ row, track }]; nh: the step's side in design px. Returns the
+     inset from the column line Shoal uses to centre a hit across its column
+     (snapColumns makes the column a whole number of device pixels). */
+  function centerSteps(k, rows, nh, cols){
+    const d = dpr(), unit = k * d;
+    if (!(unit > 0) || !rows.length) return 0;
+    const hair = parseFloat(getComputedStyle(document.documentElement)
+      .getPropertyValue("--hair")) || 1;
+    const h = stepPx(nh, unit);                            // device px
+    // One device pixel in design px, for CSS that rounds to it (round()).
+    document.documentElement.style.setProperty("--dev", (1 / unit).toFixed(8) + "px");
+    const hairD = hairPx(hair * unit);
+    let nx = 0;
+    rows.forEach(({ row, track }) => {
+      if (!track) return;
+      const cs = getComputedStyle(track);
+      const bt = borderDev(cs.borderTopWidth, unit);
+      const bb = borderDev(cs.borderBottomWidth, unit);
+      const r = track.getBoundingClientRect();
+      const origin = r.top * d + bt, inner = r.height * d - bt - bb;
+      const t = Math.floor(origin + (inner - h) / 2 + 0.5);
+      row.style.setProperty("--nh", (h / unit).toFixed(4) + "px");
+      row.style.setProperty("--nt", ((t - origin) / unit).toFixed(4) + "px");
+      if (cols){
+        // Across: the column line is a hairline at the column's left edge, so
+        // the room is the column less that line, and the hit sits in its middle.
+        const cell = Math.round(r.width * d) / cols;
+        nx = (hairD + Math.floor((cell - hairD - h) / 2 + 0.5)) / unit;
+        row.style.setProperty("--nx", nx.toFixed(4) + "px");
+      }
+    });
+    return nx;
   }
 
   /* A grid of equal tiles -- a bank of pattern thumbnails, a pad matrix. The
@@ -1287,11 +1571,12 @@ const Seabed = (() => {
   const RULER_EVERY = 4;
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
-  return { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
+  Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, snapTiles,
-           snapFlexRow, showVersion, settingsMenu, menuDone, choiceItems,
-           RULER_EVERY, rulerLabel };
+           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
+           RULER_EVERY, rulerLabel });
+  return api;
 })();
 
 /* ---- shared: ../seabed/ui/size.js ---- */
@@ -1520,6 +1805,8 @@ function speedText(ix){
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+/* The note name lives in the number's tooltip only: hosts disagree on the
+   octave (36 is C1 in Ableton/Logic/Bitwig, C2 in Reaper). */
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 
@@ -2018,12 +2305,15 @@ function buildLanes(){
     nNote.className = "lnote drag";
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
     makeDrag(nNote, lp(li, LP.NOTE), 6, li);
-    const nName = document.createElement("span"); nName.className = "lpitch";
-    nm.append(bM, bS, nNote, nName);
+    const nDiv = document.createElement("span"); nDiv.className = "ldiv";
+    nm.append(bM, bS, nDiv, nNote);
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
-    for (let i = 1; i < COLS; i++){
+    // From column 0, as Swell: the grid's left edge is a column line at the
+    // track's own left, where the ruler's first tick and the steps' --nx
+    // expect it (it was the name strip's border, a hairline further left).
+    for (let i = 0; i < COLS; i++){
       const g = document.createElement("div");
       g.className = "gl" + (i % 4 ? "" : " beat");
       g.style.left = (i / COLS * 100) + "%";
@@ -2049,7 +2339,7 @@ function buildLanes(){
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
-    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sRot, sRate };
+    rows[li] = { lane, bM, bS, nNote, tr, notes, sRot, sRate };
   }
 }
 
@@ -2106,9 +2396,10 @@ function paint(){
      instead -- the shift is a hint, not a measurement. */
   const cs = getComputedStyle(document.documentElement);
   const cellPx = parseFloat(cs.getPropertyValue("--cell")) || 23;
-  const ntPx   = parseFloat(cs.getPropertyValue("--nt"))   || 4;
-  const nhPx   = parseFloat(cs.getPropertyValue("--nh"))   || 15;
-  const maxBase = 100 * (1 - (ntPx + nhPx) / (COLS * cellPx));
+  const lane0  = rows[0] ? getComputedStyle(rows[0].lane) : cs;   // set per row, not on :root
+  const nxPx   = parseFloat(lane0.getPropertyValue("--nx"))   || 4;
+  const nhPx   = parseFloat(lane0.getPropertyValue("--nh"))   || 15;
+  const maxBase = 100 * (1 - (nxPx + nhPx) / (COLS * cellPx));
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
@@ -2127,7 +2418,7 @@ function paint(){
     R.bS.setAttribute("aria-pressed", String(solo));
     const noteNo = Math.round(state[lp(li,LP.NOTE)]);
     R.nNote.textContent = noteNo;
-    R.nName.textContent = pitch(noteNo);
+    R.nNote.title = noteNo + " \u00b7 " + pitch(noteNo);
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
@@ -2237,7 +2528,7 @@ function paint(){
             n.style.left = "calc(" + Math.min(base + off, 100 - sub) + "% + var(--hair,1px))";
             n.style.width = "calc(" + sub + "% - var(--hair,1px))";
           } else {
-            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
+            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nx,4px))";
           }
           R.notes.appendChild(n);
         }
@@ -2265,7 +2556,10 @@ paint();
 // (again once web fonts settle, in case the first measure saw a fallback).
 const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
 lbtnNudge();
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+  lbtnNudge();
+  fit();
+});
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge
@@ -2285,7 +2579,7 @@ function drawLinks(){
   const cells = [...rowEl.querySelectorAll(".ctl")];
   if (cells.length < 2) return;
   const base = body.getBoundingClientRect();
-  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const scale = Seabed.k || 1;
   const a = cells[0].getBoundingClientRect(), b = cells[1].getBoundingClientRect();
   const knob = cells[1].querySelector(".knob").getBoundingClientRect();
   const el = document.createElement("div");
@@ -2299,6 +2593,72 @@ function drawLinks(){
   body.appendChild(el);
 }
 
+/* The left strip: the divider in the exact middle of the strip (its edge
+   with the grid excluded), M and S spaced evenly across the half to its left,
+   every edge on a whole device pixel. Gaps go in as flex margins, worked out
+   from the strip's absolute position so rounding happens on the screen's
+   pixels, not the strip's. */
+function layLeftStrip(k){
+  const d = window.devicePixelRatio || 1, unit = k * d;
+  if (!(unit > 0)) return;
+  document.querySelectorAll(".lname").forEach(nm => {
+    const [bM, bS] = nm.querySelectorAll(".lbtn"), dv = nm.querySelector(".ldiv");
+    if (!bM || !bS || !dv) return;
+    const r = nm.getBoundingClientRect();
+    const br = Seabed.borderDev(getComputedStyle(nm).borderRightWidth, unit);
+    const L = r.left * d, R = r.right * d - br;               // the strip, device px
+    const hair = Math.max(1, Math.round(dv.getBoundingClientRect().width * d));
+    // M and S keep their 14px look, sized to whole device pixels with the
+    // same odd/even as the step, so their middle and the step's coincide.
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = "";
+    const stepD = Math.max(2, Math.round(Seabed.STEP * unit)), want14 = 14 * unit;
+    let b = Math.round(want14);
+    if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
+    // One even rhythm across the strip (Brian, 2026-12-14): M, S, the
+    // divider and the number are four items with the same gap between each
+    // and at both edges.
+    // The number's box is two digits wide on every row (tabular figures,
+    // text centred; most notes are two digits), so every row lays out the
+    // same whatever its note.
+    const nn = nm.querySelector(".lnote");
+    let W = 0;
+    if (nn){
+      nn.style.width = ""; nn.style.marginLeft = "0px";
+      const probe = nn.cloneNode(false); probe.textContent = "00";
+      probe.style.position = "absolute"; probe.style.visibility = "hidden";
+      nm.appendChild(probe);
+      W = Math.ceil(probe.getBoundingClientRect().width * d);
+      probe.remove();
+    }
+    // Whole device px: one gap for all five; what does not divide goes
+    // into the number's box, whose text is centred.
+    const Lr = Math.round(L), Rr = Math.round(R);
+    const g = Math.floor((Rr - Lr - 2 * b - hair - W) / 5);
+    W = Rr - Lr - 2 * b - hair - 5 * g;
+    const mL = Lr + g, sL = mL + b + g, dL = sL + b + g, nL = dL + hair + g;
+    const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
+    put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
+    if (nn){ put(nn, nL - (dL + hair)); nn.style.width = (W / unit).toFixed(5) + "px"; }
+    // And down: the steps' top, taken from the track the way centerSteps
+    // placed them, so the buttons land on the same device row whatever the
+    // gutter's own padding rounds to.
+    const tr = nm.parentElement && nm.parentElement.querySelector(".ltrack");
+    if (tr){
+      const tcs = getComputedStyle(tr), ncs = getComputedStyle(nm);
+      const nt = parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nt")) || 0;
+      const want = tr.getBoundingClientRect().top * d + Seabed.borderDev(tcs.borderTopWidth, unit) + nt * unit;
+      const from = r.top * d + (parseFloat(ncs.paddingTop) || 0) * unit;
+      // The divider spans the step; M and S are centred on the step's middle.
+      const nh = (parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nh")) || 0) * unit;
+      dv.style.marginTop = ((Math.round(want) - from) / unit).toFixed(5) + "px";
+      const bt = Math.round(want + (Math.round(nh) - b) / 2);
+      bM.style.marginTop = bS.style.marginTop = ((bt - from) / unit).toFixed(5) + "px";
+    }
+  });
+}
+
+
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
                              document.getElementById("plugin"), 960, 421);
@@ -2306,6 +2666,10 @@ function fit(){
   drawLinks();
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("rulerrow"), centre: Seabed.STEP });
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {
@@ -2313,8 +2677,19 @@ function fit(){
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: 90
+    cols: COLS, gutter: 90, centre: Seabed.STEP
   });
+  // The ruler's captions follow the gutters snapColumns just moved, so Speed
+  // and Shift stay over their values (they drifted up to 16px at 960x480).
+  {
+    const rr = document.getElementById("rulerrow"), sg = document.querySelector(".lsig");
+    const gr = document.querySelector("#rulerrow .gh-r");
+    if (rr && sg && gr){
+      gr.style.right = "";
+      const off = (rr.getBoundingClientRect().right - sg.getBoundingClientRect().right) / k;
+      gr.style.right = off.toFixed(5) + "px";
+    }
+  }
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
   // A fallback from the row; the real size comes from the COLUMN just below.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
@@ -2340,15 +2715,20 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh, COLS);
     }
   }
+  layLeftStrip(k);
+  Seabed.snapGrip(k);
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.

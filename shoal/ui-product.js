@@ -179,6 +179,8 @@ function speedText(ix){
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
 const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+/* The note name lives in the number's tooltip only: hosts disagree on the
+   octave (36 is C1 in Ableton/Logic/Bitwig, C2 in Reaper). */
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const pitch = n => NOTE_NAME[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 2);
 
@@ -677,12 +679,15 @@ function buildLanes(){
     nNote.className = "lnote drag";
     nNote.setAttribute("aria-label", "Lane " + (li + 1) + " note");
     makeDrag(nNote, lp(li, LP.NOTE), 6, li);
-    const nName = document.createElement("span"); nName.className = "lpitch";
-    nm.append(bM, bS, nNote, nName);
+    const nDiv = document.createElement("span"); nDiv.className = "ldiv";
+    nm.append(bM, bS, nDiv, nNote);
 
     const tr = document.createElement("div"); tr.className = "ltrack";
     tr.dataset.lane = li;
-    for (let i = 1; i < COLS; i++){
+    // From column 0, as Swell: the grid's left edge is a column line at the
+    // track's own left, where the ruler's first tick and the steps' --nx
+    // expect it (it was the name strip's border, a hairline further left).
+    for (let i = 0; i < COLS; i++){
       const g = document.createElement("div");
       g.className = "gl" + (i % 4 ? "" : " beat");
       g.style.left = (i / COLS * 100) + "%";
@@ -708,7 +713,7 @@ function buildLanes(){
 
     lane.append(nm, tr, sg);
     lanesHost.appendChild(lane);
-    rows[li] = { lane, bM, bS, nNote, nName, tr, notes, sRot, sRate };
+    rows[li] = { lane, bM, bS, nNote, tr, notes, sRot, sRate };
   }
 }
 
@@ -765,9 +770,10 @@ function paint(){
      instead -- the shift is a hint, not a measurement. */
   const cs = getComputedStyle(document.documentElement);
   const cellPx = parseFloat(cs.getPropertyValue("--cell")) || 23;
-  const ntPx   = parseFloat(cs.getPropertyValue("--nt"))   || 4;
-  const nhPx   = parseFloat(cs.getPropertyValue("--nh"))   || 15;
-  const maxBase = 100 * (1 - (ntPx + nhPx) / (COLS * cellPx));
+  const lane0  = rows[0] ? getComputedStyle(rows[0].lane) : cs;   // set per row, not on :root
+  const nxPx   = parseFloat(lane0.getPropertyValue("--nx"))   || 4;
+  const nhPx   = parseFloat(lane0.getPropertyValue("--nh"))   || 15;
+  const maxBase = 100 * (1 - (nxPx + nhPx) / (COLS * cellPx));
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
@@ -786,7 +792,7 @@ function paint(){
     R.bS.setAttribute("aria-pressed", String(solo));
     const noteNo = Math.round(state[lp(li,LP.NOTE)]);
     R.nNote.textContent = noteNo;
-    R.nName.textContent = pitch(noteNo);
+    R.nNote.title = noteNo + " \u00b7 " + pitch(noteNo);
 
     /* Drift WALKS: one step every `cycle` patterns, forward or back, and it
        accumulates. Mirrors engine.cpp. */
@@ -896,7 +902,7 @@ function paint(){
             n.style.left = "calc(" + Math.min(base + off, 100 - sub) + "% + var(--hair,1px))";
             n.style.width = "calc(" + sub + "% - var(--hair,1px))";
           } else {
-            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nt,4px))";
+            n.style.left = "calc(" + Math.min(base, maxBase) + "% + var(--nx,4px))";
           }
           R.notes.appendChild(n);
         }
@@ -924,7 +930,10 @@ paint();
 // (again once web fonts settle, in case the first measure saw a fallback).
 const lbtnNudge = () => Seabed.capNudge(document.querySelector(".lbtn"), "MS");
 lbtnNudge();
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(lbtnNudge);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+  lbtnNudge();
+  fit();
+});
 
 /* ===== Fit and snap =====
    Shoal had none of this: the chassis scaled, and every grid line, note edge
@@ -944,7 +953,7 @@ function drawLinks(){
   const cells = [...rowEl.querySelectorAll(".ctl")];
   if (cells.length < 2) return;
   const base = body.getBoundingClientRect();
-  const scale = rowEl.getBoundingClientRect().width / rowEl.offsetWidth || 1;
+  const scale = Seabed.k || 1;
   const a = cells[0].getBoundingClientRect(), b = cells[1].getBoundingClientRect();
   const knob = cells[1].querySelector(".knob").getBoundingClientRect();
   const el = document.createElement("div");
@@ -958,6 +967,72 @@ function drawLinks(){
   body.appendChild(el);
 }
 
+/* The left strip: the divider in the exact middle of the strip (its edge
+   with the grid excluded), M and S spaced evenly across the half to its left,
+   every edge on a whole device pixel. Gaps go in as flex margins, worked out
+   from the strip's absolute position so rounding happens on the screen's
+   pixels, not the strip's. */
+function layLeftStrip(k){
+  const d = window.devicePixelRatio || 1, unit = k * d;
+  if (!(unit > 0)) return;
+  document.querySelectorAll(".lname").forEach(nm => {
+    const [bM, bS] = nm.querySelectorAll(".lbtn"), dv = nm.querySelector(".ldiv");
+    if (!bM || !bS || !dv) return;
+    const r = nm.getBoundingClientRect();
+    const br = Seabed.borderDev(getComputedStyle(nm).borderRightWidth, unit);
+    const L = r.left * d, R = r.right * d - br;               // the strip, device px
+    const hair = Math.max(1, Math.round(dv.getBoundingClientRect().width * d));
+    // M and S keep their 14px look, sized to whole device pixels with the
+    // same odd/even as the step, so their middle and the step's coincide.
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = "";
+    const stepD = Math.max(2, Math.round(Seabed.STEP * unit)), want14 = 14 * unit;
+    let b = Math.round(want14);
+    if ((b - stepD) % 2) b += want14 > b ? 1 : -1;
+    bM.style.width = bM.style.height = bS.style.width = bS.style.height = (b / unit).toFixed(5) + "px";
+    // One even rhythm across the strip (Brian, 2026-12-14): M, S, the
+    // divider and the number are four items with the same gap between each
+    // and at both edges.
+    // The number's box is two digits wide on every row (tabular figures,
+    // text centred; most notes are two digits), so every row lays out the
+    // same whatever its note.
+    const nn = nm.querySelector(".lnote");
+    let W = 0;
+    if (nn){
+      nn.style.width = ""; nn.style.marginLeft = "0px";
+      const probe = nn.cloneNode(false); probe.textContent = "00";
+      probe.style.position = "absolute"; probe.style.visibility = "hidden";
+      nm.appendChild(probe);
+      W = Math.ceil(probe.getBoundingClientRect().width * d);
+      probe.remove();
+    }
+    // Whole device px: one gap for all five; what does not divide goes
+    // into the number's box, whose text is centred.
+    const Lr = Math.round(L), Rr = Math.round(R);
+    const g = Math.floor((Rr - Lr - 2 * b - hair - W) / 5);
+    W = Rr - Lr - 2 * b - hair - 5 * g;
+    const mL = Lr + g, sL = mL + b + g, dL = sL + b + g, nL = dL + hair + g;
+    const put = (el, px) => { el.style.marginLeft = (px / unit).toFixed(5) + "px"; };
+    put(bM, mL - L); put(bS, sL - (mL + b)); put(dv, dL - (sL + b));
+    if (nn){ put(nn, nL - (dL + hair)); nn.style.width = (W / unit).toFixed(5) + "px"; }
+    // And down: the steps' top, taken from the track the way centerSteps
+    // placed them, so the buttons land on the same device row whatever the
+    // gutter's own padding rounds to.
+    const tr = nm.parentElement && nm.parentElement.querySelector(".ltrack");
+    if (tr){
+      const tcs = getComputedStyle(tr), ncs = getComputedStyle(nm);
+      const nt = parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nt")) || 0;
+      const want = tr.getBoundingClientRect().top * d + Seabed.borderDev(tcs.borderTopWidth, unit) + nt * unit;
+      const from = r.top * d + (parseFloat(ncs.paddingTop) || 0) * unit;
+      // The divider spans the step; M and S are centred on the step's middle.
+      const nh = (parseFloat(getComputedStyle(nm.parentElement).getPropertyValue("--nh")) || 0) * unit;
+      dv.style.marginTop = ((Math.round(want) - from) / unit).toFixed(5) + "px";
+      const bt = Math.round(want + (Math.round(nh) - b) / 2);
+      bM.style.marginTop = bS.style.marginTop = ((bt - from) / unit).toFixed(5) + "px";
+    }
+  });
+}
+
+
 function fit(){
   const k = Seabed.fitPlugin(document.getElementById("stage"),
                              document.getElementById("plugin"), 960, 421);
@@ -965,6 +1040,10 @@ function fit(){
   drawLinks();
   // The window's own spacing, rounded to whole device pixels at this scale.
   Seabed.snapSpacing(k, { "--gap": 8, "--pad": 10 });
+  // Rows on whole device pixels, before anything measures them.
+  Seabed.fillLaneRows(k, { stack: document.getElementById("lanes"),
+    rows: [...document.querySelectorAll(".lane")], panel: document.getElementById("seq"),
+    above: document.getElementById("rulerrow"), centre: Seabed.STEP });
   // 32 equal columns, every boundary on a pixel, the remainder split between
   // the two gutters so the grid stays centred.
   Seabed.snapColumns(k, {
@@ -972,8 +1051,19 @@ function fit(){
     tracks: [...document.querySelectorAll(".ltrack")],
     names:  [...document.querySelectorAll(".lname")],
     lanes:  [...document.querySelectorAll(".lane")],
-    cols: COLS, gutter: 90
+    cols: COLS, gutter: 90, centre: Seabed.STEP
   });
+  // The ruler's captions follow the gutters snapColumns just moved, so Speed
+  // and Shift stay over their values (they drifted up to 16px at 960x480).
+  {
+    const rr = document.getElementById("rulerrow"), sg = document.querySelector(".lsig");
+    const gr = document.querySelector("#rulerrow .gh-r");
+    if (rr && sg && gr){
+      gr.style.right = "";
+      const off = (rr.getBoundingClientRect().right - sg.getBoundingClientRect().right) / k;
+      gr.style.right = off.toFixed(5) + "px";
+    }
+  }
   // And the notes inside the rows, so their tops and bottoms land on pixels too.
   // A fallback from the row; the real size comes from the COLUMN just below.
   Seabed.snapRows(k, [...document.querySelectorAll(".lane")].map(row => ({
@@ -999,15 +1089,20 @@ function fit(){
       // Exactly what a half-length note is drawn at: half a cell, less the
       // line it stops against. Anything else and a 0.50 note is not the square
       // Shoal draws, which is the whole reason the two share a grid.
-      const nh = Math.max(2, cellw / 2 - hair);
-      document.querySelectorAll(".lane").forEach(row => {
-        const t = row.querySelector(".ltrack"); if (!t) return;
-        const inner = t.getBoundingClientRect().height / k;
-        row.style.setProperty("--nh", nh.toFixed(4) + "px");
-        row.style.setProperty("--nt", ((inner - nh) / 2).toFixed(4) + "px");
-      });
+      // 11 design px, both products (Brian, 2026-12-14): at 100% on a Retina
+      // screen that is 22 pixels in a 44-pixel room, so it is sharp AND exactly
+      // centred; half a cell less the line (10.5) was 21 in 44, half a pixel off.
+      // A Swell 0.50 note keeps its width from the grid, so it is 10.5 x 11.
+      const nh = Seabed.STEP;
+      // Centred in the room between the grid lines, the same room the row's
+      // controls are centred in (Seabed.centerSteps).
+      Seabed.centerSteps(k, [...document.querySelectorAll(".lane")].map(row => ({
+        row, track: row.querySelector(".ltrack")
+      })), nh, COLS);
     }
   }
+  layLeftStrip(k);
+  Seabed.snapGrip(k);
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.

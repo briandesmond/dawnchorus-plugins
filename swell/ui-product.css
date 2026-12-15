@@ -5,7 +5,7 @@
   #plugin{width:960px;height:520px;flex:none;background:var(--ground);
     border:1px solid var(--line);border-radius:0 0 var(--radius-panel) var(--radius-panel);
     display:flex;flex-direction:column;
-    gap:var(--gap);padding:var(--pad);overflow:hidden;
+    gap:var(--pad);padding:var(--pad);overflow:hidden;
     box-shadow:0 24px 70px rgba(0,0,0,.7)}
 
 
@@ -86,17 +86,20 @@
      line up down one edge instead of floating in the strip. The caption
      overlays the gutter on the ruler's line, as Shoal's does. */
   .gh-r{position:absolute;right:var(--pad);top:18px;width:90px;
-    display:flex;gap:4px;padding:0 4px;justify-content:flex-end;
+    display:flex;gap:0;padding:0 5px;justify-content:flex-end;
     font-size:7px;letter-spacing:var(--track-caps);text-transform:uppercase;
     color:var(--ink-dim-text);pointer-events:none}
-  .gh-r i{font-style:normal;text-align:right;flex:none;width:34px}
+  /* Shoal's Shift column, to the pixel: half of the gutter less its 1px edge
+     and 5px insets, against the right inset, value centred (2026-12-14). */
+  .gh-r i{font-style:normal;text-align:center;flex:none;width:39.5px}
   .lane{position:relative}
   .lsig{position:absolute;right:0;top:0;bottom:0;width:90px;
-    display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 4px;
+    display:flex;align-items:center;justify-content:flex-end;gap:0;padding:0 5px;
     font-family:var(--mono);font-size:var(--value);
     color:var(--ink-dim-text);font-variant-numeric:tabular-nums}
-  .lsig > *{flex:none;text-align:right}
-  .lsig .q-rot{width:34px}
+  .lsig > *{flex:none;text-align:center;line-height:1;
+    padding-bottom:calc(2.5 * var(--cap-nudge, 0px))}   /* digits' middle on the row's */
+  .lsig .q-rot{width:39.5px}
   /* A gutter value you have changed reads bright, like every other value you
      drag; at its default (Shift 0, Speed x1) it reads dim, so eight lanes of
      defaults stay quiet and a moved lane shows (Brian, 2026-12-10). Both
@@ -126,10 +129,14 @@
      it is tall, ruled with grip lines, and stays neutral grey while every note
      is orange or blue. Shape, proportion and colour all say "handle". */
   /* Ends where the line begins (15px), so grip and line read as one. */
-  #grip{position:absolute;left:1px;top:7px;width:7px;height:14px;border-radius:2px;
+  /* 15 tall, not 14: inside the 1px border that leaves 13, and the three
+     lines and two gaps (7) then sit 3px from each end. At 14 they needed
+     2.5px, which rounds down, and the lines sat a pixel low (Brian,
+     2026-12-14). Still ends where the line begins (21px). */
+  #grip{position:absolute;left:1px;top:6px;width:7px;height:15px;border-radius:2px;
     background:var(--on-bg);border:1px solid var(--ink-dim);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-  #grip i{width:3px;height:1px;background:var(--ink-dim);display:block}
+  #grip i{width:3px;height:var(--hair,1px);background:var(--ink-dim);display:block}
   #handle:hover #grip,#handle.drag #grip{background:var(--on);border-color:var(--on)}
   #handle:hover #grip i,#handle.drag #grip i{background:var(--ground)}
   /* No gap between lanes: each track already draws its own border-top, so a gap
@@ -169,7 +176,7 @@
     background:var(--line-soft)}
   .gl.beat{background:var(--line)}
   .lane.band-start .ltrack{border-top:1px solid var(--line)}
-  .lane:first-child .ltrack{border-top:0}
+  .lane:first-child .ltrack{border-top-width:0}   /* the header line is its top; snapLaneRows makes this row a line shorter */
   /* The closing edge along the bottom. Each track draws the line ABOVE it, so
      the last row had nothing beneath it and the grid ran off into the panel --
      three sides drawn and one open, which reads as unfinished rather than as a
@@ -194,6 +201,10 @@
      The column-0 line separates the labels from the track perfectly well. */
   .lname{color:var(--move);background:var(--sunk);padding:0 6px}
   .anchor-lane .lname{color:var(--anchor)}
+  /* The label and Shift give up the same 1px the track's divider takes, so they are
+     centred in the room the notes are centred in (Seabed.centerSteps). */
+  .lane .lname,.lane .lsig{padding-top:var(--hair,1px)}
+  .lane:first-child .lname,.lane:first-child .lsig{padding-top:0}
   /* Past the end of the pattern the grid goes DARKER, never lighter. It was
      --panel over the track, which lifts it -- so dragging Steps in made the
      hidden part glow. Shoal's numbers, exactly. */
@@ -286,78 +297,21 @@
     font-family:var(--mono);font-size:calc(var(--label) - 1px);line-height:1;
     overflow:hidden;white-space:nowrap;font-weight:600}
   /* the hatch is what says "Movement"; under a number it just makes it muddy */
-  .note.m.jumped{color:var(--move);background-image:none;background:var(--move-soft)}
+  .note.m.jumped{color:var(--move);background-image:none;background:color-mix(in srgb, var(--move) var(--fill,16%), transparent)}
   .note.m.jup, .note.m.jup2{box-shadow:inset 0  2px 0 var(--move); padding-top:2px}
   .note.m.jdn, .note.m.jdn2{box-shadow:inset 0 -2px 0 var(--move); padding-bottom:2px}
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which
      made the same pattern read as two different kinds of thing. */
-  .note.a{background:var(--anchor-soft);border:1px solid var(--anchor)}
+  .note.a{background:color-mix(in srgb, var(--anchor) var(--fill,16%), transparent);border:1px solid var(--anchor)}
   /* Flat, like the Anchor. The wave used to be hatched so the graph agreed with
      the picker strip above it; the strips are gone, and the hatch was competing
      with the one channel velocity has left -- texture and brightness are read by
      the same eye, and every block carried the same texture whatever it was
      doing. Colour and the row a note sits on separate the two voices, and a
      skipped note is a dashed border, not a missing hatch. */
-  .note.m{background:var(--move-soft);border:1px solid var(--move)}
-
-
-  /* ================= Appearance: Gold ================================
-     Named for macOS 27 "Golden Gate", whose language this is. Golden Gate is
-     a walk-back of
-     Tahoe: one window shape everywhere and less of it, sidebars flush
-     instead of floating, toolbars that are bars again with strict
-     dividers, colour back on icons, and contrast chosen over
-     translucency -- users can drag Liquid Glass toward opaque, so nothing
-     may depend on transparency to stay legible.
-
-     Everything here is cosmetic. No rule below moves a control, changes a
-     size the engine cares about, or touches the 32-column grid.
-     =================================================================== */
-    /* Square along the top, rounded along the bottom. The plugin does not own
-       its window -- the host puts a title bar directly above it -- so a rounded
-       top corner leaves a notch of host chrome showing where the plugin should
-       meet the bar. The bottom is a real edge of the window and keeps the
-       12px. ("A bit more square" is Golden Gate's shape, not Tahoe's 26.) */
-    border-radius:0 0 12px 12px;
-    padding:0; gap:0; overflow:hidden;
-    border:1px solid var(--line);
-  }
-  /* "A darkened edge and brighter specular highlights establish more depth
-     and separation" -- the part of Liquid Glass that still reads on an
-     opaque interface. */
-    content:"";position:absolute;inset:0;border-radius:0 0 12px 12px;
-    pointer-events:none;z-index:60;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.09),
-               inset 0 -1px 0 rgba(0,0,0,.55),
-               inset 0 0 0 1px rgba(0,0,0,.35);
-  }
-  /* Toolbars are bars again, with their own shading and a strict divider. */
-    height:20px;padding:0 12px;
-    background:linear-gradient(var(--panel),var(--inset));
-    border-bottom:1px solid var(--line);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
-  }
-  /* Panels stop being inset cards floating on the window and become regions
-     divided by hairlines -- the same move as the sidebar un-floating. */
-  /* Contrast over translucency: firmer hairlines, brighter secondary text. */
-  /* The rounding went to the window, not to everything inside it. */
-  /* Losing the window padding and the row gaps frees 35px of vertical, and
-     left alone ALL of it lands in the picker row -- the sequence is a fixed
-     height, the pickers are flex:1. The thumbnails then grow to 45px while a
-     sequence lane is about 25, so the previews end up bigger than the thing
-     they preview. Hand the sequence a slice of it back: 16px, enough to put
-     the cells near 37 and restore the order, small enough not to redraw the
-     layout. */
-  /* 197 rather than a round 200: 200/200 does not fit. The budget is 520 less
-     the borders and the 104px control row, so the toolbar would have to come
-     down to 14px to buy the last 3px each -- thinner than the plain masthead
-     in Classic, which would stop it reading as a bar at all. A 20px toolbar
-     lands both views 3px short, which nobody can see. */
-  /* 3px on a note block only ~17px tall reads as a lozenge rather than a step.
-     2px softens the corner without costing the note its square character --
-     the grid has to look like a grid. */
+  .note.m{background:color-mix(in srgb, var(--move) var(--fill,16%), transparent);border:1px solid var(--move)}
 
 
   /* ---------- pattern pickers ---------- */
