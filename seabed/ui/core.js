@@ -779,8 +779,10 @@ const Seabed = (() => {
     return 1 + (r % (RAND_SEEDS - 1));
   }
 
-  /* The Randomize button: the dice in the header, opening its own native
-     menu (Brian, 2026-12-14: option B). The product passes:
+  /* The Randomize button: the dice in the header. A click is one press of
+     Randomize. With menu: true it opens its own native menu instead (Brian
+     chose that on 2026-12-14, then on 2026-12-15 chose the plain click; the
+     menu is kept for later). The product passes:
        dims       its dimensions, in a FIXED order (the order is the walk)
        groups     [[name, bit], ...] for the Include submenu, in panel order
        ids        { seed, count, include }: the hidden parameters that save
@@ -822,6 +824,13 @@ const Seabed = (() => {
     function toggle(bit){
       const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
       p.apply({ [p.ids.include]: mask });
+    }
+    // One click, one new pattern (Brian, 2026-12-15): the menu below
+    // (Vary, Undo, Include) stays in the code, off the interface, for a
+    // product that passes menu: true.
+    if (!p.menu){
+      button.addEventListener("click", e => { e.preventDefault(); press("full"); });
+      return { press, back, undoDepth: () => undo.length };
     }
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));

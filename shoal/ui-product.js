@@ -630,7 +630,7 @@ for (let L = 0; L < LANES; L++){
     { id: lp(L, LP.HUMANIZE), group: "Feel",     lo: 0,  hi: 30, int: true });
 }
 Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
-  dims: RAND_DIMS, groups: RAND_GROUPS,
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: false,   // a click randomizes (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
   apply: vals => Object.keys(vals).forEach(k => {
@@ -704,7 +704,7 @@ function buildLanes(){
   lanesHost.textContent = "";
   for (let li = LANES - 1; li >= 0; li--){       /* lane 0 lowest, drawn last */
     const lane = document.createElement("div");
-    lane.className = "lane";
+    lane.className = "lane sb-click";   // a click selects it (seabed's cursor and hover contract)
     lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
 
     const nm = document.createElement("div"); nm.className = "lname";
@@ -838,7 +838,7 @@ function paint(){
     const solo  = state[lp(li,LP.SOLO)] > 0.5;
     const audible = anySolo ? solo : !muted;
 
-    R.lane.className = "lane" + (li === sel ? " sel" : "")
+    R.lane.className = "lane sb-click" + (li === sel ? " sel" : "")
                      + (!audible && muted  ? " muted" : "")
                      + (!audible && !muted ? " silenced" : "");
     R.bM.setAttribute("aria-pressed", String(muted));

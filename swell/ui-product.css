@@ -63,7 +63,7 @@
   #hdr{height:16px;flex:none;display:flex;align-items:center;gap:10px;padding:0 4px}
   #brand{font-size:var(--brand);font-weight:700;letter-spacing:var(--track-brand);color:var(--ink);
     white-space:nowrap}
-  #hdr #gear{width:13px;height:13px}
+  #hdr #gear,#hdr #dice{width:13px;height:13px}
 
   /* ---------- sequence ---------- */
   #seq{height:158px;flex:none}

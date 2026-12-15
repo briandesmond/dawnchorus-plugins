@@ -1531,7 +1531,7 @@ const RAND_DIMS = [
   { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.3 },
 ];
 Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
-  dims: RAND_DIMS, groups: RAND_GROUPS,
+  dims: RAND_DIMS, groups: RAND_GROUPS, menu: false,   // a click randomizes (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],
   apply: vals => Object.keys(vals).forEach(k => {
