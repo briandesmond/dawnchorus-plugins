@@ -307,6 +307,15 @@
     0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
   .note.m.jdn::after, .note.m.jdn2::after{box-shadow:inset 0 -2px 0 var(--move-lit),
     0 0 2px var(--move-glow), 0 0 10px var(--move-glow)}
+  /* The digit flares too: a lit copy of it on ::before, over the note's own,
+     and like the overlay only its opacity animates (Brian, 2026-12-15). */
+  .note.jumped[data-label]::before{content:attr(data-label);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;color:var(--move-lit);
+    opacity:0;pointer-events:none}
+  .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
+  .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
+  .note.lit[data-label]::before{animation:sb-flare-a var(--fade,180ms) ease-out forwards}
+  @media (prefers-reduced-motion:reduce){ .note.lit[data-label]::before{animation:none;opacity:1} }
   /* ---------- one look per voice ----------
      Both voices are drawn the same way: a soft fill in the voice's colour with
      a solid border. They used to differ -- one outlined, one hatched -- which

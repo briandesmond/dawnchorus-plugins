@@ -107,11 +107,13 @@ function lightNote(lane, pos){
   if (!tr) return;
   flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
 }
-/* The flare fades over the lane's own step, as a Swell note fades over its
-   length; measured from the marker, so it follows tempo, Rate and Speed. */
+/* The flare fades over the hit's GATE, half the lane's step (engine.cpp), as
+   a Swell note fades over its length: a Shoal step and a Swell note at
+   Length 0.50 decay alike (Brian, 2026-12-15). The step is measured from the
+   lane marker, so it follows tempo, Rate and Speed. */
 const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
 function flare(list, lane){
-  const ms = Math.max(60, Math.min(1500, laneStepMs[lane] || 125));
+  const ms = Math.max(40, Math.min(1500, 0.5 * (laneStepMs[lane] || 250)));
   list.forEach(n => {
     n.style.setProperty("--fade", Math.round(ms) + "ms");
     // Restart the animation by ALTERNATING between two identical ones, rather

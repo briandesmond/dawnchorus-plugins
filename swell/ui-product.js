@@ -782,7 +782,7 @@ function renderSequence(){
   // Now the notes are laid out, so their real width is known: label the jumps
   // that have room and leave the rest to their edge bar.
   jumpText.forEach(([n, txt]) => {
-    if (n.getBoundingClientRect().width >= 13) n.textContent = txt;
+    if (n.getBoundingClientRect().width >= 13){ n.textContent = txt; n.dataset.label = txt; }
   });
 
   drawPlayhead();

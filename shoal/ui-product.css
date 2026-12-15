@@ -488,7 +488,7 @@
      the same frame does not, which is why the old code forced a reflow between
      them. */
 
-  /* Over the lane step (--fade, measured in the page), as a Swell note fades
+  /* Over the hit's gate (--fade, half the lane step, measured in the page), as a Swell note fades
      over its length. */
   .note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
   .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
