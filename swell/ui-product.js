@@ -440,7 +440,9 @@ function drawPlayhead(){
     // Set the decay only on the transition into lit, so a note re-lighting on
     // the next pass restarts its animation rather than resuming a finished one.
     if (on && !n.classList.contains("lit"))
-      n.style.setProperty("--fade", Math.round(stepMillis() * (end - from)) + "ms");
+      // Never under FADE_MIN (Brian, 2026-12-15): a short note at a fast rate
+      // blinked. Shoal uses the same floor, so a step looks the same in both.
+      n.style.setProperty("--fade", Math.round(Math.max(Seabed.FADE_MIN, stepMillis() * (end - from))) + "ms");
     n.classList.toggle("lit", on);
   });
 }
