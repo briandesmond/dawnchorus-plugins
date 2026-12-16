@@ -433,15 +433,19 @@
      button: Waves blue outline and icon (Brian, 2026-12-16). */
   #variation .ptitle{flex:1}
   #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}
-  #s-sdir .seg{display:flex;height:16px;box-sizing:border-box;border:1px solid var(--line);
-    background:var(--inset);border-radius:8px}
-  #s-sdir .seg button{flex:none;width:27px;height:14px;padding:0;margin:0;box-sizing:border-box;
-    border:1px solid transparent;border-radius:7px;background:none;color:var(--ink-dim-text);
+  /* A pill split in half: each half has its own 1px border and they share
+     the middle one, which is the vertical line between them. */
+  #s-sdir .seg{display:flex;height:16px;border:none;background:none}
+  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;margin:0 0 0 -1px;
+    box-sizing:border-box;border:1px solid var(--line);background:var(--inset);
+    color:var(--ink-dim-text);position:relative;
     display:inline-flex;align-items:center;justify-content:center}
-  #s-sdir .seg button:first-child,#s-sdir .seg button:last-child{border-radius:7px}
+  #s-sdir .seg button:first-child{margin-left:0;border-radius:8px 0 0 8px}
+  #s-sdir .seg button:last-child{border-radius:0 8px 8px 0}
   #s-sdir .seg button:hover{color:var(--ink)}
+  /* The chosen half: Waves blue outline and icon, drawn over the shared line. */
   #s-sdir .seg button[aria-pressed="true"]{border-color:var(--move);color:var(--move);
-    background:var(--inset);font-weight:normal}
+    background:var(--inset);font-weight:normal;z-index:1}
   #s-sdir .seg button svg{display:block;width:9px;height:9px}
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button[aria-pressed="true"]{border-color:var(--line)}
