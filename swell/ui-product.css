@@ -46,7 +46,7 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  /* Spread Direction: a pill of two, 56 x 16 (two Rate buttons), right of
+  /* Spread Direction: a pill of two, 47 x 14 (Brian: a little smaller than two Rate buttons), right of
      the Range title and left of the wave glyph. The only control of its kind,
      so it is fully rounded. The chosen side reads like a selected Waves bank
      button: Waves blue outline and icon (Brian, 2026-12-16). */
@@ -54,18 +54,18 @@
   #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}
   /* A pill split in half: each half has its own 1px border and they share
      the middle one, which is the vertical line between them. */
-  #s-sdir .seg{display:flex;height:16px;border:none;background:none}
-  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;margin:0 0 0 -1px;
+  #s-sdir .seg{display:flex;height:14px;border:none;background:none}
+  #s-sdir .seg button{flex:none;width:24px;height:14px;padding:0;margin:0 0 0 -1px;
     box-sizing:border-box;border:1px solid var(--line);background:var(--inset);
     color:var(--ink-dim-text);position:relative;
     display:inline-flex;align-items:center;justify-content:center}
-  #s-sdir .seg button:first-child{margin-left:0;border-radius:8px 0 0 8px}
-  #s-sdir .seg button:last-child{border-radius:0 8px 8px 0}
+  #s-sdir .seg button:first-child{margin-left:0;border-radius:7px 0 0 7px}
+  #s-sdir .seg button:last-child{border-radius:0 7px 7px 0}
   #s-sdir .seg button:hover{color:var(--ink)}
   /* The chosen half: Waves blue outline and icon, drawn over the shared line. */
   #s-sdir .seg button[aria-pressed="true"]{border-color:var(--move);color:var(--move);
     background:var(--inset);font-weight:normal;z-index:1}
-  #s-sdir .seg button svg{display:block;width:9px;height:9px}
+  #s-sdir .seg button svg{display:block;width:8px;height:8px}
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button[aria-pressed="true"]{border-color:var(--line)}
   #s-sdir .seg.inert button:hover{color:var(--ink)}
