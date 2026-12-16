@@ -65,7 +65,12 @@
   /* The chosen half: Waves blue outline and icon, drawn over the shared line. */
   #s-sdir .seg button[aria-pressed="true"]{border-color:var(--move);color:var(--move);
     background:var(--inset);font-weight:normal;z-index:1}
-  #s-sdir .seg button svg{display:block;width:8px;height:8px}   /* centred in each half; 13 tall so the box lands on whole pixels in the 24px header */
+  #s-sdir .seg button svg{display:block;width:8px;height:8px}
+/* Optical centring (Brian, 2026-12-16): each half has one round end, so its
+   area sits nearer the divider than its box does (about 0.65px for a 22x13
+   half). Geometric centring made the marks look pushed to the ends. */
+#s-sdir .seg button:first-child svg{transform:translateX(.5px)}
+#s-sdir .seg button:last-child svg{transform:translateX(-.5px)}   /* centred in each half; 13 tall so the box lands on whole pixels in the 24px header */
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button[aria-pressed="true"]{border-color:var(--line)}
   #s-sdir .seg.inert button:hover{color:var(--ink)}

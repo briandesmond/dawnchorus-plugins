@@ -1441,20 +1441,16 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
 // selected Waves bank button: Waves blue outline and icon.
 makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
 (function(){
-  // Stems stop short of the arrowheads' tips: drawn to the tip, the round
-  // cap poked past it.
-  // The double arrow is compact (Brian, 2026-12-16): short heads and a stem
-  // that only joins them, so it reads as one mark, not two arrows on a pole.
-  const ICONS = ['<path d="M6 3.6v4.8M4.1 4.3 6 2.4l1.9 1.9M4.1 7.7 6 9.6l1.9-1.9"/>',
-                 '<path d="M6 10V3.2M3.3 4.7 6 2l2.7 2.7"/>'];
-  // Both marks span the same height centred on the box (2..10 of 12), so
-  // each sits in the middle of its half.
+  // Filled triangles (Brian, 2026-12-16, after trying arrows, chevrons and
+  // signs): solid shapes stay crisp at 8px where thin strokes blur.
+  // Both marks are centred on the 12-unit box.
+  const ICONS = ['<path d="M6 1.6 8.8 5.2H3.2zM6 10.4 8.8 6.8H3.2z"/>',
+                 '<path d="M6 3.6 8.8 7.8H3.2z"/>'];
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
     const label = btn.dataset.label;
     btn.title = label; btn.setAttribute("aria-label", label);
-    btn.innerHTML = '<svg viewBox="0 0 12 12" fill="none" '
-      + 'stroke="currentColor" stroke-width="1.1" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true">' + ICONS[i] + '</svg>';
+    btn.innerHTML = '<svg viewBox="0 0 12 12" fill="currentColor" '
+      + 'aria-hidden="true">' + ICONS[i] + '</svg>';
   });
   // Like Spread: nothing to throw while Octaves reads 0.
   const box = document.querySelector("#s-sdir .seg");
@@ -1465,11 +1461,14 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
   // the window; the ratio undoes any zoom on the page.
   const host = document.getElementById("s-sdir");
   const align = () => {
-    const up = host.querySelector(".seg button:last-child");
+    // The mark, not its half: the mark sits .5px off the half's centre
+    // (optical centring, see the CSS), and the mark is what reads as aligned.
+    const btn = host.querySelector(".seg button:last-child");
+    const up = btn && btn.querySelector("svg");
     const knob = document.querySelector("#k-roct .knob");
-    if (!up || !knob || !up.offsetWidth) return;
+    if (!up || !knob || !btn.offsetWidth) return;
     const a = up.getBoundingClientRect(), b = knob.getBoundingClientRect();
-    const z = a.width / up.offsetWidth || 1;
+    const z = btn.getBoundingClientRect().width / btn.offsetWidth || 1;
     const cur = parseFloat(host.style.marginRight) || 0;
     const d = ((a.left + a.width / 2) - (b.left + b.width / 2)) / z;
     if (Math.abs(d) > 0.01) host.style.marginRight = (cur + d) + "px";
