@@ -1441,8 +1441,10 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
 // Up + Down on the left, Up on the right (Brian, 2026-12-16).
 makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
 (function(){
-  const ICONS = ['<path d="M6 1.8v8.4M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
-                 '<path d="M6 10.5V1.8M3.3 4.5 6 1.8l2.7 2.7"/>'];
+  // Stems stop short of the arrowheads' tips (Brian, 2026-12-16): drawn to
+  // the tip, the round cap poked past it and read as a line run too far.
+  const ICONS = ['<path d="M6 3v6M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
+                 '<path d="M6 9.5V3M3.3 4.5 6 1.8l2.7 2.7"/>'];
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
     const label = btn.dataset.label;
     btn.title = label; btn.setAttribute("aria-label", label);

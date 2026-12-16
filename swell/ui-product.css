@@ -52,7 +52,7 @@
      (Brian, 2026-12-16). */
   #variation .ptitle{flex:1}
   #s-sdir{order:1;margin-left:auto;margin-right:8px}
-  #s-sdir .seg{display:flex;border:none;background:none;margin:-2.5px 0}
+  #s-sdir .seg{display:flex;border:none;background:none}
   #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;box-sizing:border-box;
     border:1px solid var(--line);background:var(--inset);margin-left:-1px;
     display:inline-flex;align-items:center;justify-content:center}
