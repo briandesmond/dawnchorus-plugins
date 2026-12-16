@@ -144,14 +144,9 @@
   /* A little more air between Rate and Division than the usual header gap
      (Brian, 2026-12-10). */
   #seq .phead{height:32px;gap:18px}
-  /* Every option in a header group is the same width: the widest one, bold,
-     since the selected option is bold. A grid of 1fr columns sizes them all to
-     the widest; the hidden bold copy (::after, from data-label) reserves the
-     bold width so nothing shifts when the selection moves (Brian, 2026-12-10). */
+  /* Every option in a header group is the same width: the widest one. A grid
+     of 1fr columns sizes them all to it (Brian, 2026-12-10). */
   #seq .field.h .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
-  #seq .field.h .seg button{display:inline-flex;flex-direction:column;align-items:center}
-  #seq .field.h .seg button::after{content:attr(data-label);font-weight:600;
-    height:0;overflow:hidden;visibility:hidden;pointer-events:none}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);
     text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap;display:flex;align-items:center;gap:6px}
@@ -314,10 +309,10 @@
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  /* Selected reads in the value ink, bold, on the raised fill: the weight and
-     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
-    font-weight:600}
+  /* Selected reads in the value ink on the raised fill. Never bold: a bolder
+     glyph reads as bigger text, and every state keeps the same type and size
+     (Brian, 2026-12-16; tools/states.py checks it). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
@@ -429,7 +424,7 @@
   .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
@@ -725,8 +720,9 @@
   .bbtn:hover{color:var(--ink)}
   /* Selected reads as an outline in the voice's colour, not a filled block --
      a solid slab of accent was the loudest thing in a panel whose job is to
-     show you sixty-four patterns. */
-  .bbtn.on{font-weight:600;background:var(--inset)}
+     show you sixty-four patterns. Never bold: the numbers would grow and push
+     the other banks along (Brian, 2026-12-16). */
+  .bbtn.on{background:var(--inset)}
   .anchor .bbtn.on{color:var(--anchor);border-color:var(--anchor)}
   .move   .bbtn.on{color:var(--move);border-color:var(--move)}
   .selnum{margin-left:auto;font-family:var(--mono);font-size:var(--label)}
@@ -2909,7 +2905,7 @@ function makeSeg(host, id, labels, values){
   hostMenu(box, id);            // the gaps between the buttons count too
   const btns = labels.map((L, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = L; b.dataset.label = L;
+    b.type = "button"; b.textContent = L;
     b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
     hostMenu(b, id);
     box.appendChild(b); return b;

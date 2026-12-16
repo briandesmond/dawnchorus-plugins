@@ -43,7 +43,7 @@
   .seg button{flex:1;background:none;border:none;color:var(--ink-dim-text);
     font-family:var(--mono);font-size:var(--label);padding:5px 4px;cursor:pointer;
     white-space:nowrap;border-right:1px solid var(--line-soft);line-height:1}
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
@@ -339,8 +339,9 @@
   .bbtn:hover{color:var(--ink)}
   /* Selected reads as an outline in the voice's colour, not a filled block --
      a solid slab of accent was the loudest thing in a panel whose job is to
-     show you sixty-four patterns. */
-  .bbtn.on{font-weight:600;background:var(--inset)}
+     show you sixty-four patterns. Never bold: the numbers would grow and push
+     the other banks along (Brian, 2026-12-16). */
+  .bbtn.on{background:var(--inset)}
   .anchor .bbtn.on{color:var(--anchor);border-color:var(--anchor)}
   .move   .bbtn.on{color:var(--move);border-color:var(--move)}
   .selnum{margin-left:auto;font-family:var(--mono);font-size:var(--label)}
