@@ -432,9 +432,20 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  #s-sdir .seg{display:flex}
-  #s-sdir .seg button{flex:none;padding:3px 6px;display:inline-flex;align-items:center}
-  #s-sdir .seg button svg{display:block}
+  /* Two Rate buttons, drawn the way the Rate selector draws them: each
+     28 x 16 with its own 1px border and 1px corners, neighbours sharing a
+     border. It sits right of the title, left of the panel's wave glyph
+     (Brian, 2026-12-16). */
+  #variation .ptitle{flex:1}
+  #s-sdir{order:1;margin-left:auto;margin-right:8px}
+  #s-sdir .seg{display:flex;border:none;background:none;margin:-2.5px 0}
+  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;box-sizing:border-box;
+    border:1px solid var(--line);background:var(--inset);margin-left:-1px;
+    display:inline-flex;align-items:center;justify-content:center}
+  #s-sdir .seg button:first-child{margin-left:0}
+  #s-sdir .seg button[aria-pressed="true"]{background:var(--on-bg)}
+  #s-sdir .seg button svg{display:block;width:9px;height:9px}
+  #bottom #variation .ptitle .hglyph{order:2;margin-left:0}
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button:hover{color:var(--ink)}
 
@@ -875,8 +886,7 @@
     <!-- Octave Spread moves the wave and never the Anchor, which holds the root
          on one rung by design -- so Range carries the wave mark. -->
     <div class="panel" id="variation">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div>
-        <div class="spacer"></div><div id="s-sdir" aria-label="Spread Direction"></div></div>
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range<div id="s-sdir" aria-label="Spread Direction"></div></div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-spread"></div><div id="k-roct"></div>
       </div></div>
@@ -3325,10 +3335,11 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
 // Spread Direction, in the Range header (Brian, 2026-12-16): Up throws every
 // note up; Up + Down alternates, as Spread always did before.
 // Drawn as arrows: the words do not fit beside the panel's title.
-makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up", "Up + Down"], [0, 1]);
+// Up + Down on the left, Up on the right (Brian, 2026-12-16).
+makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
 (function(){
-  const ICONS = ['<path d="M6 10.5V1.8M3.3 4.5 6 1.8l2.7 2.7"/>',
-                 '<path d="M6 1.8v8.4M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>'];
+  const ICONS = ['<path d="M6 1.8v8.4M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
+                 '<path d="M6 10.5V1.8M3.3 4.5 6 1.8l2.7 2.7"/>'];
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
     const label = btn.dataset.label;
     btn.title = label; btn.setAttribute("aria-label", label);

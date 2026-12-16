@@ -46,9 +46,20 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);font-weight:600}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  #s-sdir .seg{display:flex}
-  #s-sdir .seg button{flex:none;padding:3px 6px;display:inline-flex;align-items:center}
-  #s-sdir .seg button svg{display:block}
+  /* Two Rate buttons, drawn the way the Rate selector draws them: each
+     28 x 16 with its own 1px border and 1px corners, neighbours sharing a
+     border. It sits right of the title, left of the panel's wave glyph
+     (Brian, 2026-12-16). */
+  #variation .ptitle{flex:1}
+  #s-sdir{order:1;margin-left:auto;margin-right:8px}
+  #s-sdir .seg{display:flex;border:none;background:none;margin:-2.5px 0}
+  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;box-sizing:border-box;
+    border:1px solid var(--line);background:var(--inset);margin-left:-1px;
+    display:inline-flex;align-items:center;justify-content:center}
+  #s-sdir .seg button:first-child{margin-left:0}
+  #s-sdir .seg button[aria-pressed="true"]{background:var(--on-bg)}
+  #s-sdir .seg button svg{display:block;width:9px;height:9px}
+  #bottom #variation .ptitle .hglyph{order:2;margin-left:0}
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button:hover{color:var(--ink)}
 
