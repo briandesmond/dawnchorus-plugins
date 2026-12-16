@@ -146,6 +146,17 @@ int main(int argc, char** argv){
     hz_checkf(pages > 0 && bad == 0,
               "every remote control page names real, unrepeated, automatable parameters",
               "%d pages, %d problems", pages, bad);
+    /* and the other way round (2026-12-16 layout): every automatable
+       parameter has a knob, so a controller never runs out of reach */
+    int missing = 0; char first[80] = "";
+    for (uint32_t k = 0; k < PP->count(hz_plugin); k++){
+      clap_param_info_t t; PP->get_info(hz_plugin, k, &t);
+      if ((t.flags & CLAP_PARAM_IS_AUTOMATABLE) && !(t.flags & CLAP_PARAM_IS_HIDDEN)
+          && (t.id >= 64 || !seen[t.id])){
+        missing++; if (!first[0]) snprintf(first, sizeof first, ": %s", t.name);
+      }
+    }
+    hz_checkf(missing == 0, "every automatable parameter is on a remote page", "%d missing%s", missing, first);
   }
 
   /* ---- 6. indications are display-only ----------------------------------- */

@@ -766,25 +766,33 @@ void SwellPlugin::handleParamEvents(const clap_input_events* events) {
 
 namespace {
 struct RemotePage { const char* section; const char* name; clap_id ids[8]; };
+constexpr clap_id NONE = CLAP_INVALID_ID;
+// Laid out 2026-12-16 (Brian took the proposal as written). Rules: page 1 is
+// Main in both plugins, top row for the mix controls (empty until those are
+// built), bottom row for the clock; two rows of four, because controllers
+// and Bitwig show eight as 2 x 4; pages follow the editor; every automatable
+// control is on a page (clapext checks it); empty slots stay empty.
 const RemotePage REMOTE_PAGES[] = {
-  { "Swell", "Pattern",
-    { (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::ANCHOR_ON,
-      (clap_id)ParamID::MOVEMENT_SHAPE, (clap_id)ParamID::MOVEMENT_ON,
-      (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
-      (clap_id)ParamID::WAVE_DRIFT,     (clap_id)ParamID::WAVE_CYCLE } },
+  { "Swell", "Main",
+    { NONE, NONE, NONE, NONE,
+      (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR } },
+  // The two voices in columns: power, pattern, then each voice's Shift below.
+  { "Swell", "Voices",
+    { (clap_id)ParamID::ANCHOR_ON,      (clap_id)ParamID::MOVEMENT_ON,
+      (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::MOVEMENT_SHAPE,
+      (clap_id)ParamID::SHIFT_ANCHOR,   (clap_id)ParamID::SHIFT_HIGH,
+      (clap_id)ParamID::SHIFT_MID,      (clap_id)ParamID::SHIFT_LOW } },
+  // Steps and Range on top, the Notes panel below.
   { "Swell", "Notes",
-    { (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
-      (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
-      (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,
-      (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
-  // No settings and nothing hidden (2026-12-16): Randoms, Retrigger, Sync
-  // and MTS-ESP left with the automation audit. The layout of all three
-  // pages is still to be reviewed.
-  { "Swell", "Sequence",
-    { (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR,
-      (clap_id)ParamID::SHIFT_HIGH, (clap_id)ParamID::SHIFT_MID,
-      (clap_id)ParamID::SHIFT_LOW,  (clap_id)ParamID::SHIFT_ANCHOR } },
+    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
+      (clap_id)ParamID::SPREAD,         (clap_id)ParamID::RAND_OCTAVE,
+      (clap_id)ParamID::VELOCITY,       (clap_id)ParamID::RAND_VELOCITY,
+      (clap_id)ParamID::NOTE_LENGTH,    (clap_id)ParamID::RAND_LENGTH } },
+  { "Swell", "Motion",
+    { (clap_id)ParamID::WAVE_DRIFT, (clap_id)ParamID::WAVE_CYCLE,
+      (clap_id)ParamID::SHUFFLE,    (clap_id)ParamID::HUMANIZE,
+      NONE, NONE, NONE, NONE } },
 };
 constexpr uint32_t REMOTE_PAGE_COUNT =
     static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));

@@ -480,11 +480,28 @@ bool ShoalPlugin::voiceInfoGet(clap_voice_info_t* info) const {
 // be a set someone would actually want under their fingers at once. A lane's
 // page is the lane -- what it plays, how dense, where it sits, how hard --
 // rather than eight controls that merely happen to be adjacent in the list.
-uint32_t ShoalPlugin::remoteControlsCount() const { return 1 + LANES; }
+// Laid out 2026-12-16 (Brian took the proposal as written), same rules as
+// Swell: page 1 is Main (mix row on top, empty until built; clock below);
+// two rows of four; every automatable control is on a page. Then two pages
+// across the lanes, one knob per lane (eight lanes, eight knobs): Mutes, to
+// drop drums in and out, and Hits, the kit's density. Then two pages a lane:
+// the controls that change the pattern most, then the rest.
+// Order: Main, Mutes, Hits, Lane 1, Lane 1 More, Lane 2, ...
+namespace {
+constexpr uint32_t SHOAL_FIXED_PAGES = 3;
+const LaneParam LANE_PAGE[2][CLAP_REMOTE_CONTROLS_COUNT] = {
+  { LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE, LaneParam::SPEED,
+    LaneParam::VELOCITY, LaneParam::ACCENT, LaneParam::GHOSTS, LaneParam::REPEATS },
+  { LaneParam::MUTE, LaneParam::SOLO, LaneParam::DRIFT, LaneParam::CYCLE,
+    LaneParam::RAND_VELOCITY, LaneParam::FLAM_TIME, LaneParam::SWING, LaneParam::HUMANIZE },
+};
+}  // namespace
+
+uint32_t ShoalPlugin::remoteControlsCount() const { return SHOAL_FIXED_PAGES + 2 * LANES; }
 
 bool ShoalPlugin::remoteControlsGet(uint32_t index,
                                     clap_remote_controls_page_t* page) const {
-  if (!page || index > static_cast<uint32_t>(LANES)) return false;
+  if (!page || index >= remoteControlsCount()) return false;
   memset(page, 0, sizeof *page);
   page->page_id = index;
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
@@ -492,24 +509,27 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
 
   if (index == 0) {
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", "Sequence");
-    page->param_ids[0] = stableId(globalId(Global::RATE));
-    page->param_ids[1] = stableId(globalId(Global::DIVISION));
-    page->param_ids[2] = stableId(globalId(Global::LENGTH));
+    snprintf(page->page_name, sizeof page->page_name, "%s", "Main");
+    page->param_ids[4] = stableId(globalId(Global::RATE));
+    page->param_ids[5] = stableId(globalId(Global::DIVISION));
+    page->param_ids[6] = stableId(globalId(Global::LENGTH));
+    return true;
+  }
+  if (index < SHOAL_FIXED_PAGES) {
+    const LaneParam lp = index == 1 ? LaneParam::MUTE : LaneParam::HITS;
+    snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
+    snprintf(page->page_name, sizeof page->page_name, "%s", index == 1 ? "Mutes" : "Hits");
+    for (int lane = 0; lane < LANES && lane < (int)CLAP_REMOTE_CONTROLS_COUNT; lane++)
+      page->param_ids[lane] = stableId(laneParamId(lane, lp));
     return true;
   }
 
-  const int lane = static_cast<int>(index) - 1;
+  const uint32_t k = index - SHOAL_FIXED_PAGES;
+  const int lane = static_cast<int>(k / 2), more = static_cast<int>(k % 2);
   snprintf(page->section_name, sizeof page->section_name, "%s", "Lanes");
-  snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
-  // Note left slot 1 when it stopped being automatable (2026-12-16); Ghosts
-  // takes its place until the pages are laid out again.
-  const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
-    LaneParam::GHOSTS, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
-    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::SPEED
-  };
+  snprintf(page->page_name, sizeof page->page_name, more ? "Lane %d More" : "Lane %d", lane + 1);
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
-    page->param_ids[i] = stableId(laneParamId(lane, order[i]));
+    page->param_ids[i] = stableId(laneParamId(lane, LANE_PAGE[more][i]));
   return true;
 }
 

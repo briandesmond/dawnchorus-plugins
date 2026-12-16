@@ -103,6 +103,41 @@ int main(int argc, char** argv){
              "the loop length is called Sequence Length, as in Swell", p.name);
   }
 
+  /* 2c. Remote pages (2026-12-16 layout): real, automatable ids, none twice
+     on one page, and every automatable parameter on some page. A lane's
+     Mute and Hits sit on two pages on purpose: the across-lane page and
+     the lane's own. */
+  {
+    const clap_plugin_remote_controls_t* rc = (const clap_plugin_remote_controls_t*)
+      hz_plugin->get_extension(hz_plugin, CLAP_EXT_REMOTE_CONTROLS);
+    const int pages = rc ? (int)rc->count(hz_plugin) : 0;
+    static unsigned char on[2000]; memset(on, 0, sizeof on);
+    int bad = 0, missing = 0; char first[96] = "";
+    for (int i = 0; i < pages; i++){
+      clap_remote_controls_page_t pg;
+      if (!rc->get(hz_plugin, (uint32_t)i, &pg) || !pg.page_name[0]){ bad++; continue; }
+      for (int j = 0; j < 8; j++){
+        const clap_id id = pg.param_ids[j];
+        if (id == CLAP_INVALID_ID) continue;
+        clap_param_info_t inf;
+        if (id >= sizeof on || !find_id(id, &inf) ||
+            !(inf.flags & CLAP_PARAM_IS_AUTOMATABLE)){ bad++; continue; }
+        for (int k = 0; k < j; k++) if (pg.param_ids[k] == id) bad++;
+        on[id] = 1;
+      }
+    }
+    for (uint32_t i = 0; i < n; i++){
+      clap_param_info_t inf; if (!pr->get_info(hz_plugin, i, &inf)) continue;
+      if ((inf.flags & CLAP_PARAM_IS_AUTOMATABLE) && !(inf.flags & CLAP_PARAM_IS_HIDDEN)
+          && (inf.id >= sizeof on || !on[inf.id])){
+        missing++; if (!first[0]) snprintf(first, sizeof first, ": %s / %s", inf.module, inf.name);
+      }
+    }
+    hz_checkf(pages == 19 && bad == 0, "remote pages name real automatable parameters, none twice on a page",
+              "%d pages, %d problems", pages, bad);
+    hz_checkf(missing == 0, "every automatable parameter is on a remote page", "%d missing%s", missing, first);
+  }
+
   /* 3. Mute and solo release -- the LAST one too. */
   clap_param_info_t mute[8], solo[8];
   for (int L = 0; L < 8; L++){
