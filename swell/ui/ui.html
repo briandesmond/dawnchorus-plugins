@@ -1990,7 +1990,8 @@ const Swell = {
 const modAmount = new Map();
 const modRedraw = new Map();
 // Base plus whatever the host is modulating it by -- what the ENGINE plays, and
-// so what the graph must draw.
+// so what the graph must draw. Every musical value the graph reads goes
+// through this (2026-12-16; it used to be only Steps, Hits, Mutes and Shift).
 
 function effective(id){
   return Math.max(PARAMS[id].min,
@@ -2122,8 +2123,8 @@ const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf 
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
-  const pat = ANCHOR[state[P.ANCHOR_PATTERN]];
-  const shp = SHAPES[state[P.MOVEMENT_SHAPE]];
+  const pat = ANCHOR[effective(P.ANCHOR_PATTERN)];
+  const shp = SHAPES[effective(P.MOVEMENT_SHAPE)];
   const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
   // Rotate's walk moves the Waves; each row's Shift moves that row on from
   // there. renderSequence() re-runs whenever the loop counter changes, so the
@@ -2137,7 +2138,7 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  const anchorOn = state[P.ANCHOR_ON] > .5, moveOn = state[P.MOVEMENT_ON] > .5;
+  const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
   // with the 32-step span, so the eight land on eight different rotations.
@@ -2150,15 +2151,15 @@ function buildSequence(){
   const phase = variant * 5;
   const mutes = effective(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
-  const rOct = state[P.RAND_OCTAVE], oRange = Math.round(state[P.SPREAD]);
-  const bothWays = state[P.SPREAD_DIR] > 0.5;   // Spread Direction: Up + Down
+  const rOct = effective(P.RAND_OCTAVE), oRange = Math.round(effective(P.SPREAD));
+  const bothWays = effective(P.SPREAD_DIR) > 0.5;   // Spread Direction: Up + Down
   const ev = [];
 
   // Mirrors the per-note chance in Arpeggiator::stepSequencer, using the same
   // Weyl streams, so the picture is a true sample of what sounds.
-  const baseVel = Math.max(1, Math.min(127, state[P.VELOCITY]));
-  const rVel = state[P.RAND_VELOCITY], rLen = state[P.RAND_LENGTH];
-  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] * 0.5;   // 100% = half a step, as Shoal
+  const baseVel = Math.max(1, Math.min(127, effective(P.VELOCITY)));
+  const rVel = effective(P.RAND_VELOCITY), rLen = effective(P.RAND_LENGTH);
+  const rTim = effective(P.HUMANIZE), swing = effective(P.SHUFFLE) * 0.5;   // 100% = half a step, as Shoal
 
 
   // Run the full 32 columns: the steps past the length are the loop

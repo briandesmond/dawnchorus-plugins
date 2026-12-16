@@ -2036,7 +2036,11 @@ const Shoal = {
   // Redraw them all: there are twelve, they are cheap, and which knob shows a
   // given parameter depends on the selected lane -- a lookup keyed by id would
   // have to be rebuilt on every selection.
-  onMod(id, amount){ modAmount.set(id, amount); drawKnobs(); },
+  onMod(id, amount){
+    if (amount) modAmount.set(id, amount); else modAmount.delete(id);
+    drawKnobs();
+    scheduleRender();          // the lanes show what will actually play
+  },
   onIndication(id, state){
     const c = document.querySelector('.ctl[data-param="' + id + '"]');
     if (c) c.classList.toggle("automated", state > 0);
@@ -2159,9 +2163,9 @@ let lastDriftKey = "";
 function driftPhaseKey(step, loop){
   let key = "";
   for (let li = 0; li < LANES; li++){
-    const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
-    const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const LEN = Math.round(state[G.LENGTH]);
+    const d = Math.round(played[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
+    const cyc = Math.max(0, Math.min(5, Math.round(played[lp(li,LP.CYCLE)])));
+    const LEN = Math.round(played[G.LENGTH]);
     const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
     key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
@@ -2244,6 +2248,17 @@ const knobs = [];
    colour. An outer ring read as a second quantity when it is the same
    quantity being moved. */
 const modAmount = new Map();
+/* What the ENGINE plays: the set value plus whatever the host is modulating
+   it by, clamped to the range (engine.cpp does the same). The knobs keep
+   drawing the set value, with the modulation as an arc; the grid draws this,
+   so a modulated Hits or Shift shows on the lanes as it plays (2026-12-16). */
+function effective(id){
+  const m = modAmount.get(id);
+  if (!m) return state[id];      // unmodulated: exactly the set value, as before
+  const p = PARAMS[id];
+  return Math.max(p.min, Math.min(p.max, state[id] + m));
+}
+const played = new Proxy(state, { get: (_, id) => effective(Number(id)) });
 // Section locks. When a section is locked, a knob write on the selected lane
 // is repeated on every other lane, so one drag gives the whole kit the same
 // swing. Only Feel today; the mechanism is generic on purpose.
@@ -2766,26 +2781,26 @@ function buildLanes(){
 /* Everything one lane needs to decide what it draws and what it plays. Kept in
    one place so the page and engine.cpp can be read side by side. */
 function laneFigure(li){
-  const LEN     = Math.round(state[G.LENGTH]);
-  const hits    = Math.round(state[lp(li,LP.HITS)]);
-  const mutes   = Math.round(state[lp(li,LP.MUTES)]);
-  const rotate  = Math.round(state[lp(li,LP.ROTATE)]);
-  const repeats = Math.round(state[lp(li,LP.REPEATS)]);
-  const flamTime= state[lp(li,LP.FLAMTIME)];
-  const accent  = Math.round(state[lp(li,LP.ACCENT)]);
-  const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
-  const rateIx  = Math.round(state[lp(li,LP.SPEED)]);
+  const LEN     = Math.round(played[G.LENGTH]);
+  const hits    = Math.round(played[lp(li,LP.HITS)]);
+  const mutes   = Math.round(played[lp(li,LP.MUTES)]);
+  const rotate  = Math.round(played[lp(li,LP.ROTATE)]);
+  const repeats = Math.round(played[lp(li,LP.REPEATS)]);
+  const flamTime= played[lp(li,LP.FLAMTIME)];
+  const accent  = Math.round(played[lp(li,LP.ACCENT)]);
+  const ghosts  = Math.round(played[lp(li,LP.GHOSTS)]);
+  const rateIx  = Math.round(played[lp(li,LP.SPEED)]);
   const mult    = SPEED_TIME[rateIx] || 1;   /* how much TIME a lane step takes */
   const adv     = 1;                      /* one lane step per column, at any Speed */
-  const randVel = state[lp(li,LP.RANDVEL)];
-  const swing   = state[lp(li,LP.SWING)];
-  const humanize= state[lp(li,LP.HUMANIZE)];
-  const drift   = Math.round(state[lp(li,LP.DRIFT)]);
-  const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
+  const randVel = played[lp(li,LP.RANDVEL)];
+  const swing   = played[lp(li,LP.SWING)];
+  const humanize= played[lp(li,LP.HUMANIZE)];
+  const drift   = Math.round(played[lp(li,LP.DRIFT)]);
+  const cycle   = Math.max(0, Math.min(5, Math.round(played[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, state, li)};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, played, li)};
 }
 
 /* Mutes, Accent, Ghosts and Flam are percents of the hits each can take;
@@ -2807,7 +2822,7 @@ function selCounts(){
 }
 
 function paint(){
-  const LEN = Math.round(state[G.LENGTH]);
+  const LEN = Math.round(played[G.LENGTH]);
   const colW = 100 / COLS;
   /* How far right a note may start and still land inside the track. Swing and
      Humanize push a note right by up to half a column; on the LAST column that
@@ -2918,7 +2933,7 @@ function paint(){
           if (flam && !isMuted) cls += " flam";   // a muted hit shows no flam, as no accent or ghost
           n.className = cls;
           n.dataset.p = pos;
-          const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
+          const baseVel = Math.round(played[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
           /* Unclamped until after Random, as engine.cpp: a loud lane's accent
              is 127 only once Random has had its say. */
           let vel = hard ? baseVel + 30 : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;
