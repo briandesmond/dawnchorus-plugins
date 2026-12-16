@@ -427,22 +427,26 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  /* Two Rate buttons, drawn the way the Rate selector draws them: each
-     28 x 16 with its own 1px border and 1px corners, neighbours sharing a
-     border. It sits right of the title, left of the panel's wave glyph
-     (Brian, 2026-12-16). */
+  /* Spread Direction: one switch, right of the Range title and left of the
+     panel's wave glyph. Off = Up (faint), on = both ways (Waves blue), the
+     way the Waves power button reads (Brian, 2026-12-16). Two looks, picked
+     by a class on #s-sdir: .pw is the bare power-style icon, .bk the same
+     icon in a Waves bank button's outline. */
   #variation .ptitle{flex:1}
-  #s-sdir{order:1;margin-left:auto;margin-right:8px}
-  #s-sdir .seg{display:flex;border:none;background:none}
-  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;box-sizing:border-box;
-    border:1px solid var(--line);background:var(--inset);margin-left:-1px;
-    display:inline-flex;align-items:center;justify-content:center}
-  #s-sdir .seg button:first-child{margin-left:0}
-  #s-sdir .seg button[aria-pressed="true"]{background:var(--on-bg)}
-  #s-sdir .seg button svg{display:block;width:9px;height:9px}
+  #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}
+  .dirbtn{flex:none;background:none;border:none;padding:0;cursor:pointer;
+    color:var(--ink-faint-icon);display:inline-flex;align-items:center;justify-content:center;
+    box-sizing:border-box}
+  .dirbtn svg{display:block;width:15px;height:15px}
+  .dirbtn:hover{color:var(--ink)}
+  .dirbtn[aria-pressed="true"]{color:var(--move)}
+  #s-sdir.bk .dirbtn{width:28px;height:16px;border:1px solid var(--line);
+    border-radius:var(--radius-part);background:var(--inset);color:var(--ink-dim-text)}
+  #s-sdir.bk .dirbtn svg{width:12px;height:12px}
+  #s-sdir.bk .dirbtn:hover{color:var(--ink)}
+  #s-sdir.bk .dirbtn[aria-pressed="true"]{color:var(--move);border-color:var(--move)}
+  .dirbtn.inert{opacity:.5}
   #bottom #variation .ptitle .hglyph{order:2;margin-left:0}
-  #s-sdir .seg.inert button{color:var(--ink-faint)}
-  #s-sdir .seg.inert button:hover{color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
@@ -882,7 +886,7 @@
     <!-- Octave Spread moves the wave and never the Anchor, which holds the root
          on one rung by design -- so Range carries the wave mark. -->
     <div class="panel" id="variation">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range<div id="s-sdir" aria-label="Spread Direction"></div></div></div>
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range<div id="s-sdir" class="pw"></div></div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-spread"></div><div id="k-roct"></div>
       </div></div>
@@ -3328,26 +3332,28 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
 })();
 
-// Spread Direction, in the Range header (Brian, 2026-12-16): Up throws every
-// note up; Up + Down alternates, as Spread always did before.
-// Drawn as arrows: the words do not fit beside the panel's title.
-// Up + Down on the left, Up on the right (Brian, 2026-12-16).
-makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
+// Spread Direction, in the Range header, as one on/off switch (Brian,
+// 2026-12-16): on = Both ways (throws alternate up and down), off = Up, the
+// default. Drawn like the Waves power button: a power arc whose stem is a
+// two-headed arrow, faint when off and Waves blue when on.
 (function(){
-  // Stems stop short of the arrowheads' tips (Brian, 2026-12-16): drawn to
-  // the tip, the round cap poked past it and read as a line run too far.
-  const ICONS = ['<path d="M6 3v6M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
-                 '<path d="M6 9.5V3M3.3 4.5 6 1.8l2.7 2.7"/>'];
-  document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
-    const label = btn.dataset.label;
-    btn.title = label; btn.setAttribute("aria-label", label);
-    btn.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" '
-      + 'stroke="currentColor" stroke-width="1.1" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true">' + ICONS[i] + '</svg>';
-  });
+  const host = document.getElementById("s-sdir");
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "dirbtn";
+  const label = "Spread both ways (up and down)";
+  b.title = label; b.setAttribute("aria-label", label);
+  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path class="arc" d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/>'
+    + '<path d="M8 3.4v6M6.4 4.1 8 2.5l1.6 1.6M6.4 8.7 8 10.3l1.6-1.6"/></svg>';
+  b.addEventListener("click", () => gesture(P.SPREAD_DIR,
+    () => setValue(P.SPREAD_DIR, state[P.SPREAD_DIR] > .5 ? 0 : 1)));
+  hostMenu(b, P.SPREAD_DIR);
+  host.appendChild(b);
+  const draw = v => b.setAttribute("aria-pressed", v > .5 ? "true" : "false");
+  draw(state[P.SPREAD_DIR]); onChange(P.SPREAD_DIR, draw);
   // Like Spread: nothing to throw while Octaves reads 0.
-  const box = document.querySelector("#s-sdir .seg");
-  const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
+  const mark = v => b.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
 })();
 

@@ -46,22 +46,26 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  /* Two Rate buttons, drawn the way the Rate selector draws them: each
-     28 x 16 with its own 1px border and 1px corners, neighbours sharing a
-     border. It sits right of the title, left of the panel's wave glyph
-     (Brian, 2026-12-16). */
+  /* Spread Direction: one switch, right of the Range title and left of the
+     panel's wave glyph. Off = Up (faint), on = both ways (Waves blue), the
+     way the Waves power button reads (Brian, 2026-12-16). Two looks, picked
+     by a class on #s-sdir: .pw is the bare power-style icon, .bk the same
+     icon in a Waves bank button's outline. */
   #variation .ptitle{flex:1}
-  #s-sdir{order:1;margin-left:auto;margin-right:8px}
-  #s-sdir .seg{display:flex;border:none;background:none}
-  #s-sdir .seg button{flex:none;width:28px;height:16px;padding:0;box-sizing:border-box;
-    border:1px solid var(--line);background:var(--inset);margin-left:-1px;
-    display:inline-flex;align-items:center;justify-content:center}
-  #s-sdir .seg button:first-child{margin-left:0}
-  #s-sdir .seg button[aria-pressed="true"]{background:var(--on-bg)}
-  #s-sdir .seg button svg{display:block;width:9px;height:9px}
+  #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}
+  .dirbtn{flex:none;background:none;border:none;padding:0;cursor:pointer;
+    color:var(--ink-faint-icon);display:inline-flex;align-items:center;justify-content:center;
+    box-sizing:border-box}
+  .dirbtn svg{display:block;width:15px;height:15px}
+  .dirbtn:hover{color:var(--ink)}
+  .dirbtn[aria-pressed="true"]{color:var(--move)}
+  #s-sdir.bk .dirbtn{width:28px;height:16px;border:1px solid var(--line);
+    border-radius:var(--radius-part);background:var(--inset);color:var(--ink-dim-text)}
+  #s-sdir.bk .dirbtn svg{width:12px;height:12px}
+  #s-sdir.bk .dirbtn:hover{color:var(--ink)}
+  #s-sdir.bk .dirbtn[aria-pressed="true"]{color:var(--move);border-color:var(--move)}
+  .dirbtn.inert{opacity:.5}
   #bottom #variation .ptitle .hglyph{order:2;margin-left:0}
-  #s-sdir .seg.inert button{color:var(--ink-faint)}
-  #s-sdir .seg.inert button:hover{color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;padding:0;
     cursor:pointer;display:block;color:var(--ink-faint-icon)}
