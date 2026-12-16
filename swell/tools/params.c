@@ -180,12 +180,10 @@ int main(int argc, char** argv){
      back with it -- but it is not automation material, and a host offering to
      record a colour scheme is offering a mistake.
 
-     Everything else stays automatable, including the settings that look like
-     preferences: Retrigger changes what happens when a chord arrives, Sync to
-     Song whether the pattern belongs to the bar, Roll Each Loop whether chance
-     is thrown again. Those are musical behaviour and worth a value per section.
-     Seed is the other exception: hidden, so not offered either (see
-     plugin.cpp). The check runs both ways so neither half can drift. */
+     Everything else visible stays automatable and modulatable. The hidden
+     ones are not offered: Seed, Randoms and the Randomize walk, and since
+     2026-12-16 the settings-menu choices Retrigger, Sync to Song and MTS-ESP
+     (see plugin.cpp). The check runs both ways so neither half can drift. */
   {
     int wrongOff = 0, wrongOn = 0; char first[96] = "";
     for (uint32_t i = 0; i < n; i++){
@@ -203,6 +201,25 @@ int main(int argc, char** argv){
               "%d flag(s) still set", wrongOff);
     hz_checkf(wrongOn == 0, "every other parameter still is",
               "%d missing%s%s", wrongOn, first[0] ? ": " : "", first);
+  }
+
+  /* ---- 6. Rate lands on the seven rates the window offers --------------- */
+  /* Continuous to the host so old automation keeps its meaning, but a value
+     between two rates reads, and plays, as the nearer one (2026-12-16). */
+  {
+    struct { double v; const char* want; } r[] = {
+      { 0.3, "1/4" }, { 0.09, "1/8" }, { 0.2, "1/4" }, { 0.02, "1/64" }, { 0.8, "1/1" } };
+    int wrong = 0; char first[96] = "";
+    for (int k = 0; k < 5; k++){
+      char txt[CLAP_NAME_SIZE] = "";
+      PP->value_to_text(hz_plugin, HZ_RATE, r[k].v, txt, sizeof txt);
+      if (strcmp(txt, r[k].want) != 0){
+        wrong++;
+        if (!first[0]) snprintf(first, sizeof first, "%.3f read \"%s\"", r[k].v, txt);
+      }
+    }
+    hz_checkf(wrong == 0, "Rate reads as the nearest of the seven rates",
+              "%d wrong%s%s", wrong, first[0] ? ": " : "", first);
   }
 
   hz_shutdown();

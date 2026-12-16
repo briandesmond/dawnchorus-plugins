@@ -69,6 +69,40 @@ int main(int argc, char** argv){
   } else hz_check(0, "motion parameter", "Lane 8 / Drift (the Motion knob) not found");
   hz_check(find_lane(7, P_HITS, &p) && p.max_value == 32, "hits over 32", "the row is 32 steps");
 
+  /* 2b. What hosts are offered (2026-12-16 automation audit). Everything a
+     person plays is automatable AND modulatable, as in Swell; a lane's Note
+     is neither (a kit mapping); hidden ones are neither. Names and modules
+     match Swell and the remote pages. */
+  {
+    int wrongOn = 0, wrongOff = 0, badModule = 0; char first[96] = "";
+    for (uint32_t i = 0; i < n; i++){
+      clap_param_info_t inf; if (!pr->get_info(hz_plugin, i, &inf)) continue;
+      const int autom = (inf.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
+      const int modul = (inf.flags & CLAP_PARAM_IS_MODULATABLE) != 0;
+      const int isNote = inf.id >= 1000 && (inf.id % 100) == P_NOTE;
+      if (isNote || (inf.flags & (CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_READONLY))){
+        if (autom || modul) wrongOff++;
+      } else if (!autom || !modul){
+        wrongOn++;
+        if (!first[0]) snprintf(first, sizeof first, "%s / %s", inf.module, inf.name);
+      }
+      if (inf.id >= 1000){
+        char want[16]; snprintf(want, sizeof want, "Lane %d", (int)((inf.id - 1000) / 100) + 1);
+        if (strcmp(inf.module, want) != 0) badModule++;
+      }
+    }
+    hz_checkf(wrongOn == 0, "every played parameter is automatable and modulatable",
+              "%d not%s%s", wrongOn, first[0] ? ": " : "", first);
+    hz_checkf(wrongOff == 0, "Note and the hidden parameters are not offered", "%d offered", wrongOff);
+    hz_checkf(badModule == 0, "lane parameters are grouped as Lane 1..8", "%d otherwise", badModule);
+    hz_check(find_lane(0, P_DRIFT, &p) && strcmp(p.name, "Rotate") == 0,
+             "Motion's knob is called Rotate, as in Swell", p.name);
+    hz_check(find_lane(0, 10, &p) && strcmp(p.name, "Velocity Random") == 0,
+             "velocity's chance is called Velocity Random, as in Swell", p.name);
+    hz_check(find_id(2, &p) && strcmp(p.name, "Sequence Length") == 0,
+             "the loop length is called Sequence Length, as in Swell", p.name);
+  }
+
   /* 3. Mute and solo release -- the LAST one too. */
   clap_param_info_t mute[8], solo[8];
   for (int L = 0; L < 8; L++){

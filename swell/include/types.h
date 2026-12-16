@@ -94,7 +94,14 @@ enum class ParamID : uint32_t {
   // project. Hidden from hosts and never in presets.
   RAND_SEED = 31, RAND_COUNT = 32, RAND_INCLUDE = 33,
 
-  PARAM_COUNT = 34
+  // Which way Spread throws (Brian, 2026-12-16): 0 Up, every throw goes up;
+  // 1 Up + Down, throws alternate up and down (the only behaviour before).
+  // Down throws land under the held chord, in the bass's register, so Up is
+  // the default; a project saved without this key loads as Up + Down so it
+  // plays as it did.
+  SPREAD_DIR = 34,
+
+  PARAM_COUNT = 35
 };
 
 

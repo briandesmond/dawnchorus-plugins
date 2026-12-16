@@ -30,9 +30,6 @@ constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  1 };
 // The ride starts silent, as it did when it started with 0 hits.
 constexpr int     DEFAULT_MUTE[LANES] = {  0,  0,  0,  0,  0,  0,  0,  1 };
 constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
-// GM's own names, so a lane says what it will hit on a standard kit.
-constexpr const char* LANE_NAME[LANES] = {
-  "Kick","Rim","Snare","Clap","Closed HH","Low Tom","Open HH","Ride" };
 
 struct LaneSpec { const char* id; const char* name; double def, lo, hi; bool stepped; };
 
@@ -54,10 +51,10 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "accent",   "Accents",   0,   0,  50,   true  },
   { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
-  { "randvel",  "Random",    0,   0, 100,   false },
+  { "randvel",  "Velocity Random", 0, 0, 100, false },   // as Swell names it
   { "swing",    "Swing",     0,   0, 100,   false },
   { "humanize", "Humanize",  0,   0, 100,   false },
-  { "drift",    "Drift",     0,  -1,   1,   true  },
+  { "drift",    "Rotate",    0,  -1,   1,   true  },   // the window and Swell say Rotate; the id stays "drift"
   { "cycle",    "Cycle",     2,   0,   5,   true  },
   { "flamtime", "Flam Timing", 50, 0, 100,   false },
   { "ghosts",   "Ghosts",    0,   0,  50,   true  },
@@ -68,7 +65,7 @@ static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
 constexpr ParamInfo GLOBALS[] = {
   { "global.rate",     "Rate",      "Global", 4, 0, 6, true  },
   { "global.division", "Division",  "Global", 0, 0,  2, true  },
-  { "global.length",   "Length",    "Global",32, 2, 32, true  },   // two steps is the shortest sequence
+  { "global.length",   "Sequence Length", "Global",32, 2, 32, true  },   // two steps is the shortest sequence
   { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
   // Default 2 = Dark, matching Swell. It was 0 (System), so on a light Mac
   // Shoal opened light while Swell opened dark -- the same pair of plugins
@@ -104,8 +101,11 @@ void ParameterManager::initialize() {
   for (uint32_t i = 0; i < GLOBAL_COUNT; i++) INFOS[i] = GLOBALS[i];
 
   for (int L = 0; L < LANES; L++) {
+    // "Lane 1".."Lane 8", as the remote pages say (2026-12-16). The GM drum
+    // names only held for the General MIDI preset: on Microtonic lane 1 is
+    // channel 1, not a kick.
     snprintf(MODULE_TEXT[static_cast<size_t>(L)],
-             sizeof MODULE_TEXT[0], "%s", LANE_NAME[L]);
+             sizeof MODULE_TEXT[0], "Lane %d", L + 1);
     for (uint32_t p = 0; p < LANE_PARAMS; p++) {
       const uint32_t idx = laneParamId(L, static_cast<LaneParam>(p));
       const LaneSpec& s = LANE_SPEC[p];

@@ -13,7 +13,8 @@ const P = {
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
-  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
+  SPREAD_DIR:34
 };
 const PARAMS = [
   {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
@@ -49,7 +50,8 @@ const PARAMS = [
   {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
-  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
+  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true},
+  {id:34,name:"Spread Direction", def:0,  min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -146,6 +148,7 @@ function fmt(id, v){
   if (PCT.has(id))    return Math.round(v * 100) + "%";
   // Spread: the share of the notes thrown; full is half of them.
   if (id === P.RAND_OCTAVE) return Math.round(v * 50) + "%";
+  if (id === P.SPREAD_DIR) return v > 0.5 ? "Up + Down" : "Up";
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
     case P.DIVISION:   return DIV_NAMES[Math.round(v)];
@@ -251,6 +254,7 @@ function buildSequence(){
   const mutes = effective(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
   const rOct = state[P.RAND_OCTAVE], oRange = Math.round(state[P.SPREAD]);
+  const bothWays = state[P.SPREAD_DIR] > 0.5;   // Spread Direction: Up + Down
   const ev = [];
 
   // Mirrors the per-note chance in Arpeggiator::stepSequencer, using the same
@@ -302,7 +306,7 @@ function buildSequence(){
         const place = nestedPlace(rank + phase, SPAN);
         if (place < m){
           const band = (oRange >= 2 && Math.floor(place / 2) % 2 === 1) ? 2 : 1;
-          jump = place % 2 === 0 ? band : -band;
+          jump = (!bothWays || place % 2 === 0) ? band : -band;
         }
       }
     }
@@ -1428,6 +1432,26 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
 (function(){
   const cell = document.getElementById("k-roct").querySelector(".ctl");
   const mark = v => cell.classList.toggle("inert", Math.round(v) === 0);
+  mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
+})();
+
+// Spread Direction, in the Range header (Brian, 2026-12-16): Up throws every
+// note up; Up + Down alternates, as Spread always did before.
+// Drawn as arrows: the words do not fit beside the panel's title.
+makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up", "Up + Down"], [0, 1]);
+(function(){
+  const ICONS = ['<path d="M6 10.5V1.8M3.3 4.5 6 1.8l2.7 2.7"/>',
+                 '<path d="M6 1.8v8.4M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>'];
+  document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
+    const label = btn.dataset.label;
+    btn.title = label; btn.setAttribute("aria-label", label);
+    btn.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" '
+      + 'stroke="currentColor" stroke-width="1.1" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true">' + ICONS[i] + '</svg>';
+  });
+  // Like Spread: nothing to throw while Octaves reads 0.
+  const box = document.querySelector("#s-sdir .seg");
+  const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
 })();
 

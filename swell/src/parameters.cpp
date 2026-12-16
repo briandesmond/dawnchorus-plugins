@@ -1,5 +1,6 @@
 #include "parameters.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,6 +19,12 @@ static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
                                           "2 loops", "3 loops", "4 loops"};
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
+static const char* SPREAD_DIR_NAMES[]  = {"Up", "Up + Down"};
+// The seven rates the window offers. The parameter is continuous to a host
+// (changing that would move what its saved automation means), so every value
+// that reaches the engine or a readout snaps to the nearest of these, in
+// octaves: automation and modulation can no longer play 1/3 or 1/11.
+static const double RATE_STEPS[]       = {1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625};
 
 const ParamInfo& ParameterManager::getInfo(uint32_t id) {
   static bool initialized = false;
@@ -68,6 +75,7 @@ void ParameterManager::initializeParams() {
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
   set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);
+  set(ParamID::SPREAD_DIR,            "var.spreadDir",        "Spread Direction", "Range", 0.0, 0.0,  1.0, true);
 
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
   set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
@@ -100,6 +108,12 @@ void ParameterManager::initializeParams() {
   set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
   set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
   set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,      63.0, true);
+}
+
+double ParameterManager::snapRate(double value) {
+  if (!(value > 0.0)) return RATE_STEPS[0];
+  const double oct = std::clamp(std::round(-std::log2(value)), 0.0, 6.0);
+  return RATE_STEPS[static_cast<int>(oct)];
 }
 
 double ParameterManager::normalize(uint32_t paramId, double value) {
@@ -202,7 +216,10 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       snprintf(out, outSize, "%.0f%%", value * 100.0);
       return;
     case ParamID::RATE:
-      snprintf(out, outSize, "1/%.0f", value > 0.0 ? 1.0 / value : 0.0);
+      snprintf(out, outSize, "1/%.0f", 1.0 / snapRate(value));
+      return;
+    case ParamID::SPREAD_DIR:
+      snprintf(out, outSize, "%s", SPREAD_DIR_NAMES[value > 0.5 ? 1 : 0]);
       return;
     default:
       break;
@@ -254,6 +271,10 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
     case ParamID::SPREAD:      if (matchList(RANGE_NAMES, 3, 0.0)) return true; break;
     case ParamID::WAVE_CYCLE:  if (matchList(CYCLE_NAMES, 6, 0.0)) return true; break;
     case ParamID::APPEARANCE:  if (matchList(APPEARANCE_NAMES, 3, 0.0)) return true; break;
+    case ParamID::SPREAD_DIR:
+      if (matchList(SPREAD_DIR_NAMES, 2, 0.0)) return true;
+      if (strcasecmp(str, "up+down") == 0 || strcasecmp(str, "both") == 0) { outValue = 1.0; return true; }
+      break;
     // Drift reads Back/Off/Forward across -1..1, so Off is 0 -- NOT the minimum
     // the generic on/off branch below would have given it.
     case ParamID::WAVE_DRIFT:  if (matchList(DRIFT_NAMES, 3, -1.0)) return true; break;
@@ -264,7 +285,7 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
         char* end = nullptr;
         const double d = strtod(slash + 1, &end);
         if (end != slash + 1 && d > 0.0) {
-          outValue = std::clamp(1.0 / d, info.minValue, info.maxValue);
+          outValue = snapRate(std::clamp(1.0 / d, info.minValue, info.maxValue));
           return true;
         }
       }

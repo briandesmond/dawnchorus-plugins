@@ -379,7 +379,7 @@ void Arpeggiator::stepSequencer() {
   const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
   for (size_t i = 0; i < movementEvents.size(); i++) {
     const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveRanks[i],
-                                                phase, waveHits);
+                                                phase, waveHits, spreadBothWays);
     if (jump == 0) continue;
     Note& n = movementEvents[i];
     int k = static_cast<int>(n.key) + jump * 12;
@@ -1005,13 +1005,14 @@ int Arpeggiator::driftOffset() const {
 
 void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
                                      float octave, int range,
-                                     bool rerollPerLoopIn) {
+                                     bool rerollPerLoopIn, bool bothWays) {
   randLength   = std::clamp(len,      0.0f, 1.0f);
   randVelocity = std::clamp(vel,      0.0f, 1.0f);
   weylTiming   = std::clamp(humanize, 0.0f, 1.0f);
   randOctave   = std::clamp(octave,   0.0f, 1.0f);
   octaveRange  = std::clamp(range,    0,    2);
   rerollPerLoop = rerollPerLoopIn;
+  spreadBothWays = bothWays;
 }
 
 } // namespace Arpeggio

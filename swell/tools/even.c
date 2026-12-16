@@ -27,7 +27,12 @@ static void run32(void){
   hz_run_steps(SPAN, 0.125);
 }
 
+/* Spread Direction for every run: Up + Down unless a check says otherwise,
+   since most of what follows is about how the two directions share out. */
+static double g_dir = 1.0;
+
 static void settings(double amount, int range, double seed){
+  hz_param(HZ_SPREAD_DIR, g_dir);
   hz_param(HZ_ANCHOR_ON, 0.0);
   hz_param(HZ_STEPS, SPAN);
   hz_param(HZ_WAVE_STEPS, 1.0);      /* every step sounds */
@@ -219,6 +224,25 @@ int main(int argc, char** argv){
   hz_checkf(farUp > 0 && farDown > 0,
             "and the far octave goes both ways, not only one",
             "%d up, %d down", farUp, farDown);
+
+  /* ---- 4c. Spread Direction Up: same throws, all upward ---------------- */
+  /* Up (the default since 2026-12-16) keeps the queue and the distances and
+     drops only the sign: the same notes are thrown the same distance. */
+  {
+    int both[SPAN], upOnly[SPAN], same = 1, anyDown = 0, any = 0;
+    const int okBoth = jumpsFor(path, 0.75, 2, 0.0, both);
+    g_dir = 0.0;
+    const int okUp = jumpsFor(path, 0.75, 2, 0.0, upOnly);
+    g_dir = 1.0;
+    for (int i = 0; i < SPAN; i++){
+      if (upOnly[i] < 0) anyDown = 1;
+      if (upOnly[i] != 0) any = 1;
+      if (abs(both[i]) != upOnly[i]) same = 0;
+    }
+    hz_checkf(okBoth && okUp && any && !anyDown && same,
+              "Direction Up throws the same notes the same distance, all upward",
+              "ran %d/%d, down %d, same %d", okBoth, okUp, anyDown, same);
+  }
 
   /* ---- 5. Seed ROTATES the figure --------------------------------------- */
   /* The whole point of the change. Each of the eight variants is a ROTATION of

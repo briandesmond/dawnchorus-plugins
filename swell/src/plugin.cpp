@@ -426,14 +426,11 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // Appearance is neither automatable nor modulatable. It is still a parameter,
   // because it has to be saved with the project and restored with it -- but
   // automating a colour scheme is not a thing anyone means to do, and offering
-  // it in a host's automation list is offering a mistake.
-  //
-  // The other settings stay automatable despite looking like preferences:
-  // Retrigger changes what happens when a chord arrives, Sync to Song whether
-  // the pattern belongs to the bar, Roll Each Loop whether chance is thrown
-  // again. Those are musical behaviour and worth a different value per section.
+  // it in a host's automation list is offering a mistake. Read-only too, as in
+  // Shoal: the window is always dark, so a host has nothing to set.
   if (static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+    info->flags |= CLAP_PARAM_IS_READONLY;
   }
   // Seed is off the interface: it only picks where one even figure starts, so
   // it never changes how random anything sounds. It still works -- saved
@@ -447,7 +444,16 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // seed instead; a saved Evolve still plays.
   // Appearance too, since the light theme was removed (2026-12-09): the window
   // is always dark, so the value does nothing, but a saved one still loads.
+  // Retrigger, Sync to Song and MTS-ESP too, since 2026-12-16 (Brian): they
+  // live in the settings menu. Retrigger and Sync are edited together as
+  // Start, and automating one alone reaches the combination the menu leaves
+  // out (Sync on, Retrigger off) and jumps the pattern's phase mid-bar.
+  // MTS-ESP is a setup choice for the synth after Swell. All three still save
+  // with the project and still work.
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::RETRIG ||
+      static_cast<ParamID>(paramIndex) == ParamID::SYNC_TO_SONG ||
+      static_cast<ParamID>(paramIndex) == ParamID::MTS_ENABLE ||
       static_cast<ParamID>(paramIndex) == ParamID::REROLL_PER_LOOP ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
@@ -591,7 +597,8 @@ void SwellPlugin::syncAllParameters() {
     static_cast<float>(p(ParamID::HUMANIZE)),
     static_cast<float>(p(ParamID::RAND_OCTAVE)),
     static_cast<int>(std::lround(p(ParamID::SPREAD))),
-    p(ParamID::REROLL_PER_LOOP) > 0.5);
+    p(ParamID::REROLL_PER_LOOP) > 0.5,
+    p(ParamID::SPREAD_DIR) > 0.5);
 
   arpeggiator.setChanceSeed(playingSeed(p(ParamID::SEED)));
 
@@ -609,7 +616,7 @@ void SwellPlugin::syncAllParameters() {
   const auto division = static_cast<Division>(
       static_cast<int>(p(ParamID::DIVISION) + 0.5));
   const auto effectiveRate =
-      static_cast<float>(p(ParamID::RATE) * divisionFactor(division));
+      static_cast<float>(ParameterManager::snapRate(p(ParamID::RATE)) * divisionFactor(division));
 
   arpeggiator.updateGlobalParams(
     effectiveRate,
@@ -770,11 +777,14 @@ const RemotePage REMOTE_PAGES[] = {
       (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
       (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,
       (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
+  // No settings and nothing hidden (2026-12-16): Randoms, Retrigger, Sync
+  // and MTS-ESP left with the automation audit. The layout of all three
+  // pages is still to be reviewed.
   { "Swell", "Sequence",
-    { (clap_id)ParamID::RATE,    (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,   (clap_id)ParamID::REROLL_PER_LOOP,
-      (clap_id)ParamID::RETRIG,  (clap_id)ParamID::SYNC_TO_SONG,
-      (clap_id)ParamID::MTS_ENABLE, CLAP_INVALID_ID } },
+    { (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR,
+      (clap_id)ParamID::SHIFT_HIGH, (clap_id)ParamID::SHIFT_MID,
+      (clap_id)ParamID::SHIFT_LOW,  (clap_id)ParamID::SHIFT_ANCHOR } },
 };
 constexpr uint32_t REMOTE_PAGE_COUNT =
     static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));
@@ -1171,6 +1181,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   Values next;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     next[i] = ParameterManager::getInfo(i).defaultValue;
+  // A state saved before Spread Direction existed threw up and down, so it
+  // loads as Up + Down and plays as it did. A new instance (the default) is Up.
+  next[static_cast<size_t>(ParamID::SPREAD_DIR)] = 1.0;
   // A project saved before the dice existed carries its seed in Seed alone:
   // dice 0 plays it exactly as saved.
   int loadedDice = 0;

@@ -502,8 +502,10 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
   const int lane = static_cast<int>(index) - 1;
   snprintf(page->section_name, sizeof page->section_name, "%s", "Lanes");
   snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
+  // Note left slot 1 when it stopped being automatable (2026-12-16); Ghosts
+  // takes its place until the pages are laid out again.
   const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
-    LaneParam::NOTE, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
+    LaneParam::GHOSTS, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
     LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::SPEED
   };
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
