@@ -144,14 +144,9 @@
   /* A little more air between Rate and Division than the usual header gap
      (Brian, 2026-12-10). */
   #seq .phead{height:32px;gap:18px}
-  /* Every option in a header group is the same width: the widest one, bold,
-     since the selected option is bold. A grid of 1fr columns sizes them all to
-     the widest; the hidden bold copy (::after, from data-label) reserves the
-     bold width so nothing shifts when the selection moves (Brian, 2026-12-10). */
+  /* Every option in a header group is the same width: the widest one. A grid
+     of 1fr columns sizes them all to it (Brian, 2026-12-10). */
   #seq .field.h .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
-  #seq .field.h .seg button{display:inline-flex;flex-direction:column;align-items:center}
-  #seq .field.h .seg button::after{content:attr(data-label);font-weight:600;
-    height:0;overflow:hidden;visibility:hidden;pointer-events:none}
   .ptitle{font-size:var(--title);letter-spacing:var(--track-title);
     text-transform:uppercase;color:var(--ink-dim-text);font-weight:600;
     white-space:nowrap;display:flex;align-items:center;gap:6px}
@@ -314,10 +309,10 @@
     line-height:1}
   .seg button:last-child{border-right:none}
   .seg button:hover{color:var(--ink)}
-  /* Selected reads in the value ink, bold, on the raised fill: the weight and
-     the fill carry it, so it needs no colour of its own (Brian, 2026-12-10). */
-  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink);
-    font-weight:600}
+  /* Selected reads in the value ink on the raised fill. Never bold: a bolder
+     glyph reads as bigger text, and every state keeps the same type and size
+     (Brian, 2026-12-16; tools/states.py checks it). */
+  .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
 
   .power{width:15px;height:15px;flex:none;background:none;border:none;
     appearance:none;-webkit-appearance:none;
@@ -2214,7 +2209,7 @@ function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = o; b.dataset.label = o;
+    b.type = "button"; b.textContent = o;
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });
