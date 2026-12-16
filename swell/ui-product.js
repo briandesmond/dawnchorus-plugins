@@ -1436,28 +1436,25 @@ makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
 })();
 
-// Spread Direction, in the Range header, as one on/off switch (Brian,
-// 2026-12-16): on = Both ways (throws alternate up and down), off = Up, the
-// default. Drawn like the Waves power button: a power arc whose stem is a
-// two-headed arrow, faint when off and Waves blue when on.
+// Spread Direction, in the Range header (Brian, 2026-12-16): a two-way pill,
+// Up + Down on the left, Up on the right. The chosen side is drawn like a
+// selected Waves bank button: Waves blue outline and icon.
+makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
 (function(){
-  const host = document.getElementById("s-sdir");
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "dirbtn";
-  const label = "Spread both ways (up and down)";
-  b.title = label; b.setAttribute("aria-label", label);
-  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-    + 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<path class="arc" d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/>'
-    + '<path d="M8 3.4v6M6.4 4.1 8 2.5l1.6 1.6M6.4 8.7 8 10.3l1.6-1.6"/></svg>';
-  b.addEventListener("click", () => gesture(P.SPREAD_DIR,
-    () => setValue(P.SPREAD_DIR, state[P.SPREAD_DIR] > .5 ? 0 : 1)));
-  hostMenu(b, P.SPREAD_DIR);
-  host.appendChild(b);
-  const draw = v => b.setAttribute("aria-pressed", v > .5 ? "true" : "false");
-  draw(state[P.SPREAD_DIR]); onChange(P.SPREAD_DIR, draw);
+  // Stems stop short of the arrowheads' tips: drawn to the tip, the round
+  // cap poked past it.
+  const ICONS = ['<path d="M6 3v6M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
+                 '<path d="M6 9.5V3M3.3 4.5 6 1.8l2.7 2.7"/>'];
+  document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
+    const label = btn.dataset.label;
+    btn.title = label; btn.setAttribute("aria-label", label);
+    btn.innerHTML = '<svg viewBox="0 0 12 12" fill="none" '
+      + 'stroke="currentColor" stroke-width="1.1" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true">' + ICONS[i] + '</svg>';
+  });
   // Like Spread: nothing to throw while Octaves reads 0.
-  const mark = v => b.classList.toggle("inert", Math.round(v) === 0);
+  const box = document.querySelector("#s-sdir .seg");
+  const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
 })();
 
