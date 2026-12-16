@@ -1443,8 +1443,12 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
 (function(){
   // Stems stop short of the arrowheads' tips: drawn to the tip, the round
   // cap poked past it.
-  const ICONS = ['<path d="M6 3v6M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
-                 '<path d="M6 9.5V3M3.3 4.5 6 1.8l2.7 2.7"/>'];
+  // The double arrow is compact (Brian, 2026-12-16): short heads and a stem
+  // that only joins them, so it reads as one mark, not two arrows on a pole.
+  const ICONS = ['<path d="M6 3.6v4.8M4.1 4.3 6 2.4l1.9 1.9M4.1 7.7 6 9.6l1.9-1.9"/>',
+                 '<path d="M6 10V3.2M3.3 4.7 6 2l2.7 2.7"/>'];
+  // Both marks span the same height centred on the box (2..10 of 12), so
+  // each sits in the middle of its half.
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
     const label = btn.dataset.label;
     btn.title = label; btn.setAttribute("aria-label", label);
@@ -1456,6 +1460,26 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
   const box = document.querySelector("#s-sdir .seg");
   const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
+  // Up sits right over the Spread knob: centre the right half on the knob
+  // below it (Brian, 2026-12-16). Measured, since the panel's width follows
+  // the window; the ratio undoes any zoom on the page.
+  const host = document.getElementById("s-sdir");
+  const align = () => {
+    const up = host.querySelector(".seg button:last-child");
+    const knob = document.querySelector("#k-roct .knob");
+    if (!up || !knob || !up.offsetWidth) return;
+    const a = up.getBoundingClientRect(), b = knob.getBoundingClientRect();
+    const z = a.width / up.offsetWidth || 1;
+    const cur = parseFloat(host.style.marginRight) || 0;
+    const d = ((a.left + a.width / 2) - (b.left + b.width / 2)) / z;
+    if (Math.abs(d) > 0.01) host.style.marginRight = (cur + d) + "px";
+  };
+  // Re-measured whenever the panel or the knob row changes size (window
+  // fit, fonts arriving), not just once: the first layout is not the last.
+  const ro = new ResizeObserver(() => requestAnimationFrame(align));
+  ro.observe(document.getElementById("variation"));
+  ro.observe(document.querySelector("#k-roct").parentElement);
+  requestAnimationFrame(align);
 })();
 
 makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(--move)");

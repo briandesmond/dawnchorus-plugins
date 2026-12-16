@@ -427,26 +427,26 @@
   .seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
   /* Spread Direction, in the Range header: two arrow buttons, the height of
      the panel's title glyph plus the seg's own padding. */
-  /* Spread Direction: a pill of two, 47 x 14 (Brian: a little smaller than two Rate buttons), right of
+  /* Spread Direction: a pill of two, 43 x 13 (Brian: smaller than two Rate buttons), right of
      the Range title and left of the wave glyph. The only control of its kind,
      so it is fully rounded. The chosen side reads like a selected Waves bank
      button: Waves blue outline and icon (Brian, 2026-12-16). */
   #variation .ptitle{flex:1}
-  #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}
+  #s-sdir{order:1;margin-left:auto;margin-right:8px;display:flex}   /* margin-right set by the page: Up over the Spread knob */
   /* A pill split in half: each half has its own 1px border and they share
      the middle one, which is the vertical line between them. */
-  #s-sdir .seg{display:flex;height:14px;border:none;background:none}
-  #s-sdir .seg button{flex:none;width:24px;height:14px;padding:0;margin:0 0 0 -1px;
+  #s-sdir .seg{display:flex;height:13px;border:none;background:none}
+  #s-sdir .seg button{flex:none;width:22px;height:13px;padding:0;margin:0 0 0 -1px;
     box-sizing:border-box;border:1px solid var(--line);background:var(--inset);
     color:var(--ink-dim-text);position:relative;
     display:inline-flex;align-items:center;justify-content:center}
-  #s-sdir .seg button:first-child{margin-left:0;border-radius:7px 0 0 7px}
-  #s-sdir .seg button:last-child{border-radius:0 7px 7px 0}
+  #s-sdir .seg button:first-child{margin-left:0;border-radius:6.5px 0 0 6.5px}
+  #s-sdir .seg button:last-child{border-radius:0 6.5px 6.5px 0}
   #s-sdir .seg button:hover{color:var(--ink)}
   /* The chosen half: Waves blue outline and icon, drawn over the shared line. */
   #s-sdir .seg button[aria-pressed="true"]{border-color:var(--move);color:var(--move);
     background:var(--inset);font-weight:normal;z-index:1}
-  #s-sdir .seg button svg{display:block;width:8px;height:8px}
+  #s-sdir .seg button svg{display:block;width:8px;height:8px}   /* centred in each half; 13 tall so the box lands on whole pixels in the 24px header */
   #s-sdir .seg.inert button{color:var(--ink-faint)}
   #s-sdir .seg.inert button[aria-pressed="true"]{border-color:var(--line)}
   #s-sdir .seg.inert button:hover{color:var(--ink)}
@@ -3344,8 +3344,12 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
 (function(){
   // Stems stop short of the arrowheads' tips: drawn to the tip, the round
   // cap poked past it.
-  const ICONS = ['<path d="M6 3v6M3.3 4.5 6 1.8l2.7 2.7M3.3 7.5 6 10.2l2.7-2.7"/>',
-                 '<path d="M6 9.5V3M3.3 4.5 6 1.8l2.7 2.7"/>'];
+  // The double arrow is compact (Brian, 2026-12-16): short heads and a stem
+  // that only joins them, so it reads as one mark, not two arrows on a pole.
+  const ICONS = ['<path d="M6 3.6v4.8M4.1 4.3 6 2.4l1.9 1.9M4.1 7.7 6 9.6l1.9-1.9"/>',
+                 '<path d="M6 10V3.2M3.3 4.7 6 2l2.7 2.7"/>'];
+  // Both marks span the same height centred on the box (2..10 of 12), so
+  // each sits in the middle of its half.
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
     const label = btn.dataset.label;
     btn.title = label; btn.setAttribute("aria-label", label);
@@ -3357,6 +3361,26 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
   const box = document.querySelector("#s-sdir .seg");
   const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
+  // Up sits right over the Spread knob: centre the right half on the knob
+  // below it (Brian, 2026-12-16). Measured, since the panel's width follows
+  // the window; the ratio undoes any zoom on the page.
+  const host = document.getElementById("s-sdir");
+  const align = () => {
+    const up = host.querySelector(".seg button:last-child");
+    const knob = document.querySelector("#k-roct .knob");
+    if (!up || !knob || !up.offsetWidth) return;
+    const a = up.getBoundingClientRect(), b = knob.getBoundingClientRect();
+    const z = a.width / up.offsetWidth || 1;
+    const cur = parseFloat(host.style.marginRight) || 0;
+    const d = ((a.left + a.width / 2) - (b.left + b.width / 2)) / z;
+    if (Math.abs(d) > 0.01) host.style.marginRight = (cur + d) + "px";
+  };
+  // Re-measured whenever the panel or the knob row changes size (window
+  // fit, fonts arriving), not just once: the first layout is not the last.
+  const ro = new ResizeObserver(() => requestAnimationFrame(align));
+  ro.observe(document.getElementById("variation"));
+  ro.observe(document.querySelector("#k-roct").parentElement);
+  requestAnimationFrame(align);
 })();
 
 makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(--move)");
