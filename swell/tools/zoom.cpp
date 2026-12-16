@@ -26,6 +26,7 @@ void setSize(Gui*, uint32_t, uint32_t) {}
 void setGround(Gui*, int, int, int) {}
 void show(Gui*) {}
 void hide(Gui*) {}
+void eval(Gui*, const char*) {}
 }}
 
 using namespace Arpeggio;

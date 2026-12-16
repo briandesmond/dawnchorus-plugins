@@ -4,6 +4,7 @@
 #include "userprefs.h"
 #include "seabed/window.h"
 #include "seabed/numtext.h"
+#include "seabed/patchtext.h"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -563,25 +564,39 @@ bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
   return true;
 }
 
-// Nothing of our own, deliberately.
-//
-// The obvious candidate is "Reset to default", and the host already offers it
-// -- a second copy is clutter that also disagrees with the host's the day a
-// default changes. The extension is implemented because it is the plugin half
-// of the handshake that lets the interface ask the host to show ITS menu on a
-// control, which is the part that is actually worth having.
+// Only what the page asked for on a menu it opened (Randomize This, Vary
+// This, Copy to All Lanes; seabed/knobmenu.h). Not "Reset to default": the
+// host has it, and a second copy would disagree with it the day a default
+// changes.
 bool ShoalPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                       const clap_context_menu_builder_t* builder) const {
-  (void)target;
-  // Checked even though nothing is added yet: harmless while the list is
-  // empty, and a crash the moment it is not.
-  return builder != nullptr;
+  return knobMenu.populate(target, builder);
 }
 
 bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                      clap_id action) {
-  (void)target; (void)action;
-  return false;            // we added nothing, so there is nothing to perform
+  char js[64];
+  if (!knobMenu.perform(target, action, js, sizeof js)) return false;
+  if (guiHandle) gui::eval(guiHandle, js);
+  return true;
+}
+
+// The host's own menu for a control right-clicked in the editor -- automation,
+// modulation, controller mapping -- as Swell does (2026-12-16).
+void ShoalPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
+  if (!host || !host->get_extension) return;
+  const auto* hcm = static_cast<const clap_host_context_menu_t*>(
+      host->get_extension(host, CLAP_EXT_CONTEXT_MENU));
+  if (!hcm || !hcm->popup) return;
+  if (hcm->can_popup && !hcm->can_popup(host)) {
+    hostLog(CLAP_LOG_INFO, "Shoal: host cannot show a popup menu here");
+    return;
+  }
+  clap_context_menu_target_t target{};
+  target.kind = CLAP_CONTEXT_MENU_TARGET_KIND_PARAM;
+  target.id   = paramId;
+  // x and y are relative to our own window, which is what the web view gives us.
+  hcm->popup(host, &target, -1, x, y);
 }
 
 } // namespace Shoal
@@ -634,6 +649,16 @@ bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
   applyFromMain(next);
   notifyHostParamValues();
   return true;
+}
+
+std::string ShoalPlugin::patchText() const {
+  const Values v = currentValues();
+  return Presets::patchText(v.data(), v.size());
+}
+
+bool ShoalPlugin::pastePatchText(const char* text) {
+  requireMainThread("paste patch");
+  return seabed::loadPatchText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool ShoalPlugin::loadPresetFile(const char* path) {

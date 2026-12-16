@@ -102,6 +102,20 @@ using Shoal::ParameterManager;
   // The messages that are about the window or the person rather than a
   // parameter, so they carry no parameter id and are answered before one is
   // required.
+  // Copy Patch / Paste Patch from the settings menu: the patch as preset
+  // text on the clipboard, to share in a message (seabed/patchtext.h).
+  if ([type isEqualToString:@"copyPatch"]) {
+    const std::string t = self.owner->patchText();
+    NSPasteboard* pb = [NSPasteboard generalPasteboard];
+    [pb clearContents];
+    [pb setString:[NSString stringWithUTF8String:t.c_str()] forType:NSPasteboardTypeString];
+    return;
+  }
+  if ([type isEqualToString:@"pastePatch"]) {
+    NSString* t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
+    if (t != nil) self.owner->pastePatchText(t.UTF8String);
+    return;
+  }
   if ([type isEqualToString:@"resize"]) {
     NSNumber* s = d[@"scale"];
     if ([s isKindOfClass:[NSNumber class]]) self.owner->uiRequestScale(s.doubleValue);
@@ -132,6 +146,20 @@ using Shoal::ParameterManager;
     self.owner->uiGesture(id, true);
   } else if ([type isEqualToString:@"gestureEnd"]) {
     self.owner->uiGesture(id, false);
+  } else if ([type isEqualToString:@"contextmenu"]) {
+    // The page's own items for that menu (seabed/knobmenu.h).
+    self.owner->knobMenu.begin(id);
+    NSArray* items = d[@"items"];
+    if ([items isKindOfClass:[NSArray class]])
+      for (NSDictionary* it in items) {
+        if (![it isKindOfClass:[NSDictionary class]]) continue;
+        NSNumber* a = it[@"action"]; NSString* t = it[@"title"];
+        if ([a isKindOfClass:[NSNumber class]] && [t isKindOfClass:[NSString class]])
+          self.owner->knobMenu.add(a.unsignedIntValue, t.UTF8String);
+      }
+    NSNumber* x = d[@"x"]; NSNumber* y = d[@"y"];
+    if ([x isKindOfClass:[NSNumber class]] && [y isKindOfClass:[NSNumber class]])
+      self.owner->uiContextMenu(id, x.intValue, y.intValue);
   }
 }
 @end
@@ -489,6 +517,9 @@ void setSize(Gui* g, uint32_t w, uint32_t h) {
 
 void show(Gui* g) { if (g && g->web) { g->web.hidden = NO; paintHost(g); } }
 void hide(Gui* g) { if (g && g->web) g->web.hidden = YES; }
+void eval(Gui* g, const char* js) {
+  if (g && g->web && js) [g->web evaluateJavaScript:[NSString stringWithUTF8String:js] completionHandler:nil];
+}
 
 } // namespace gui
 } // namespace Shoal

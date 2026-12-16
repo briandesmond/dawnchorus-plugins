@@ -266,6 +266,29 @@ function toggleSolo(lane, additive){
 }
 
 /* ===== Widgets ===== */
+/* Right-click a control for the HOST's menu on its parameter (automation,
+   modulation, controller mapping), as Swell has always done (Brian,
+   2026-12-16: Shoal's knobs did nothing). Our own items go in it too:
+   Randomize This / Vary This where the dice can move the knob, and Copy to
+   All Lanes on a lane's knobs. rnd is the dice, set up further down. */
+let rnd = null;
+function shoalItems(id){
+  const out = Seabed.randomItems(rnd, id);
+  const k = id - GLOBAL_COUNT;
+  if (k >= 0){
+    const which = k % LANE_PARAMS, li = Math.floor(k / LANE_PARAMS);
+    if (which !== LP.MUTE && which !== LP.SOLO && which !== LP.NOTE)
+      out.push({ title: "Copy to All Lanes", run: () => {
+        const v = state[id];
+        for (let i = 0; i < LANES; i++) if (i !== li){
+          const t = lp(i, which); gesture(t, () => setValue(t, v));
+        }
+      }});
+  }
+  return out;
+}
+function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m), shoalItems); }
+
 function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
@@ -274,6 +297,7 @@ function makeSeg(host, id, opts){
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });
+  hostMenu(seg, id);            // the gaps between the buttons count too
   host.appendChild(seg);
   const paint = v => [...seg.children].forEach((c, j) =>
       c.setAttribute("aria-pressed", String(j === Math.round(v))));
@@ -383,6 +407,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
 
   let dragging = false, y0 = 0, v0 = 0;
   // Double-click puts the knob back to its default, as one undo step.
+  hostMenu(svg, pid);
   svg.addEventListener("dblclick", e => {
     const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
   });
@@ -694,7 +719,7 @@ RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
   for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
   return out;
 } });
-Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
+rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
@@ -705,6 +730,7 @@ Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
 
 /* The settings menu: the same shape as Swell's, from the same helper. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
+  ...Seabed.patchItems(m => Shoal.send(m)),
   { title: "MIDI Preset", sub: noteMapCtl.items() },
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);
@@ -723,6 +749,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
   h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   h.tabIndex = 0; h.setAttribute("role","slider");
   h.setAttribute("aria-label","Sequence length");
+  hostMenu(h, G.LENGTH);
   host.appendChild(h);
 
   let drag = false;
@@ -785,6 +812,7 @@ function buildLanes(){
         const id = lp(li, which);
         gesture(id, () => setValue(id, state[id] > 0.5 ? 0 : 1));
       });
+      hostMenu(b, lp(li, which));
       return b;
     };
     const bM = mk("M", LP.MUTE, "Mute"), bS = mk("S", LP.SOLO, "Solo");
@@ -823,6 +851,7 @@ function buildLanes(){
       el.className = cls;
       el.setAttribute("aria-label", "Lane " + (li + 1) + " " + label);
       makeDrag(el, lp(li, which), perUnit, li);
+      hostMenu(el, lp(li, which));
       return el;
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");

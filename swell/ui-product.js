@@ -1020,13 +1020,12 @@ function makeMini(host, id, label){
    hand, which left the segmented buttons out, and the segmented buttons are how
    Rate, Division and every setting in the gear menu are operated. A control
    being small or living in a menu does not make it less of a parameter. */
+// The shared helper (seabed core.js), plus our items on the host's menu:
+// Randomize This / Vary This on every knob the dice can move (Brian,
+// 2026-12-16). rnd is the dice, set up further down.
+let rnd = null;
 function hostMenu(el, id){
-  el.addEventListener("contextmenu", e => {
-    e.preventDefault();
-    e.stopPropagation();
-    Swell.send({ type: "contextmenu", id,
-                  x: Math.round(e.clientX), y: Math.round(e.clientY) });
-  });
+  Seabed.hostMenu(el, id, m => Swell.send(m), pid => Seabed.randomItems(rnd, pid));
 }
 
 function makeSeg(host, id, labels, values){
@@ -1547,6 +1546,7 @@ const pickParam = id => v => gesture(id, () => setValue(id, v));
    spirit of the plugin. The parameter stays, hidden, so old projects set to
    Evolve still play as saved. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
+  ...Seabed.patchItems(m => Swell.send(m)),
   { title: "Playback", sub: startItems() },
   { title: "MTS-ESP", sub: [
       ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
@@ -1592,7 +1592,7 @@ const RAND_DIMS = [
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
 ];
-Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],

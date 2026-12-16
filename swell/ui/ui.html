@@ -1799,6 +1799,31 @@ const Seabed = (() => {
       const before = undo.pop();
       if (before) p.apply(before);
     }
+    /* One knob alone (its host menu: Randomize This / Vary This, Brian
+       2026-12-16). The next point of the same walk, every group included,
+       applied to that knob only; the press is counted and can be undone
+       like any other. Null when the walk has nothing for it in that mode. */
+    function valueFor(mode, id){
+      const seed = Math.round(p.get(p.ids.seed));
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const all = new Set(p.groups.map(([name]) => name));
+      const v = randomizeValues(p.dims, seed > 0 ? seed : 1, n, all, mode, current())[id];
+      return v === undefined ? null : v;
+    }
+    function pressOne(mode, id){
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      const all = new Set(p.groups.map(([name]) => name));
+      const v = randomizeValues(p.dims, seed, n, all, mode, current())[id];
+      if (v === undefined) return;
+      undo.push({ [id]: p.get(id), [p.ids.count]: p.get(p.ids.count) });
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n; sets[id] = v;
+      p.apply(sets);
+    }
+    const one = { can: (mode, id) => valueFor(mode, id) !== null, press: pressOne };
     function toggle(bit){
       const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
       p.apply({ [p.ids.include]: mask });
@@ -1810,7 +1835,7 @@ const Seabed = (() => {
       e.preventDefault();
       if (!e.ctrlKey) press("full");
     });
-    if (!p.menu) return { press, back, undoDepth: () => undo.length };
+    if (!p.menu) return { press, back, one, undoDepth: () => undo.length };
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
@@ -1825,7 +1850,55 @@ const Seabed = (() => {
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
       ];
     }, { version: false, secondary: true });
-    return { press, back, undoDepth: () => undo.length };
+    return { press, back, one, undoDepth: () => undo.length };
+  }
+
+  /* A control's right-click: the HOST's menu for its parameter (automation,
+     modulation, controller mapping), with our own items added to it through
+     CLAP's context-menu extension (Brian, 2026-12-16). The page names the
+     items when it asks; the plugin hands them to the host when the host
+     builds the menu (seabed/include/seabed/knobmenu.h) and calls back
+     knobAction when one is picked. Hosts that show no plugin items show
+     their own menu as before.
+       id      the parameter, or a function returning it (Shoal's knobs follow
+               the selected lane)
+       send    the bridge's send
+       items   (id) => [{ title, run }], or nothing */
+  let menuFor = null, menuRuns = [];
+  function hostMenu(el, id, send, items){
+    el.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = typeof id === "function" ? id() : id;
+      const list = (items ? items(pid) : []) || [];
+      menuFor = pid; menuRuns = list.map(x => x.run);
+      send({ type: "contextmenu", id: pid,
+             x: Math.round(e.clientX), y: Math.round(e.clientY),
+             items: list.map((x, i) => ({ action: i + 1, title: x.title })) });
+    });
+  }
+  function knobAction(id, action){
+    const run = id === menuFor ? menuRuns[action - 1] : null;
+    if (run) run();
+  }
+  /* Copy Patch / Paste Patch, at the top of both settings menus (Brian,
+     2026-12-16): the patch as text on the clipboard, a preset file in all
+     but name, to share in a message and paste into another instance. The
+     plugin does the clipboard and the reading (seabed/patchtext.h). */
+  const patchItems = send => [
+    { title: "Copy Patch", pick: () => send({ type: "copyPatch" }),
+      tip: "Put this patch on the clipboard as text, to share or paste into another instance" },
+    { title: "Paste Patch", pick: () => send({ type: "pastePatch" }),
+      tip: "Load a patch copied from this plugin. Anything else on the clipboard is ignored" },
+    "-",
+  ];
+  /* The items every product offers on a randomizable knob. */
+  function randomItems(rnd, id){
+    const out = [];
+    if (!rnd || !rnd.one) return out;
+    if (rnd.one.can("full", id)) out.push({ title: "Randomize This", run: () => rnd.one.press("full", id) });
+    if (rnd.one.can("vary", id)) out.push({ title: "Vary This", run: () => rnd.one.press("vary", id) });
+    return out;
   }
 
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
@@ -1844,7 +1917,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, knobAction, randomItems, patchItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
@@ -2926,13 +2999,12 @@ function makeMini(host, id, label){
    hand, which left the segmented buttons out, and the segmented buttons are how
    Rate, Division and every setting in the gear menu are operated. A control
    being small or living in a menu does not make it less of a parameter. */
+// The shared helper (seabed core.js), plus our items on the host's menu:
+// Randomize This / Vary This on every knob the dice can move (Brian,
+// 2026-12-16). rnd is the dice, set up further down.
+let rnd = null;
 function hostMenu(el, id){
-  el.addEventListener("contextmenu", e => {
-    e.preventDefault();
-    e.stopPropagation();
-    Swell.send({ type: "contextmenu", id,
-                  x: Math.round(e.clientX), y: Math.round(e.clientY) });
-  });
+  Seabed.hostMenu(el, id, m => Swell.send(m), pid => Seabed.randomItems(rnd, pid));
 }
 
 function makeSeg(host, id, labels, values){
@@ -3453,6 +3525,7 @@ const pickParam = id => v => gesture(id, () => setValue(id, v));
    spirit of the plugin. The parameter stays, hidden, so old projects set to
    Evolve still play as saved. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
+  ...Seabed.patchItems(m => Swell.send(m)),
   { title: "Playback", sub: startItems() },
   { title: "MTS-ESP", sub: [
       ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),
@@ -3498,7 +3571,7 @@ const RAND_DIMS = [
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
 ];
-Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],

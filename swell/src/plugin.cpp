@@ -6,6 +6,7 @@
 #include "presets.h"
 #include "dlog.h"
 #include "seabed/numtext.h"
+#include "seabed/patchtext.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -259,32 +260,19 @@ bool SwellPlugin::requireMainThread(const char* what) const {
 
 bool SwellPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                        const clap_context_menu_builder_t* builder) {
-  // Nothing of our own yet, and deliberately so. The obvious candidate was
-  // "Reset to default", but the host already offers that -- Bitwig's parameter
-  // menu has it -- and a second copy of an item the host provides is clutter
-  // that also disagrees with it the day a default changes.
-  //
-  // The extension is still implemented, because it is the plugin half of the
-  // handshake that lets us call the host's popup() from uiContextMenu below.
-  //
-  // MIDI learn was considered for here and rejected: the host already maps any
-  // parameter to a controller without our help, and remote-controls gives it
-  // three pages of eight to do it with. A second mapping system inside the
-  // plugin would only be a second thing that thinks it owns a knob.
-  //
-  // The builder is checked even though nothing is added to it yet -- a null one
-  // is harmless while the list is empty, and a crash the moment it is not.
-  if (!builder) return false;
-  (void)target;
-  return true;
+  // Only what the page asked for on a menu it opened (Randomize This, Vary
+  // This; seabed/knobmenu.h). Not "Reset to default": the host has it, and a
+  // second copy would disagree with it the day a default changes. Not MIDI
+  // learn: the host maps any parameter to a controller already.
+  return knobMenu.populate(target, builder);
 }
 
 bool SwellPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                       clap_id actionId) {
-  // Nothing to perform while we contribute no items.
-  (void)target;
-  (void)actionId;
-  return false;
+  char js[64];
+  if (!knobMenu.perform(target, actionId, js, sizeof js)) return false;
+  if (guiHandle) gui::eval(guiHandle, js);
+  return true;
 }
 
 void SwellPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
@@ -872,6 +860,16 @@ bool SwellPlugin::loadPresetByKey(const char* loadKey) {
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
+}
+
+std::string SwellPlugin::patchText() const {
+  const Values v = currentValues();
+  return Presets::patchText(v.data(), v.size());
+}
+
+bool SwellPlugin::pastePatchText(const char* text) {
+  requireMainThread("paste patch");
+  return seabed::loadPatchText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool SwellPlugin::loadPresetFile(const char* path) {

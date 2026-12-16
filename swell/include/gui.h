@@ -43,6 +43,8 @@ void setSize(Gui* g, uint32_t w, uint32_t h);
 void setGround(Gui* g, int r, int gr, int b);
 void show(Gui* g);
 void hide(Gui* g);
+// Runs a line of the page's script (main thread). Nothing without an editor.
+void eval(Gui* g, const char* js);
 
 } // namespace gui
 } // namespace Arpeggio

@@ -167,6 +167,19 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   return true;
 }
 
+std::string Presets::patchText(const double* values, size_t count) {
+  std::string out = std::string(HEADER) + " 1\nName: Copied Patch\nAuthor: Swell\n--\n";
+  for (int i = 0; i < MUSICAL_COUNT; i++) {
+    const auto id = static_cast<uint32_t>(MUSICAL[i]);
+    if (!values || id >= count) continue;
+    out += ParameterManager::getInfo(id).id;
+    out += ' ';
+    out += seabed::formatNumber(values[id]);
+    out += '\n';
+  }
+  return out;
+}
+
 bool Presets::readFile(const char* path, char* name, size_t nameSize,
                        char* description, size_t descSize,
                        double* values, size_t count) {
