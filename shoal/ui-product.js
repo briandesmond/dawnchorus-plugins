@@ -46,7 +46,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:100},   /* 11 swing    */
   {def:0,   lo:0,  hi:100},   /* 12 humanize */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
-  {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
+  {def:2,   lo:0,  hi:4  },   /* 14 cycle    */
   {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
   {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
@@ -63,7 +63,7 @@ const GLOBAL_SPEC = [
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
   {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
   {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
-  {def:15, lo:0, hi:15},         /* 7 randomize include: a bit per panel */
+  {def:31, lo:0, hi:31},         /* 7 randomize include: a bit per panel (bit 4 Motion) */
 ];
 
 const PARAMS = [];
@@ -205,7 +205,7 @@ function speedText(ix){
    Steps per grid column is the RECIPROCAL, which is what the drawing walks.
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
-const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 4.0];   // no 3 loops (Brian, 2026-12-17)
 /* The note name lives in the number's tooltip only: hosts disagree on the
    octave (36 is C1 in Ableton/Logic/Bitwig, C2 in Reaper). */
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
@@ -221,7 +221,7 @@ function driftPhaseKey(step, loop){
   let key = "";
   for (let li = 0; li < LANES; li++){
     const d = Math.round(played[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
-    const cyc = Math.max(0, Math.min(5, Math.round(played[lp(li,LP.CYCLE)])));
+    const cyc = Math.max(0, Math.min(4, Math.round(played[lp(li,LP.CYCLE)])));
     const LEN = Math.round(played[G.LENGTH]);
     const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
@@ -548,11 +548,11 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
-const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","3 loops","4 loops"];
+const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","4 loops"];
 makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
          v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Forward" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
-         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))],
+         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(4, Math.round(v)))],
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
 
 /* Dragging a value that lives inside the lane grid.
@@ -683,7 +683,7 @@ sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
    an accent adds 30 (100..120, short of 127 with Random's swing), a ghost is
    35% (25..32, quiet but there), and Random (0..30%, up to +/-13) never
    swings a plain hit as far as a ghost. */
-const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Feel", 3]];
+const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Motion", 4], ["Feel", 3]];   // Motion: bit 4, added last
 /* Kick, Rim, Snare, Clap, Closed HH, Low Tom, Open HH, Ride: the rows, not
    the drums -- a MIDI Preset that remaps a lane keeps the row's range. */
 const RAND_HITS = [[0.12, 0.30], [0.06, 0.30], [0.06, 0.25], [0.06, 0.25],
@@ -723,8 +723,7 @@ for (let L = 0; L < LANES; L++){
       map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
     { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
 }
-/* Motion, per lane: not a dice group (no Include bit), so only Randomize
-   Lane moves it, as Randomize Waves does in Swell (Brian, 2026-12-17).
+/* Motion, per lane (Brian, 2026-12-17), with the dice and Randomize Lane.
    Pushed after Swing below, so the walk so far is unchanged. */
 const RAND_MOTION = [];
 for (let L = 0; L < LANES; L++){
@@ -915,7 +914,7 @@ function laneFigure(li){
   const swing   = played[lp(li,LP.SWING)];
   const humanize= played[lp(li,LP.HUMANIZE)];
   const drift   = Math.round(played[lp(li,LP.DRIFT)]);
-  const cycle   = Math.max(0, Math.min(5, Math.round(played[lp(li,LP.CYCLE)])));
+  const cycle   = Math.max(0, Math.min(4, Math.round(played[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,

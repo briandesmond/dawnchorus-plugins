@@ -16,7 +16,7 @@ static const char* DIVISION_NAMES[]    = {"Straight", "Triplet", "Dotted"};
 static const char* RANGE_NAMES[]       = {"0", "1", "2"};   // octaves, bare (Brian, 2026-12-10)
 // "loop" as Shoal says it: one pass of the 32-step grid (not of Length).
 static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
-                                          "2 loops", "3 loops", "4 loops"};
+                                          "2 loops", "4 loops"};   // no 3 loops (Brian, 2026-12-17)
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
 static const char* SPREAD_DIR_NAMES[]  = {"Up", "Up + Down"};
@@ -66,7 +66,7 @@ void ParameterManager::initializeParams() {
   set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Shift Mid",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Shift Low",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
-  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
+  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   4.0, true);
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Notes",    1.0,  0.25,  4.0, false);
   set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0,   1.0, false);
@@ -107,7 +107,7 @@ void ParameterManager::initializeParams() {
   // one on the first press. Include is a bit per panel, all on by default.
   set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
   set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
-  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,      63.0, true);
+  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 127.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17)
 }
 
 double ParameterManager::snapRate(double value) {
@@ -168,7 +168,7 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     }
     case ParamID::WAVE_CYCLE: {
       snprintf(out, outSize, "%s",
-               CYCLE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 5)]);
+               CYCLE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 4)]);
       return;
     }
     case ParamID::WAVE_DRIFT: {
@@ -269,7 +269,7 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
   switch (id) {
     case ParamID::DIVISION:    if (matchList(DIVISION_NAMES, 3, 0.0)) return true; break;
     case ParamID::SPREAD:      if (matchList(RANGE_NAMES, 3, 0.0)) return true; break;
-    case ParamID::WAVE_CYCLE:  if (matchList(CYCLE_NAMES, 6, 0.0)) return true; break;
+    case ParamID::WAVE_CYCLE:  if (matchList(CYCLE_NAMES, 5, 0.0)) return true; break;
     case ParamID::APPEARANCE:  if (matchList(APPEARANCE_NAMES, 3, 0.0)) return true; break;
     case ParamID::SPREAD_DIR:
       if (matchList(SPREAD_DIR_NAMES, 2, 0.0)) return true;

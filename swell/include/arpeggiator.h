@@ -114,7 +114,7 @@ private:
   int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
   int   anchorShift = 0;             // Shift for the Anchor row
   int   chanceSeed = 0;
-  static const double DRIFT_CYCLES[6];
+  static const double DRIFT_CYCLES[5];
 
   int currentStep;
   int32_t nextNoteId;

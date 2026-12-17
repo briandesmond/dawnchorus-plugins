@@ -6,16 +6,16 @@
  * unrotated wave on step (s - rotation), and the turn happens ON the boundary
  * rather than a step early.
  *
- *   Cycle    0      1      2     3      4      5
- *   grids   1/4    1/2     1     2      3      4
- *   steps    8     16     32    64     96    128
+ *   Cycle    0      1      2     3      4
+ *   loops   1/4    1/2     1     2      4
+ *   steps    8     16     32    64    128
  */
 #include <math.h>
 #include "harness.h"
 
 static void fresh(const char* path){ hz_shutdown(); hz_boot(path); hz_clear_events(); }
 
-static const int PER_STEP[6] = { 8, 16, 32, 64, 96, 128 };
+static const int PER_STEP[5] = { 8, 16, 32, 64, 128 };
 
 /* Lowest wave key on each step, or -1 for silence. One number per step is
    enough to identify the phrase, and it is stable under the octave spread

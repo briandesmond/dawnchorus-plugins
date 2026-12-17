@@ -740,12 +740,12 @@ const Seabed = (() => {
      (3:1, MPC 75%). */
   const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
   const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
-  /* Motion, for the voice and lane menus only (Brian, 2026-12-17: Motion
-     belongs to Waves, so Randomize Waves moves it); the dice leave it alone.
-     Rotate is Off half the time so a voice often stays put; Cycle leans to
-     1 and 2 loops, where a turn reads as movement rather than churn. */
+  /* Motion (Brian, 2026-12-17: "if random touches it, it touches it": the
+     dice, Randomize Waves and Randomize Lane). Rotate is Off half the time
+     so a voice often stays put. Cycle (index: 1/4, 1/2, 1, 2, 4 loops)
+     leans to 1 and 2 loops, sometimes 4, never under a loop. */
   const RAND_ROTATE = [[0, 2], [1, 1], [-1, 1]];
-  const RAND_CYCLE = [[0, 1], [1, 2], [2, 3], [3, 3], [4, 1], [5, 1]];
+  const RAND_CYCLE = [[2, 2], [3, 2], [4, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -895,8 +895,7 @@ const Seabed = (() => {
       const sets = {};
       if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
       const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
-      // Every dimension's group, the dice's or not: Motion has no Include
-      // bit (the dice skip it) but the voice and lane menus move it.
+      // Every dimension's group, whatever Include says.
       const all = new Set(p.dims.map(d => d.group));
       const vals = randomizeValues(p.dims, seed, n, all, mode, current());
       const before = { [p.ids.count]: p.get(p.ids.count) };

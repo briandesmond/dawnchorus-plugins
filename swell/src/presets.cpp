@@ -86,7 +86,7 @@ const PresetRow ROWS[] = {
 
   { "gyre", "Gyre",
     "A slow turn that comes back round to where it started.",
-    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.00, 1, 5, 6, 0, 0, 0, 0, 0, 0 } },
+    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.00, 1, 4, 6, 0, 0, 0, 0, 0, 0 } },
 
   { "spindrift", "Spindrift",
     "Spray off the top of the wave: light, high and scattered.",

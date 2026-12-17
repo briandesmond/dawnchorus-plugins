@@ -55,7 +55,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "swing",    "Swing",     0,   0, 100,   false },
   { "humanize", "Humanize",  0,   0, 100,   false },
   { "drift",    "Rotate",    0,  -1,   1,   true  },   // the window and Swell say Rotate; the id stays "drift"
-  { "cycle",    "Cycle",     2,   0,   5,   true  },
+  { "cycle",    "Cycle",     2,   0,   4,   true  },
   { "flamtime", "Flam Timing", 50, 0, 100,   false },
   { "ghosts",   "Ghosts",    0,   0,  50,   true  },
 };
@@ -75,7 +75,7 @@ constexpr ParamInfo GLOBALS[] = {
   // one on the first press. Include is a bit per panel, all on by default.
   { "random.seed",     "Randomize Seed",    "Randomize", 0,  0, 16777215, true },
   { "random.count",    "Randomize Count",   "Randomize", 0,  0,  1048575, true },
-  { "random.include",  "Randomize Include", "Randomize", 15, 0,       15, true },
+  { "random.include",  "Randomize Include", "Randomize", 31, 0,       31, true },   // bit 4 Motion (2026-12-17)
 };
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");
@@ -90,8 +90,8 @@ const char* SPEED_ASCII[] = { "/2", "x1", "x2" };
 // Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
 // one rotation and the back at the next -- the halves phase against each other
 // instead of the whole moving as a body. Swell's ladder, verbatim.
-const char* DRIFT_CYCLE_TEXT[] = { "1/4 loop", "1/2 loop", "1 loop", "2 loops", "3 loops", "4 loops" };
-const char* DRIFT_CYCLE_BARE[] = { "1/4", "1/2", "1", "2", "3", "4" };
+const char* DRIFT_CYCLE_TEXT[] = { "1/4 loop", "1/2 loop", "1 loop", "2 loops", "4 loops" };
+const char* DRIFT_CYCLE_BARE[] = { "1/4", "1/2", "1", "2", "4" };
 const char* NOTE_NAME[]     = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
 
 } // namespace
@@ -183,7 +183,7 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::DRIFT:
         snprintf(out, n, "%s", iv < 0 ? "Back" : iv > 0 ? "Forward" : "Off"); return;
       case LaneParam::CYCLE:
-        snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 5 ? 5 : iv)]); return;
+        snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 4 ? 4 : iv)]); return;
       default: break;
     }
   }
@@ -233,7 +233,7 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
       if (strncasecmp(str, "fwd",  3) == 0 || strncasecmp(str, "forward", 7) == 0) { out =  1; return true; }
       if (strncasecmp(str, "off",  3) == 0) { out =  0; return true; }
     }
-    if (p == LaneParam::CYCLE && (match(DRIFT_CYCLE_TEXT, 6) || match(DRIFT_CYCLE_BARE, 6))) return true;
+    if (p == LaneParam::CYCLE && (match(DRIFT_CYCLE_TEXT, 5) || match(DRIFT_CYCLE_BARE, 5))) return true;
     if (strncasecmp(str, "none", 4) == 0) { out = 0; return true; }
   }
 

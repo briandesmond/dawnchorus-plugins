@@ -86,7 +86,7 @@ void Engine::readParams(const double* v) {
     ln.flamTime = std::clamp(iv(laneParamId(L, LaneParam::FLAM_TIME)), 0, 100);
     ln.ghosts   = std::clamp(iv(laneParamId(L, LaneParam::GHOSTS)), 0, seabed::SHARE_MAX);    // % of the hits Accent left
     drift[L]    = std::clamp(iv(laneParamId(L, LaneParam::DRIFT)), -1, 1);
-    cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 5);
+    cycle[L]    = std::clamp(iv(laneParamId(L, LaneParam::CYCLE)),  0, 4);
   }
 }
 

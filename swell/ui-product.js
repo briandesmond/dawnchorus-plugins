@@ -38,7 +38,7 @@ const PARAMS = [
   {id:18,name:"Sync to Song", def:1,   min:0,        max:1,   step:true},
   {id:19,name:"MTS-ESP",      def:1,   min:0,        max:1,   step:true},
   {id:20,name:"Rotate",       def:0,   min:-1,       max:1,   step:true},
-  {id:21,name:"Cycle",        def:3,   min:0,        max:5,   step:true},
+  {id:21,name:"Cycle",        def:3,   min:0,        max:4,   step:true},
   {id:22,name:"Random Seed",  def:0,   min:0,        max:7,   step:true},
   {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
   {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
@@ -50,10 +50,10 @@ const PARAMS = [
   {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
-  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true},
+  {id:33,name:"Randomize Include",def:127, min:0, max:127,      step:true},
   {id:34,name:"Spread Direction", def:0,  min:0, max:1,        step:true}
 ];
-const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
+const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
 const DIV_NAMES   = ["Straight","Triplet","Dotted"];
 const RATE_STEPS  = [1,.5,.25,.125,.0625,.03125,.015625];
@@ -166,7 +166,7 @@ function fmt(id, v){
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
     // the Length handle's business and must not change what Cycle means.
     case P.WAVE_CYCLE: return ["1/4 loop", "1/2 loop", "1 loop",
-      "2 loops", "3 loops", "4 loops"][Math.round(v)];
+      "2 loops", "4 loops"][Math.round(v)];
     case P.RATE:       return "1/" + Math.round(1 / v);
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
     case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";
@@ -1557,15 +1557,14 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Motion (Brian: skip; the graph menu's Randomize Waves moves it, see
-   below), Anchor On and Waves On, and every setting. Shift
+   Anchor On and Waves On, and every setting. Shift
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
 /* Shift and Swing tables are seabed's, shared with Shoal. */
 const { RAND_SHIFT, RAND_SWING } = Seabed;
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
-                     ["Range", 4], ["Feel", 5]];
+                     ["Range", 4], ["Motion", 6], ["Feel", 5]];   // Motion: bit 6, added last
 const RAND_DIMS = [
   { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
   { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
@@ -1586,8 +1585,8 @@ const RAND_DIMS = [
   { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
-  // Motion: not a dice group (no Include bit), so only Randomize Waves moves
-  // it (Brian, 2026-12-17). Appended, so the walk above is unchanged.
+  // Motion (Brian, 2026-12-17), with the dice and Randomize Waves.
+  // Appended, so the walk above is unchanged.
   { id: P.WAVE_DRIFT,     group: "Motion", weights: Seabed.RAND_ROTATE },
   { id: P.WAVE_CYCLE,     group: "Motion", weights: Seabed.RAND_CYCLE },
 ];

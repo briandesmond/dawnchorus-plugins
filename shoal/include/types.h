@@ -61,7 +61,8 @@ constexpr int   SPEED_DEFAULT = 1;        // x1, the main Rate
 
 // How many patterns pass between one step of Drift's walk and the next.
 // Swell's DRIFT_CYCLES, unchanged.
-constexpr double DRIFT_CYCLES[6] = { 0.25, 0.5, 1.0, 2.0, 3.0, 4.0 };
+// No 3 loops (Brian, 2026-12-17): five even knob steps, 4 loops at the top.
+constexpr double DRIFT_CYCLES[5] = { 0.25, 0.5, 1.0, 2.0, 4.0 };
 
 struct Note {
   uint8_t  key;

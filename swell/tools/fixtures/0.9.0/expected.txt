@@ -31,7 +31,7 @@ defaults.state 29 0
 defaults.state 30 0
 defaults.state 31 0
 defaults.state 32 0
-defaults.state 33 63
+defaults.state 33 127
 defaults.state 34 1
 preset-capillary.state 0 0
 preset-capillary.state 1 1
@@ -66,7 +66,7 @@ preset-capillary.state 29 0
 preset-capillary.state 30 0
 preset-capillary.state 31 0
 preset-capillary.state 32 0
-preset-capillary.state 33 63
+preset-capillary.state 33 127
 preset-capillary.state 34 1
 preset-doldrums.state 0 17
 preset-doldrums.state 1 1
@@ -101,7 +101,7 @@ preset-doldrums.state 29 0
 preset-doldrums.state 30 0
 preset-doldrums.state 31 0
 preset-doldrums.state 32 0
-preset-doldrums.state 33 63
+preset-doldrums.state 33 127
 preset-doldrums.state 34 1
 preset-gyre.state 0 12
 preset-gyre.state 1 1
@@ -124,7 +124,7 @@ preset-gyre.state 17 1
 preset-gyre.state 18 1
 preset-gyre.state 19 1
 preset-gyre.state 20 1
-preset-gyre.state 21 5
+preset-gyre.state 21 4
 preset-gyre.state 22 6
 preset-gyre.state 23 0
 preset-gyre.state 24 2
@@ -136,7 +136,7 @@ preset-gyre.state 29 0
 preset-gyre.state 30 0
 preset-gyre.state 31 0
 preset-gyre.state 32 0
-preset-gyre.state 33 63
+preset-gyre.state 33 127
 preset-gyre.state 34 1
 preset-riptide.state 0 10
 preset-riptide.state 1 1
@@ -171,7 +171,7 @@ preset-riptide.state 29 0
 preset-riptide.state 30 0
 preset-riptide.state 31 0
 preset-riptide.state 32 0
-preset-riptide.state 33 63
+preset-riptide.state 33 127
 preset-riptide.state 34 1
 preset-rogue.state 0 14
 preset-rogue.state 1 1
@@ -206,7 +206,7 @@ preset-rogue.state 29 0
 preset-rogue.state 30 0
 preset-rogue.state 31 0
 preset-rogue.state 32 0
-preset-rogue.state 33 63
+preset-rogue.state 33 127
 preset-rogue.state 34 1
 preset-seiche.state 0 8
 preset-seiche.state 1 1
@@ -241,7 +241,7 @@ preset-seiche.state 29 0
 preset-seiche.state 30 0
 preset-seiche.state 31 0
 preset-seiche.state 32 0
-preset-seiche.state 33 63
+preset-seiche.state 33 127
 preset-seiche.state 34 1
 preset-spindrift.state 0 21
 preset-spindrift.state 1 1
@@ -276,7 +276,7 @@ preset-spindrift.state 29 0
 preset-spindrift.state 30 0
 preset-spindrift.state 31 0
 preset-spindrift.state 32 0
-preset-spindrift.state 33 63
+preset-spindrift.state 33 127
 preset-spindrift.state 34 1
 preset-undertow.state 0 4
 preset-undertow.state 1 1
@@ -311,7 +311,7 @@ preset-undertow.state 29 0
 preset-undertow.state 30 0
 preset-undertow.state 31 0
 preset-undertow.state 32 0
-preset-undertow.state 33 63
+preset-undertow.state 33 127
 preset-undertow.state 34 1
 random-1.state 0 26
 random-1.state 1 0
@@ -346,7 +346,7 @@ random-1.state 29 0
 random-1.state 30 0
 random-1.state 31 0
 random-1.state 32 0
-random-1.state 33 63
+random-1.state 33 127
 random-1.state 34 1
 random-2.state 0 23
 random-2.state 1 1
@@ -381,7 +381,7 @@ random-2.state 29 0
 random-2.state 30 0
 random-2.state 31 0
 random-2.state 32 0
-random-2.state 33 63
+random-2.state 33 127
 random-2.state 34 1
 random-3.state 0 47
 random-3.state 1 0
@@ -416,7 +416,7 @@ random-3.state 29 0
 random-3.state 30 0
 random-3.state 31 0
 random-3.state 32 0
-random-3.state 33 63
+random-3.state 33 127
 random-3.state 34 1
 random-4.state 0 21
 random-4.state 1 0
@@ -451,7 +451,7 @@ random-4.state 29 0
 random-4.state 30 0
 random-4.state 31 0
 random-4.state 32 0
-random-4.state 33 63
+random-4.state 33 127
 random-4.state 34 1
 random-5.state 0 41
 random-5.state 1 1
@@ -486,7 +486,7 @@ random-5.state 29 0
 random-5.state 30 0
 random-5.state 31 0
 random-5.state 32 0
-random-5.state 33 63
+random-5.state 33 127
 random-5.state 34 1
 random-6.state 0 12
 random-6.state 1 1
@@ -521,5 +521,5 @@ random-6.state 29 0
 random-6.state 30 0
 random-6.state 31 0
 random-6.state 32 0
-random-6.state 33 63
+random-6.state 33 127
 random-6.state 34 1
