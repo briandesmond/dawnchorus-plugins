@@ -56,7 +56,7 @@ constexpr LaneSpec LANE_SPEC[] = {
   { "humanize", "Humanize",  0,   0, 100,   false },
   { "drift",    "Rotate",    0,  -1,   1,   true  },   // the window and Swell say Rotate; the id stays "drift"
   { "cycle",    "Cycle",     2,   0,   4,   true  },
-  { "flamtime", "Flam Timing", 50, 0, 100,   false },
+  { "flamtime", "Flam Timing", 29, 0, 100,   false },   // reads 25% (Brian, 2026-12-17; was 50 = 33%)
   { "ghosts",   "Ghosts",    0,   0,  50,   true  },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,

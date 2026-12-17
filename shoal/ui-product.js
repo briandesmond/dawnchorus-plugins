@@ -47,7 +47,7 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:100},   /* 12 humanize */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
   {def:2,   lo:0,  hi:4  },   /* 14 cycle    */
-  {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
+  {def:29, lo:0, hi:100},  /* 15 flamtime (reads 25%) -- was missing: every lane past the first read its ranges one slot late */
   {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
