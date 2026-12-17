@@ -69,6 +69,75 @@ int main(int argc, char** argv){
   } else hz_check(0, "motion parameter", "Lane 8 / Drift (the Motion knob) not found");
   hz_check(find_lane(7, P_HITS, &p) && p.max_value == 32, "hits over 32", "the row is 32 steps");
 
+  /* 2b. What hosts are offered (2026-12-16 automation audit). Everything a
+     person plays is automatable AND modulatable, as in Swell; a lane's Note
+     is neither (a kit mapping); hidden ones are neither. Names and modules
+     match Swell and the remote pages. */
+  {
+    int wrongOn = 0, wrongOff = 0, badModule = 0; char first[96] = "";
+    for (uint32_t i = 0; i < n; i++){
+      clap_param_info_t inf; if (!pr->get_info(hz_plugin, i, &inf)) continue;
+      const int autom = (inf.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
+      const int modul = (inf.flags & CLAP_PARAM_IS_MODULATABLE) != 0;
+      const int isNote = inf.id >= 1000 && (inf.id % 100) == P_NOTE;
+      if (isNote || (inf.flags & (CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_READONLY))){
+        if (autom || modul) wrongOff++;
+      } else if (!autom || !modul){
+        wrongOn++;
+        if (!first[0]) snprintf(first, sizeof first, "%s / %s", inf.module, inf.name);
+      }
+      if (inf.id >= 1000){
+        char want[16]; snprintf(want, sizeof want, "Lane %d", (int)((inf.id - 1000) / 100) + 1);
+        if (strcmp(inf.module, want) != 0) badModule++;
+      }
+    }
+    hz_checkf(wrongOn == 0, "every played parameter is automatable and modulatable",
+              "%d not%s%s", wrongOn, first[0] ? ": " : "", first);
+    hz_checkf(wrongOff == 0, "Note and the hidden parameters are not offered", "%d offered", wrongOff);
+    hz_checkf(badModule == 0, "lane parameters are grouped as Lane 1..8", "%d otherwise", badModule);
+    hz_check(find_lane(0, P_DRIFT, &p) && strcmp(p.name, "Rotate") == 0,
+             "Motion's knob is called Rotate, as in Swell", p.name);
+    hz_check(find_lane(0, 10, &p) && strcmp(p.name, "Velocity Random") == 0,
+             "velocity's chance is called Velocity Random, as in Swell", p.name);
+    hz_check(find_id(2, &p) && strcmp(p.name, "Sequence Length") == 0,
+             "the loop length is called Sequence Length, as in Swell", p.name);
+  }
+
+  /* 2c. Remote pages (2026-12-16 layout): real, automatable ids, none twice
+     on one page, and every automatable parameter on some page. A lane's
+     Mute and Hits sit on two pages on purpose: the across-lane page and
+     the lane's own. */
+  {
+    const clap_plugin_remote_controls_t* rc = (const clap_plugin_remote_controls_t*)
+      hz_plugin->get_extension(hz_plugin, CLAP_EXT_REMOTE_CONTROLS);
+    const int pages = rc ? (int)rc->count(hz_plugin) : 0;
+    static unsigned char on[2000]; memset(on, 0, sizeof on);
+    int bad = 0, missing = 0; char first[96] = "";
+    for (int i = 0; i < pages; i++){
+      clap_remote_controls_page_t pg;
+      if (!rc->get(hz_plugin, (uint32_t)i, &pg) || !pg.page_name[0]){ bad++; continue; }
+      for (int j = 0; j < 8; j++){
+        const clap_id id = pg.param_ids[j];
+        if (id == CLAP_INVALID_ID) continue;
+        clap_param_info_t inf;
+        if (id >= sizeof on || !find_id(id, &inf) ||
+            !(inf.flags & CLAP_PARAM_IS_AUTOMATABLE)){ bad++; continue; }
+        for (int k = 0; k < j; k++) if (pg.param_ids[k] == id) bad++;
+        on[id] = 1;
+      }
+    }
+    for (uint32_t i = 0; i < n; i++){
+      clap_param_info_t inf; if (!pr->get_info(hz_plugin, i, &inf)) continue;
+      if ((inf.flags & CLAP_PARAM_IS_AUTOMATABLE) && !(inf.flags & CLAP_PARAM_IS_HIDDEN)
+          && (inf.id >= sizeof on || !on[inf.id])){
+        missing++; if (!first[0]) snprintf(first, sizeof first, ": %s / %s", inf.module, inf.name);
+      }
+    }
+    hz_checkf(pages == 19 && bad == 0, "remote pages name real automatable parameters, none twice on a page",
+              "%d pages, %d problems", pages, bad);
+    hz_checkf(missing == 0, "every automatable parameter is on a remote page", "%d missing%s", missing, first);
+  }
+
   /* 3. Mute and solo release -- the LAST one too. */
   clap_param_info_t mute[8], solo[8];
   for (int L = 0; L < 8; L++){

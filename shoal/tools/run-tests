@@ -26,12 +26,14 @@ add fuzz    "ten minutes of random knobs and transport: no hung notes"
 add cpu     "the busiest setting stays inside its CPU budget"
 add resize  "any window size: fits, centred, settles, same however reached"
 add hover   "every control lights up on hover and shows the right cursor"
+add states  "text and buttons keep their size when hovered, pressed or selected"
 add snap    "the editor looks as approved (ask before accepting new pictures)"
 
 # The two audits: what the interface promises, and what the format expects.
 AUDIT=0
 echo
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell" || AUDIT=1
+python3 "$R/../seabed/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
 "$R/../seabed/tools/parity" || AUDIT=1
 # Randomize's walk: repeatable, in range, never two near-identical presses.
 if command -v node >/dev/null 2>&1; then

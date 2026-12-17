@@ -225,6 +225,26 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   return true;
 }
 
+std::string Presets::sequenceText(const double* values, size_t count) {
+  // What a preset carries, plus each lane's Mute (a sequence is what you hear).
+  // Not Note (the kit's mapping) and not Solo (a moment, not a patch).
+  std::string out = std::string(HEADER) + " 2\nName: Copied Sequence\nAuthor: Shoal\n--\n";
+  auto put = [&](const char* key) {
+    const int k = indexOfKey(key);
+    if (k < 0 || !values || static_cast<size_t>(k) >= count) return;
+    out += key; out += ' '; out += seabed::formatNumber(values[k]); out += '\n';
+  };
+  put("global.rate"); put("global.division"); put("global.length");
+  char key[48];
+  for (int L = 0; L < 8; L++) {
+    snprintf(key, sizeof key, "lane%d.mute", L + 1); put(key);
+    for (int i = 0; i < FIELD_COUNT; i++) {
+      snprintf(key, sizeof key, "lane%d.%s", L + 1, FIELDS[i].key); put(key);
+    }
+  }
+  return out;
+}
+
 bool Presets::readFile(const char* path, char* name, size_t nameSize,
                        char* description, size_t descSize,
                        double* values, size_t count) {

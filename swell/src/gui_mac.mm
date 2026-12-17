@@ -101,6 +101,20 @@ using Arpeggio::ParameterManager;
   }
   // The two messages that are about the window rather than a parameter, so
   // they carry no parameter id and are answered before one is required.
+  // Copy Sequence / Paste Sequence from the dice menu: the sequence as preset
+  // text on the clipboard, to share in a message (seabed/sequencetext.h).
+  if ([type isEqualToString:@"copySequence"]) {
+    const std::string t = self.owner->sequenceText();
+    NSPasteboard* pb = [NSPasteboard generalPasteboard];
+    [pb clearContents];
+    [pb setString:[NSString stringWithUTF8String:t.c_str()] forType:NSPasteboardTypeString];
+    return;
+  }
+  if ([type isEqualToString:@"pasteSequence"]) {
+    NSString* t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
+    if (t != nil) self.owner->pasteSequenceText(t.UTF8String);
+    return;
+  }
   if ([type isEqualToString:@"resize"]) {
     NSNumber* s = d[@"scale"];
     if ([s isKindOfClass:[NSNumber class]]) self.owner->uiRequestScale(s.doubleValue);

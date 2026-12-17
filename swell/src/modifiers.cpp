@@ -10,7 +10,7 @@ namespace Arpeggio {
 // how many there are, so Spread is a share of the notes you hear at any Hits
 // and a thrown note stays thrown, the same way, as Hits moves.
 int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
-                               int span) {
+                               int span, bool bothWays) {
   if (range <= 0 || amount <= 0.0f) return 0;
   if (range > 2) range = 2;
   if (span <= 0) return 0;
@@ -43,7 +43,11 @@ int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
   // Which way and how far follow the place in the queue: up, down, up, down,
   // and at +/-2 the second pair of each four goes two octaves. Fixed per note,
   // so it never changes as Spread turns, and balanced at every amount.
+  // Spread Direction Up (2026-12-16) keeps the same queue and the same
+  // distances and only drops the sign: every throw goes up, so the line lifts
+  // off the chord instead of falling into the bass's register.
   const int band = (range >= 2 && (place / 2) % 2 == 1) ? 2 : 1;
+  if (!bothWays) return band;
   return (place % 2 == 0) ? band : -band;
 }
 

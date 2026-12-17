@@ -27,7 +27,10 @@ public:
   //             "half" means half the notes you hear, at any Hits setting.
   //             32 (the grid) when every step sounds.
   static int octaveJump(float amount, int range, int step, int phase,
-                        int span = PATTERN_LENGTH_MAX);
+                        int span = PATTERN_LENGTH_MAX,
+                        bool bothWays = true);
+  //   bothWays -- Spread Direction: true throws alternate up and down, false
+  //             throws only up (same queue, same distances).
 };
 
 } // namespace Arpeggio

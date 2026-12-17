@@ -379,7 +379,7 @@ void Arpeggiator::stepSequencer() {
   const int rootKey = chordNotes.empty() ? -1 : static_cast<int>(chordNotes.front());
   for (size_t i = 0; i < movementEvents.size(); i++) {
     const int jump = ModifierEngine::octaveJump(randOctave, octaveRange, waveRanks[i],
-                                                phase, waveHits);
+                                                phase, waveHits, spreadBothWays);
     if (jump == 0) continue;
     Note& n = movementEvents[i];
     int k = static_cast<int>(n.key) + jump * 12;
@@ -915,7 +915,7 @@ void Arpeggiator::setChanceSeed(int s) { chanceSeed = std::clamp(s, 0, 7); }
 
 void Arpeggiator::updateDriftParams(int drift, int cycle) {
   waveDrift = std::clamp(drift, -1, 1);     // -1 back, 0 off, +1 forward
-  waveCycle = std::clamp(cycle,  0, 5);     // index into DRIFT_CYCLES
+  waveCycle = std::clamp(cycle,  0, 4);     // index into DRIFT_CYCLES
 }
 
 void Arpeggiator::updateShiftParams(int high, int mid, int low, int anchor) {
@@ -931,7 +931,8 @@ void Arpeggiator::updateShiftParams(int high, int mid, int low, int anchor) {
 // one rotation and the back at the next -- the two halves phase against each
 // other instead of the whole moving as a body. That is a different effect from
 // the whole-loop settings, and a deliberate one.
-const double Arpeggiator::DRIFT_CYCLES[6] = { 0.25, 0.5, 1.0, 2.0, 3.0, 4.0 };
+// No 3 loops (Brian, 2026-12-17): five even knob steps, 4 loops at the top.
+const double Arpeggiator::DRIFT_CYCLES[5] = { 0.25, 0.5, 1.0, 2.0, 4.0 };
 
 // Drift walks the wave through the pattern: every `cycle` loops the rotation
 // takes one more step, forward or back. It accumulates rather than oscillating,
@@ -1005,13 +1006,14 @@ int Arpeggiator::driftOffset() const {
 
 void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
                                      float octave, int range,
-                                     bool rerollPerLoopIn) {
+                                     bool rerollPerLoopIn, bool bothWays) {
   randLength   = std::clamp(len,      0.0f, 1.0f);
   randVelocity = std::clamp(vel,      0.0f, 1.0f);
   weylTiming   = std::clamp(humanize, 0.0f, 1.0f);
   randOctave   = std::clamp(octave,   0.0f, 1.0f);
   octaveRange  = std::clamp(range,    0,    2);
   rerollPerLoop = rerollPerLoopIn;
+  spreadBothWays = bothWays;
 }
 
 } // namespace Arpeggio

@@ -615,6 +615,21 @@ const Seabed = (() => {
      opened on its own (a preview) never gets the call and shows no line. */
   function showVersion(text){ version = String(text || ""); }
 
+  /* Entries as the plugin's menu takes them; each pick gets a number. */
+  function wireMenu(list){
+    return list.map(it => {
+      if (it === "-") return { sep: 1 };
+      const o = { title: String(it.title) };
+      if (it.checked)  o.checked = 1;
+      if (it.mixed)    o.mixed = 1;
+      if (it.disabled) o.disabled = 1;
+      if (it.tip)      o.tip = String(it.tip);
+      if (it.sub) o.sub = wireMenu(it.sub);
+      else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }
+      return o;
+    });
+  }
+
   function settingsMenu(gear, send, sections, opts){
     // `opts.version: false` leaves the version line off: the Randomize menu
     // uses this same helper and has no business showing it.
@@ -622,18 +637,7 @@ const Seabed = (() => {
     const open = () => {
       gearBtn = gear;   // whichever button opened the menu gets its answer
       picks = [];
-      const wire = list => list.map(it => {
-        if (it === "-") return { sep: 1 };
-        const o = { title: String(it.title) };
-        if (it.checked)  o.checked = 1;
-        if (it.mixed)    o.mixed = 1;
-        if (it.disabled) o.disabled = 1;
-        if (it.tip)      o.tip = String(it.tip);
-        if (it.sub) o.sub = wire(it.sub);
-        else if (it.pick && !it.disabled){ o.tag = picks.length; picks.push(it.pick); }
-        return o;
-      });
-      const items = wire(typeof sections === "function" ? sections() : sections);
+      const items = wireMenu(typeof sections === "function" ? sections() : sections);
       if (version && withVersion){ items.push({ sep: 1 }); items.push({ title: version, disabled: 1 }); }
       // Just under the gear, its left edge on the gear's, in the page's own
       // pixels -- which are the web view's points, scaled or not, because the
@@ -736,6 +740,12 @@ const Seabed = (() => {
      (3:1, MPC 75%). */
   const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
   const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+  /* Motion (Brian, 2026-12-17: "if random touches it, it touches it": the
+     dice, Randomize Waves and Randomize Lane), off in Include by default. Rotate is Off half the time
+     so a voice often stays put. Cycle (index: 1/4, 1/2, 1, 2, 4 loops)
+     leans to 1 and 2 loops, sometimes 4, never under a loop. */
+  const RAND_ROTATE = [[0, 2], [1, 1], [-1, 1]];
+  const RAND_CYCLE = [[2, 2], [3, 2], [4, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -869,6 +879,37 @@ const Seabed = (() => {
       const before = undo.pop();
       if (before) p.apply(before);
     }
+    /* Some parameters alone (Shoal's lane menu: Randomize Lane, Vary Lane,
+       Brian 2026-12-17). The next point of the same walk, every group
+       included, applied to those ids only; counted and undoable like any
+       other press. */
+    /* Some panels alone, within Include (Swell's graph menu:
+       Randomize Waves, Vary Waves, Randomize Anchor; Brian 2026-12-17). */
+    function pressGroups(mode, names){
+      const want = new Set(names);
+      return pressIds(mode, p.dims.filter(d => want.has(d.group) && d.id !== undefined).map(d => d.id));
+    }
+    function pressIds(mode, ids){
+      const want = new Set(ids.map(Number));
+      let seed = Math.round(p.get(p.ids.seed));
+      const sets = {};
+      if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
+      const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
+      // Include rules here too (Brian, 2026-12-17): a voice or lane menu is
+      // the dice narrowed to one voice or lane, never more than the dice.
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, current());
+      const before = { [p.ids.count]: p.get(p.ids.count) };
+      let any = false;
+      Object.keys(vals).forEach(k => {
+        if (!want.has(Number(k))) return;
+        before[k] = p.get(Number(k)); sets[k] = vals[k]; any = true;
+      });
+      if (!any) return;
+      undo.push(before);
+      if (undo.length > UNDO_MAX) undo.shift();
+      sets[p.ids.count] = n;
+      p.apply(sets);
+    }
     function toggle(bit){
       const mask = Math.round(p.get(p.ids.include)) ^ (1 << bit);
       p.apply({ [p.ids.include]: mask });
@@ -880,24 +921,74 @@ const Seabed = (() => {
       e.preventDefault();
       if (!e.ctrlKey) press("full");
     });
-    if (!p.menu) return { press, back, undoDepth: () => undo.length };
+    if (!p.menu) return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
       return [
         { title: "Randomize", disabled: none, pick: () => press("full"),
-          tip: "A new pattern from the included panels" },
+          tip: "A new sequence from the included panels" },
         { title: "Vary", disabled: none, pick: () => press("vary"),
           tip: "Nudge the included knobs a little from where they are" },
         { title: "Undo", disabled: undo.length === 0, pick: back },
         "-",
         { title: "Include", sub: p.groups.map(([name, bit]) => ({
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+        "-",
+        ...sequenceItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
-    return { press, back, undoDepth: () => undo.length };
+    return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
   }
 
+  /* A control's right-click: the HOST's menu for its parameter (automation,
+     modulation, controller mapping), shown by the host through CLAP's
+     context-menu extension. Every knob and control in both products, always
+     (Brian, 2026-12-17); our own choices go in our own menus (pointMenu).
+       id      the parameter, or a function returning it (Shoal's knobs follow
+               the selected lane)
+       send    the bridge's send */
+  function hostMenu(el, id, send){
+    el.dataset.hostMenu = "1";       // pointMenu leaves it to the host
+    el.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = typeof id === "function" ? id() : id;
+      send({ type: "contextmenu", id: pid,
+             x: Math.round(e.clientX), y: Math.round(e.clientY) });
+    });
+  }
+
+  /* Our own native menu on a right-click (or Control-click) of a plain area,
+     opened where the pointer is: Shoal's lanes (Brian, 2026-12-17). Same
+     entries as settingsMenu; `sections(e)` builds them for that click. Opens
+     on the button coming up, like the dice's menu, for the same reason (see
+     settingsMenu). Controls inside the area keep the host's menu: hostMenu
+     stops the event before it gets here. */
+  function pointMenu(el, send, sections){
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    el.addEventListener("mouseup", e => {
+      if (!(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+      if (e.target.closest && e.target.closest("[data-host-menu]")) return;
+      e.preventDefault(); e.stopPropagation();
+      gearBtn = null;
+      picks = [];
+      send({ type: "menu", x: Math.round(e.clientX), y: Math.round(e.clientY),
+             items: wireMenu(sections(e)) });
+    });
+  }
+
+  /* Copy Sequence / Paste Sequence (first called Copy Patch), at the foot of the dice's right-click menu in
+     both products (Brian, 2026-12-17; first tried in the settings menu): the sequence as text on the clipboard, a preset file in all
+     but name, to share in a message and paste into another instance. The
+     plugin does the clipboard and the reading (seabed/sequencetext.h). */
+  const sequenceItems = send => [
+    { title: "Copy Sequence", pick: () => send({ type: "copySequence" }),
+      tip: "Put this sequence on the clipboard as text, to share or paste into another instance" },
+    { title: "Paste Sequence", pick: () => send({ type: "pasteSequence" }),
+      tip: "Load a sequence copied from this plugin. Anything else on the clipboard is ignored" },
+    "-",
+  ];
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
      in a plugin window. Controls that offer the host's menu stop the event
      themselves before it gets here. (Guarded: the parity test loads this
@@ -914,9 +1005,9 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();

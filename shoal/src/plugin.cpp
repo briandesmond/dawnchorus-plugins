@@ -4,6 +4,7 @@
 #include "userprefs.h"
 #include "seabed/window.h"
 #include "seabed/numtext.h"
+#include "seabed/sequencetext.h"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -480,11 +481,28 @@ bool ShoalPlugin::voiceInfoGet(clap_voice_info_t* info) const {
 // be a set someone would actually want under their fingers at once. A lane's
 // page is the lane -- what it plays, how dense, where it sits, how hard --
 // rather than eight controls that merely happen to be adjacent in the list.
-uint32_t ShoalPlugin::remoteControlsCount() const { return 1 + LANES; }
+// Laid out 2026-12-16 (Brian took the proposal as written), same rules as
+// Swell: page 1 is Main (mix row on top, empty until built; clock below);
+// two rows of four; every automatable control is on a page. Then two pages
+// across the lanes, one knob per lane (eight lanes, eight knobs): Mutes, to
+// drop drums in and out, and Hits, the kit's density. Then two pages a lane:
+// the controls that change the pattern most, then the rest.
+// Order: Main, Mutes, Hits, Lane 1, Lane 1 More, Lane 2, ...
+namespace {
+constexpr uint32_t SHOAL_FIXED_PAGES = 3;
+const LaneParam LANE_PAGE[2][CLAP_REMOTE_CONTROLS_COUNT] = {
+  { LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE, LaneParam::SPEED,
+    LaneParam::VELOCITY, LaneParam::ACCENT, LaneParam::GHOSTS, LaneParam::REPEATS },
+  { LaneParam::MUTE, LaneParam::SOLO, LaneParam::DRIFT, LaneParam::CYCLE,
+    LaneParam::RAND_VELOCITY, LaneParam::FLAM_TIME, LaneParam::SWING, LaneParam::HUMANIZE },
+};
+}  // namespace
+
+uint32_t ShoalPlugin::remoteControlsCount() const { return SHOAL_FIXED_PAGES + 2 * LANES; }
 
 bool ShoalPlugin::remoteControlsGet(uint32_t index,
                                     clap_remote_controls_page_t* page) const {
-  if (!page || index > static_cast<uint32_t>(LANES)) return false;
+  if (!page || index >= remoteControlsCount()) return false;
   memset(page, 0, sizeof *page);
   page->page_id = index;
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
@@ -492,22 +510,28 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
 
   if (index == 0) {
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", "Sequence");
-    page->param_ids[0] = stableId(globalId(Global::RATE));
-    page->param_ids[1] = stableId(globalId(Global::DIVISION));
-    page->param_ids[2] = stableId(globalId(Global::LENGTH));
+    snprintf(page->page_name, sizeof page->page_name, "%s", "Main");
+    page->param_ids[4] = stableId(globalId(Global::RATE));
+    page->param_ids[5] = stableId(globalId(Global::DIVISION));
+    page->param_ids[6] = stableId(globalId(Global::LENGTH));
+    return true;
+  }
+  if (index < SHOAL_FIXED_PAGES) {
+    // Hits before Mutes (Brian, 2026-12-17), as on every lane page.
+    const LaneParam lp = index == 1 ? LaneParam::HITS : LaneParam::MUTE;
+    snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
+    snprintf(page->page_name, sizeof page->page_name, "%s", index == 1 ? "Hits" : "Mutes");
+    for (int lane = 0; lane < LANES && lane < (int)CLAP_REMOTE_CONTROLS_COUNT; lane++)
+      page->param_ids[lane] = stableId(laneParamId(lane, lp));
     return true;
   }
 
-  const int lane = static_cast<int>(index) - 1;
+  const uint32_t k = index - SHOAL_FIXED_PAGES;
+  const int lane = static_cast<int>(k / 2), more = static_cast<int>(k % 2);
   snprintf(page->section_name, sizeof page->section_name, "%s", "Lanes");
-  snprintf(page->page_name, sizeof page->page_name, "Lane %d", lane + 1);
-  const LaneParam order[CLAP_REMOTE_CONTROLS_COUNT] = {
-    LaneParam::NOTE, LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE,
-    LaneParam::REPEATS, LaneParam::ACCENT, LaneParam::VELOCITY, LaneParam::SPEED
-  };
+  snprintf(page->page_name, sizeof page->page_name, more ? "Lane %d More" : "Lane %d", lane + 1);
   for (uint32_t i = 0; i < CLAP_REMOTE_CONTROLS_COUNT; i++)
-    page->param_ids[i] = stableId(laneParamId(lane, order[i]));
+    page->param_ids[i] = stableId(laneParamId(lane, LANE_PAGE[more][i]));
   return true;
 }
 
@@ -541,18 +565,14 @@ bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
   return true;
 }
 
-// Nothing of our own, deliberately.
-//
-// The obvious candidate is "Reset to default", and the host already offers it
-// -- a second copy is clutter that also disagrees with the host's the day a
-// default changes. The extension is implemented because it is the plugin half
-// of the handshake that lets the interface ask the host to show ITS menu on a
-// control, which is the part that is actually worth having.
+// Nothing of our own: items a plugin adds to the host's menu never showed in
+// Bitwig (tried 2026-12-16). Our own choices for a lane are on the lane's
+// right-click menu, which is ours (Brian, 2026-12-17). The extension is
+// implemented because it is the plugin half of the handshake that lets the
+// interface ask the host to show ITS menu on a control.
 bool ShoalPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                       const clap_context_menu_builder_t* builder) const {
   (void)target;
-  // Checked even though nothing is added yet: harmless while the list is
-  // empty, and a crash the moment it is not.
   return builder != nullptr;
 }
 
@@ -560,6 +580,28 @@ bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                      clap_id action) {
   (void)target; (void)action;
   return false;            // we added nothing, so there is nothing to perform
+}
+
+// The host's own menu for a control right-clicked in the editor -- automation,
+// modulation, controller mapping -- as Swell does (2026-12-16).
+void ShoalPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
+  if (paramId >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
+  if (!host || !host->get_extension) return;
+  const auto* hcm = static_cast<const clap_host_context_menu_t*>(
+      host->get_extension(host, CLAP_EXT_CONTEXT_MENU));
+  if (!hcm || !hcm->popup) return;
+  if (hcm->can_popup && !hcm->can_popup(host)) {
+    hostLog(CLAP_LOG_INFO, "Shoal: host cannot show a popup menu here");
+    return;
+  }
+  clap_context_menu_target_t target{};
+  target.kind = CLAP_CONTEXT_MENU_TARGET_KIND_PARAM;
+  // The page names parameters by index; the host by stable id (a lane's
+  // 1000 + 100 * lane + slot). Sent as the index, the host found no such
+  // parameter and showed nothing (Brian, 2026-12-17).
+  target.id   = stableId(paramId);
+  // x and y are relative to our own window, which is what the web view gives us.
+  hcm->popup(host, &target, -1, x, y);
 }
 
 } // namespace Shoal
@@ -612,6 +654,16 @@ bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
   applyFromMain(next);
   notifyHostParamValues();
   return true;
+}
+
+std::string ShoalPlugin::sequenceText() const {
+  const Values v = currentValues();
+  return Presets::sequenceText(v.data(), v.size());
+}
+
+bool ShoalPlugin::pasteSequenceText(const char* text) {
+  requireMainThread("paste sequence");
+  return seabed::loadSequenceText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool ShoalPlugin::loadPresetFile(const char* path) {

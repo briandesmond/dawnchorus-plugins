@@ -1,5 +1,6 @@
 #include "parameters.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,9 +16,15 @@ static const char* DIVISION_NAMES[]    = {"Straight", "Triplet", "Dotted"};
 static const char* RANGE_NAMES[]       = {"0", "1", "2"};   // octaves, bare (Brian, 2026-12-10)
 // "loop" as Shoal says it: one pass of the 32-step grid (not of Length).
 static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
-                                          "2 loops", "3 loops", "4 loops"};
+                                          "2 loops", "4 loops"};   // no 3 loops (Brian, 2026-12-17)
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
+static const char* SPREAD_DIR_NAMES[]  = {"Up", "Up + Down"};
+// The seven rates the window offers. The parameter is continuous to a host
+// (changing that would move what its saved automation means), so every value
+// that reaches the engine or a readout snaps to the nearest of these, in
+// octaves: automation and modulation can no longer play 1/3 or 1/11.
+static const double RATE_STEPS[]       = {1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625};
 
 const ParamInfo& ParameterManager::getInfo(uint32_t id) {
   static bool initialized = false;
@@ -39,7 +46,7 @@ void ParameterManager::initializeParams() {
     paramInfos[static_cast<int>(p)] = {id, name, mod, def, lo, hi, stepped};
   };
 
-  set(ParamID::ANCHOR_PATTERN,        "anchor.pattern",       "Pattern",       "Anchor",    0.0,  0.0,  47.0, true);
+  set(ParamID::ANCHOR_PATTERN,        "anchor.pattern",       "Anchor",        "Anchor",    0.0,  0.0,  47.0, true);
   set(ParamID::ANCHOR_ON,             "anchor.on",            "Anchor On",     "Anchor",    1.0,  0.0,   1.0, true);
 
   set(ParamID::MOVEMENT_SHAPE,        "movement.shape",       "Wave",          "Waves",     0.0,  0.0,  47.0, true);
@@ -55,11 +62,11 @@ void ParameterManager::initializeParams() {
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
-  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "Shift High",    "Waves",     0.0, -16.0, 16.0, true);
-  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Shift Mid",     "Waves",     0.0, -16.0, 16.0, true);
-  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Shift Low",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "High Shift",    "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Mid Shift",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Low Shift",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
-  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   5.0, true);
+  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   4.0, true);
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Notes",    1.0,  0.25,  4.0, false);
   set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0,   1.0, false);
@@ -67,14 +74,15 @@ void ParameterManager::initializeParams() {
   set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0,   1.0, false);
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
-  set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);
+  set(ParamID::RAND_OCTAVE,           "var.spread",           "Jumps",         "Range", 0.0,  0.0,   1.0, false);
+  set(ParamID::SPREAD_DIR,            "var.spreadDir",        "Jump Direction", "Range", 0.0, 0.0,  1.0, true);
 
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
   set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
 
-  set(ParamID::RATE,                  "global.rate",          "Rate",          "Sequence",    0.125, 0.015625, 1.0, false);
-  set(ParamID::DIVISION,              "global.division",      "Division",      "Sequence",     0.0,  0.0,   2.0, true);
-  set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Sequence", 16.0,  4.0,  32.0, true);
+  set(ParamID::RATE,                  "global.rate",          "Rate",          "Clock",       0.125, 0.015625, 1.0, false);
+  set(ParamID::DIVISION,              "global.division",      "Division",      "Clock",        0.0,  0.0,   2.0, true);
+  set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Clock",    16.0,  4.0,  32.0, true);
   // Swing, 0..100%, the same as Shoal's: full delays every second step by half
   // a step. Was "global.shuffle", 0.5..0.75 (a quarter step at most), shown as
   // 0.50..0.75; old states are converted on load (Brian, 2026-12-10).
@@ -99,7 +107,13 @@ void ParameterManager::initializeParams() {
   // one on the first press. Include is a bit per panel, all on by default.
   set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
   set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
-  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,      63.0, true);
+  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17), off by default
+}
+
+double ParameterManager::snapRate(double value) {
+  if (!(value > 0.0)) return RATE_STEPS[0];
+  const double oct = std::clamp(std::round(-std::log2(value)), 0.0, 6.0);
+  return RATE_STEPS[static_cast<int>(oct)];
 }
 
 double ParameterManager::normalize(uint32_t paramId, double value) {
@@ -154,7 +168,7 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     }
     case ParamID::WAVE_CYCLE: {
       snprintf(out, outSize, "%s",
-               CYCLE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 5)]);
+               CYCLE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 4)]);
       return;
     }
     case ParamID::WAVE_DRIFT: {
@@ -202,7 +216,10 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       snprintf(out, outSize, "%.0f%%", value * 100.0);
       return;
     case ParamID::RATE:
-      snprintf(out, outSize, "1/%.0f", value > 0.0 ? 1.0 / value : 0.0);
+      snprintf(out, outSize, "1/%.0f", 1.0 / snapRate(value));
+      return;
+    case ParamID::SPREAD_DIR:
+      snprintf(out, outSize, "%s", SPREAD_DIR_NAMES[value > 0.5 ? 1 : 0]);
       return;
     default:
       break;
@@ -252,8 +269,12 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
   switch (id) {
     case ParamID::DIVISION:    if (matchList(DIVISION_NAMES, 3, 0.0)) return true; break;
     case ParamID::SPREAD:      if (matchList(RANGE_NAMES, 3, 0.0)) return true; break;
-    case ParamID::WAVE_CYCLE:  if (matchList(CYCLE_NAMES, 6, 0.0)) return true; break;
+    case ParamID::WAVE_CYCLE:  if (matchList(CYCLE_NAMES, 5, 0.0)) return true; break;
     case ParamID::APPEARANCE:  if (matchList(APPEARANCE_NAMES, 3, 0.0)) return true; break;
+    case ParamID::SPREAD_DIR:
+      if (matchList(SPREAD_DIR_NAMES, 2, 0.0)) return true;
+      if (strcasecmp(str, "up+down") == 0 || strcasecmp(str, "both") == 0) { outValue = 1.0; return true; }
+      break;
     // Drift reads Back/Off/Forward across -1..1, so Off is 0 -- NOT the minimum
     // the generic on/off branch below would have given it.
     case ParamID::WAVE_DRIFT:  if (matchList(DRIFT_NAMES, 3, -1.0)) return true; break;
@@ -264,7 +285,7 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
         char* end = nullptr;
         const double d = strtod(slash + 1, &end);
         if (end != slash + 1 && d > 0.0) {
-          outValue = std::clamp(1.0 / d, info.minValue, info.maxValue);
+          outValue = snapRate(std::clamp(1.0 / d, info.minValue, info.maxValue));
           return true;
         }
       }

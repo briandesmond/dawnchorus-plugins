@@ -30,9 +30,6 @@ constexpr int     DEFAULT_HITS[LANES] = {  8,  5,  4,  2, 22,  5,  6,  1 };
 // The ride starts silent, as it did when it started with 0 hits.
 constexpr int     DEFAULT_MUTE[LANES] = {  0,  0,  0,  0,  0,  0,  0,  1 };
 constexpr int     DEFAULT_ROT [LANES] = {  0,  2,  8, -8,  0,  0, 12,  0 };   // -8 was 24: the same place, said the short way
-// GM's own names, so a lane says what it will hit on a standard kit.
-constexpr const char* LANE_NAME[LANES] = {
-  "Kick","Rim","Snare","Clap","Closed HH","Low Tom","Open HH","Ride" };
 
 struct LaneSpec { const char* id; const char* name; double def, lo, hi; bool stepped; };
 
@@ -50,25 +47,25 @@ constexpr LaneSpec LANE_SPEC[] = {
   // Shown as Shift: the figure's fixed offset. Motion's Rotate is the walk.
   // The id stays "rotate" so saved states and automation still find it.
   { "rotate",   "Shift",     0, -16,  16,   true  },   // signed: left or right of where the figure sits
-  { "repeats",  "Flam Amount",   0,   0,  50,   true  },
+  { "repeats",  "Flams",         0,   0,  50,   true  },
   { "accent",   "Accents",   0,   0,  50,   true  },
   { "speed",    "Speed",     1,   0,   2,   true  },   // index into SPEED_TIME: /2, x1, x2
   { "velocity", "Velocity",100,   1, 127,   true  },
-  { "randvel",  "Random",    0,   0, 100,   false },
+  { "randvel",  "Velocity Random", 0, 0, 100, false },   // as Swell names it
   { "swing",    "Swing",     0,   0, 100,   false },
   { "humanize", "Humanize",  0,   0, 100,   false },
-  { "drift",    "Drift",     0,  -1,   1,   true  },
-  { "cycle",    "Cycle",     2,   0,   5,   true  },
-  { "flamtime", "Flam Timing", 50, 0, 100,   false },
+  { "drift",    "Rotate",    0,  -1,   1,   true  },   // the window and Swell say Rotate; the id stays "drift"
+  { "cycle",    "Cycle",     2,   0,   4,   true  },
+  { "flamtime", "Flam Timing", 29, 0, 100,   false },   // reads 25% (Brian, 2026-12-17; was 50 = 33%)
   { "ghosts",   "Ghosts",    0,   0,  50,   true  },
 };
 static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
               "LANE_SPEC must cover every LaneParam");
 
 constexpr ParamInfo GLOBALS[] = {
-  { "global.rate",     "Rate",      "Global", 4, 0, 6, true  },
-  { "global.division", "Division",  "Global", 0, 0,  2, true  },
-  { "global.length",   "Length",    "Global",32, 2, 32, true  },   // two steps is the shortest sequence
+  { "global.rate",     "Rate",      "Clock",  4, 0, 6, true  },
+  { "global.division", "Division",  "Clock",  0, 0,  2, true  },
+  { "global.length",   "Sequence Length", "Clock", 32, 2, 32, true  },   // two steps is the shortest sequence
   { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
   // Default 2 = Dark, matching Swell. It was 0 (System), so on a light Mac
   // Shoal opened light while Swell opened dark -- the same pair of plugins
@@ -78,7 +75,7 @@ constexpr ParamInfo GLOBALS[] = {
   // one on the first press. Include is a bit per panel, all on by default.
   { "random.seed",     "Randomize Seed",    "Randomize", 0,  0, 16777215, true },
   { "random.count",    "Randomize Count",   "Randomize", 0,  0,  1048575, true },
-  { "random.include",  "Randomize Include", "Randomize", 15, 0,       15, true },
+  { "random.include",  "Randomize Include", "Randomize", 15, 0,       31, true },   // bit 4 Motion (2026-12-17), off by default
 };
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");
@@ -93,8 +90,8 @@ const char* SPEED_ASCII[] = { "/2", "x1", "x2" };
 // Below 1 the walk advances INSIDE a loop, so the front of the pattern sits at
 // one rotation and the back at the next -- the halves phase against each other
 // instead of the whole moving as a body. Swell's ladder, verbatim.
-const char* DRIFT_CYCLE_TEXT[] = { "1/4 loop", "1/2 loop", "1 loop", "2 loops", "3 loops", "4 loops" };
-const char* DRIFT_CYCLE_BARE[] = { "1/4", "1/2", "1", "2", "3", "4" };
+const char* DRIFT_CYCLE_TEXT[] = { "1/4 loop", "1/2 loop", "1 loop", "2 loops", "4 loops" };
+const char* DRIFT_CYCLE_BARE[] = { "1/4", "1/2", "1", "2", "4" };
 const char* NOTE_NAME[]     = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
 
 } // namespace
@@ -104,8 +101,11 @@ void ParameterManager::initialize() {
   for (uint32_t i = 0; i < GLOBAL_COUNT; i++) INFOS[i] = GLOBALS[i];
 
   for (int L = 0; L < LANES; L++) {
+    // "Lane 1".."Lane 8", as the remote pages say (2026-12-16). The GM drum
+    // names only held for the General MIDI preset: on Microtonic lane 1 is
+    // channel 1, not a kick.
     snprintf(MODULE_TEXT[static_cast<size_t>(L)],
-             sizeof MODULE_TEXT[0], "%s", LANE_NAME[L]);
+             sizeof MODULE_TEXT[0], "Lane %d", L + 1);
     for (uint32_t p = 0; p < LANE_PARAMS; p++) {
       const uint32_t idx = laneParamId(L, static_cast<LaneParam>(p));
       const LaneSpec& s = LANE_SPEC[p];
@@ -183,7 +183,7 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
       case LaneParam::DRIFT:
         snprintf(out, n, "%s", iv < 0 ? "Back" : iv > 0 ? "Forward" : "Off"); return;
       case LaneParam::CYCLE:
-        snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 5 ? 5 : iv)]); return;
+        snprintf(out, n, "%s", DRIFT_CYCLE_TEXT[iv < 0 ? 0 : (iv > 4 ? 4 : iv)]); return;
       default: break;
     }
   }
@@ -233,7 +233,7 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
       if (strncasecmp(str, "fwd",  3) == 0 || strncasecmp(str, "forward", 7) == 0) { out =  1; return true; }
       if (strncasecmp(str, "off",  3) == 0) { out =  0; return true; }
     }
-    if (p == LaneParam::CYCLE && (match(DRIFT_CYCLE_TEXT, 6) || match(DRIFT_CYCLE_BARE, 6))) return true;
+    if (p == LaneParam::CYCLE && (match(DRIFT_CYCLE_TEXT, 5) || match(DRIFT_CYCLE_BARE, 5))) return true;
     if (strncasecmp(str, "none", 4) == 0) { out = 0; return true; }
   }
 

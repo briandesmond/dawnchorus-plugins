@@ -6,6 +6,7 @@
 #include "presets.h"
 #include "dlog.h"
 #include "seabed/numtext.h"
+#include "seabed/sequencetext.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -259,21 +260,13 @@ bool SwellPlugin::requireMainThread(const char* what) const {
 
 bool SwellPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                        const clap_context_menu_builder_t* builder) {
-  // Nothing of our own yet, and deliberately so. The obvious candidate was
-  // "Reset to default", but the host already offers that -- Bitwig's parameter
-  // menu has it -- and a second copy of an item the host provides is clutter
-  // that also disagrees with it the day a default changes.
+  // Nothing of our own. Items a plugin adds here never showed in Bitwig
+  // (tried 2026-12-16: Randomize This, Vary This); our own choices live in
+  // our own menus (the dice). Not "Reset to default" either: the host has
+  // it, and a second copy would disagree with it the day a default changes.
   //
   // The extension is still implemented, because it is the plugin half of the
   // handshake that lets us call the host's popup() from uiContextMenu below.
-  //
-  // MIDI learn was considered for here and rejected: the host already maps any
-  // parameter to a controller without our help, and remote-controls gives it
-  // three pages of eight to do it with. A second mapping system inside the
-  // plugin would only be a second thing that thinks it owns a knob.
-  //
-  // The builder is checked even though nothing is added to it yet -- a null one
-  // is harmless while the list is empty, and a crash the moment it is not.
   if (!builder) return false;
   (void)target;
   return true;
@@ -281,10 +274,9 @@ bool SwellPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
 
 bool SwellPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                       clap_id actionId) {
-  // Nothing to perform while we contribute no items.
   (void)target;
   (void)actionId;
-  return false;
+  return false;              // we add nothing, so there is nothing to perform
 }
 
 void SwellPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
@@ -426,14 +418,11 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // Appearance is neither automatable nor modulatable. It is still a parameter,
   // because it has to be saved with the project and restored with it -- but
   // automating a colour scheme is not a thing anyone means to do, and offering
-  // it in a host's automation list is offering a mistake.
-  //
-  // The other settings stay automatable despite looking like preferences:
-  // Retrigger changes what happens when a chord arrives, Sync to Song whether
-  // the pattern belongs to the bar, Roll Each Loop whether chance is thrown
-  // again. Those are musical behaviour and worth a different value per section.
+  // it in a host's automation list is offering a mistake. Read-only too, as in
+  // Shoal: the window is always dark, so a host has nothing to set.
   if (static_cast<ParamID>(paramIndex) == ParamID::APPEARANCE) {
     info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
+    info->flags |= CLAP_PARAM_IS_READONLY;
   }
   // Seed is off the interface: it only picks where one even figure starts, so
   // it never changes how random anything sounds. It still works -- saved
@@ -447,7 +436,16 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // seed instead; a saved Evolve still plays.
   // Appearance too, since the light theme was removed (2026-12-09): the window
   // is always dark, so the value does nothing, but a saved one still loads.
+  // Retrigger, Sync to Song and MTS-ESP too, since 2026-12-16 (Brian): they
+  // live in the settings menu. Retrigger and Sync are edited together as
+  // Start, and automating one alone reaches the combination the menu leaves
+  // out (Sync on, Retrigger off) and jumps the pattern's phase mid-bar.
+  // MTS-ESP is a setup choice for the synth after Swell. All three still save
+  // with the project and still work.
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::RETRIG ||
+      static_cast<ParamID>(paramIndex) == ParamID::SYNC_TO_SONG ||
+      static_cast<ParamID>(paramIndex) == ParamID::MTS_ENABLE ||
       static_cast<ParamID>(paramIndex) == ParamID::REROLL_PER_LOOP ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_OCTAVE ||
       static_cast<ParamID>(paramIndex) == ParamID::WAVE_ROOT ||
@@ -591,7 +589,8 @@ void SwellPlugin::syncAllParameters() {
     static_cast<float>(p(ParamID::HUMANIZE)),
     static_cast<float>(p(ParamID::RAND_OCTAVE)),
     static_cast<int>(std::lround(p(ParamID::SPREAD))),
-    p(ParamID::REROLL_PER_LOOP) > 0.5);
+    p(ParamID::REROLL_PER_LOOP) > 0.5,
+    p(ParamID::SPREAD_DIR) > 0.5);
 
   arpeggiator.setChanceSeed(playingSeed(p(ParamID::SEED)));
 
@@ -609,7 +608,7 @@ void SwellPlugin::syncAllParameters() {
   const auto division = static_cast<Division>(
       static_cast<int>(p(ParamID::DIVISION) + 0.5));
   const auto effectiveRate =
-      static_cast<float>(p(ParamID::RATE) * divisionFactor(division));
+      static_cast<float>(ParameterManager::snapRate(p(ParamID::RATE)) * divisionFactor(division));
 
   arpeggiator.updateGlobalParams(
     effectiveRate,
@@ -759,22 +758,34 @@ void SwellPlugin::handleParamEvents(const clap_input_events* events) {
 
 namespace {
 struct RemotePage { const char* section; const char* name; clap_id ids[8]; };
+constexpr clap_id NONE = CLAP_INVALID_ID;
+// Laid out 2026-12-16 (Brian took the proposal as written). Rules: page 1 is
+// Main in both plugins, top row for the mix controls (empty until those are
+// built), bottom row for the clock; two rows of four, because controllers
+// and Bitwig show eight as 2 x 4; pages follow the editor; every automatable
+// control is on a page (clapext checks it); empty slots stay empty.
 const RemotePage REMOTE_PAGES[] = {
-  { "Swell", "Pattern",
-    { (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::ANCHOR_ON,
-      (clap_id)ParamID::MOVEMENT_SHAPE, (clap_id)ParamID::MOVEMENT_ON,
-      (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
-      (clap_id)ParamID::WAVE_DRIFT,     (clap_id)ParamID::WAVE_CYCLE } },
+  { "Swell", "Main",
+    { NONE, NONE, NONE, NONE,
+      (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR } },
+  // The two voices in columns: power, pattern, then each voice's Shift below.
+  { "Swell", "Voices",
+    { (clap_id)ParamID::ANCHOR_ON,      (clap_id)ParamID::MOVEMENT_ON,
+      (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::MOVEMENT_SHAPE,
+      (clap_id)ParamID::SHIFT_ANCHOR,   (clap_id)ParamID::SHIFT_HIGH,
+      (clap_id)ParamID::SHIFT_MID,      (clap_id)ParamID::SHIFT_LOW } },
+  // Steps and Range on top, the Notes panel below.
   { "Swell", "Notes",
-    { (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
-      (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
-      (clap_id)ParamID::SPREAD,      (clap_id)ParamID::RAND_OCTAVE,
-      (clap_id)ParamID::HUMANIZE,    (clap_id)ParamID::SHUFFLE } },
-  { "Swell", "Sequence",
-    { (clap_id)ParamID::RATE,    (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,   (clap_id)ParamID::REROLL_PER_LOOP,
-      (clap_id)ParamID::RETRIG,  (clap_id)ParamID::SYNC_TO_SONG,
-      (clap_id)ParamID::MTS_ENABLE, CLAP_INVALID_ID } },
+    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
+      (clap_id)ParamID::SPREAD,         (clap_id)ParamID::RAND_OCTAVE,
+      (clap_id)ParamID::VELOCITY,       (clap_id)ParamID::RAND_VELOCITY,
+      (clap_id)ParamID::NOTE_LENGTH,    (clap_id)ParamID::RAND_LENGTH } },
+  // Timing: Motion and Feel (Brian, 2026-12-17: not a panel name).
+  { "Swell", "Timing",
+    { (clap_id)ParamID::WAVE_DRIFT, (clap_id)ParamID::WAVE_CYCLE,
+      (clap_id)ParamID::SHUFFLE,    (clap_id)ParamID::HUMANIZE,
+      NONE, NONE, NONE, NONE } },
 };
 constexpr uint32_t REMOTE_PAGE_COUNT =
     static_cast<uint32_t>(sizeof(REMOTE_PAGES) / sizeof(REMOTE_PAGES[0]));
@@ -854,6 +865,16 @@ bool SwellPlugin::loadPresetByKey(const char* loadKey) {
   applyFromMain(next, true);
   notifyHostParamValues();
   return true;
+}
+
+std::string SwellPlugin::sequenceText() const {
+  const Values v = currentValues();
+  return Presets::sequenceText(v.data(), v.size());
+}
+
+bool SwellPlugin::pasteSequenceText(const char* text) {
+  requireMainThread("paste sequence");
+  return seabed::loadSequenceText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool SwellPlugin::loadPresetFile(const char* path) {
@@ -1171,6 +1192,9 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   Values next;
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     next[i] = ParameterManager::getInfo(i).defaultValue;
+  // A state saved before Spread Direction existed threw up and down, so it
+  // loads as Up + Down and plays as it did. A new instance (the default) is Up.
+  next[static_cast<size_t>(ParamID::SPREAD_DIR)] = 1.0;
   // A project saved before the dice existed carries its seed in Seed alone:
   // dice 0 plays it exactly as saved.
   int loadedDice = 0;

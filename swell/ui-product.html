@@ -20,7 +20,7 @@
 
   <!-- No title: the header row opens on Rate (Brian, 2026-12-10). The panel
        keeps its name for screen readers. -->
-  <div class="panel sb-display" id="seq" role="group" aria-label="Sequence">
+  <div class="panel sb-display" id="seq" role="group" aria-label="Clock">
     <div class="phead">
       <div class="field h"><div class="clabel">Rate</div><div id="s-rate"></div></div>
       <div class="field h"><div class="clabel">Division</div><div id="s-div"></div></div>
@@ -86,7 +86,7 @@
     <!-- Octave Spread moves the wave and never the Anchor, which holds the root
          on one rung by design -- so Range carries the wave mark. -->
     <div class="panel" id="variation">
-      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range</div></div>
+      <div class="phead"><div class="ptitle"><span class="hglyph" id="hg-rng"></span>Range<div id="s-sdir" aria-label="Jump Direction"></div></div></div>
       <div class="pbody"><div class="ctlrow">
         <div id="k-spread"></div><div id="k-roct"></div>
       </div></div>

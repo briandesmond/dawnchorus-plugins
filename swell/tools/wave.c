@@ -271,7 +271,7 @@ int main(int argc, char** argv){
     hz_run_steps(32, R);
     int nz = hz_distinct_keys(keys, 32);
     hz_checkf(keys[0] == lo0 && keys[nz-1] == hi0,
-              "Spread at zero throws nothing however wide the Range",
+              "Jumps at zero throws nothing however wide the Range",
               "span %d..%d, Normal was %d..%d", keys[0], keys[nz-1], lo0, hi0);
   }
 

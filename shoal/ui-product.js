@@ -46,8 +46,8 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
   {def:0,   lo:0,  hi:100},   /* 11 swing    */
   {def:0,   lo:0,  hi:100},   /* 12 humanize */
   {def:0,   lo:-1, hi:1  },   /* 13 drift    */
-  {def:2,   lo:0,  hi:5  },   /* 14 cycle    */
-  {def:50, lo:0, hi:100},  /* 15 flamtime -- was missing: every lane past the first read its ranges one slot late */
+  {def:2,   lo:0,  hi:4  },   /* 14 cycle    */
+  {def:29, lo:0, hi:100},  /* 15 flamtime (reads 25%) -- was missing: every lane past the first read its ranges one slot late */
   {def:0,  lo:0, hi:50},  /* 16 ghosts: % of the hits Accent left, 0..50 */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
@@ -63,7 +63,7 @@ const GLOBAL_SPEC = [
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
   {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
   {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
-  {def:15, lo:0, hi:15},         /* 7 randomize include: a bit per panel */
+  {def:15, lo:0, hi:31},         /* 7 randomize include: a bit per panel (bit 4 Motion, off by default) */
 ];
 
 const PARAMS = [];
@@ -93,7 +93,11 @@ const Shoal = {
   // Redraw them all: there are twelve, they are cheap, and which knob shows a
   // given parameter depends on the selected lane -- a lookup keyed by id would
   // have to be rebuilt on every selection.
-  onMod(id, amount){ modAmount.set(id, amount); drawKnobs(); },
+  onMod(id, amount){
+    if (amount) modAmount.set(id, amount); else modAmount.delete(id);
+    drawKnobs();
+    scheduleRender();          // the lanes show what will actually play
+  },
   onIndication(id, state){
     const c = document.querySelector('.ctl[data-param="' + id + '"]');
     if (c) c.classList.toggle("automated", state > 0);
@@ -201,7 +205,7 @@ function speedText(ix){
    Steps per grid column is the RECIPROCAL, which is what the drawing walks.
    Mirrors SPEED_TIME in types.h. */
 const SPEED_TIME = [2, 1, 0.5];
-const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 3.0, 4.0];
+const DRIFT_CYCLES = [0.25, 0.5, 1.0, 2.0, 4.0];   // no 3 loops (Brian, 2026-12-17)
 /* The note name lives in the number's tooltip only: hosts disagree on the
    octave (36 is C1 in Ableton/Logic/Bitwig, C2 in Reaper). */
 const NOTE_NAME = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
@@ -216,9 +220,9 @@ let lastDriftKey = "";
 function driftPhaseKey(step, loop){
   let key = "";
   for (let li = 0; li < LANES; li++){
-    const d = Math.round(state[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
-    const cyc = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
-    const LEN = Math.round(state[G.LENGTH]);
+    const d = Math.round(played[lp(li,LP.DRIFT)]); if (d === 0){ key += "."; continue; }
+    const cyc = Math.max(0, Math.min(4, Math.round(played[lp(li,LP.CYCLE)])));
+    const LEN = Math.round(played[G.LENGTH]);
     const perStep = Math.max(1, Math.round(DRIFT_CYCLES[cyc] * LEN));   /* a loop is Length steps */
     /* On the main grid, like engine.cpp: every lane turns together. */
     key += Math.floor((Math.max(0, loop) * LEN + Math.max(0, step)) / perStep) + ",";
@@ -262,14 +266,58 @@ function toggleSolo(lane, additive){
 }
 
 /* ===== Widgets ===== */
+/* Right-click a control for the HOST's menu on its parameter (automation,
+   modulation, controller mapping), as Swell does (Brian, 2026-12-16). Our
+   own choices are on the lane's menu (laneMenu, below). */
+function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m)); }
+
+/* Right-click a lane, anywhere but its controls, for our own menu (Brian,
+   2026-12-17: the host's menu for controls, ours for the lane). A lane's
+   PATTERN is everything but its Note (the kit), Mute and Solo (the mix):
+   that is what Copy, Paste, Swap and Reset move. rnd is the dice, set up
+   further down; its walk and undo serve Randomize Lane and Vary Lane. */
+let rnd = null, laneClip = null;
+const PATTERN = Object.values(LP).filter(w => w !== LP.NOTE && w !== LP.MUTE && w !== LP.SOLO);
+const patternOf = li => PATTERN.map(w => state[lp(li, w)]);
+function setPattern(li, vals){
+  PATTERN.forEach((w, j) => { const id = lp(li, w); gesture(id, () => setValue(id, vals[j])); });
+}
+function laneMenu(li){
+  const n = "Lane " + (li + 1);
+  const others = [...Array(LANES).keys()].filter(i => i !== li);
+  return [
+    { title: "Randomize Lane", pick: () => rnd && rnd.pressIds("full", PATTERN.map(w => lp(li, w))),
+      tip: "The dice for this lane only, as Include allows. Undo is in the dice menu" },
+    { title: "Vary Lane", pick: () => rnd && rnd.pressIds("vary", PATTERN.map(w => lp(li, w))),
+      tip: "Nudge this lane's knobs a little" },
+    "-",
+    { title: "Copy Lane", pick: () => { laneClip = patternOf(li); },
+      tip: "This lane's settings: everything but its note, Mute and Solo" },
+    { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
+    // Copies too, so Paste Lane afterwards does what the name says.
+    // Named by Brian, 2026-12-17.
+    { title: "Use Across All Lanes", pick: () => {
+        const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
+      tip: "Give every lane this lane's settings. Notes, Mute and Solo stay" },
+    // Each lane by number and its note, the lane's name in the strip (later
+    // a drum name too, if rows get named; Brian, 2026-12-17).
+    { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1) + " (" + Math.round(state[lp(i, LP.NOTE)]) + ")", pick: () => {
+        const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
+    "-",
+    { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
+      tip: n + " back to its default settings. Its note stays" },
+  ];
+}
+
 function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
   opts.forEach((o, k) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = o; b.dataset.label = o;
+    b.type = "button"; b.textContent = o;
     b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
     seg.appendChild(b);
   });
+  hostMenu(seg, id);            // the gaps between the buttons count too
   host.appendChild(seg);
   const paint = v => [...seg.children].forEach((c, j) =>
       c.setAttribute("aria-pressed", String(j === Math.round(v))));
@@ -301,6 +349,17 @@ const knobs = [];
    colour. An outer ring read as a second quantity when it is the same
    quantity being moved. */
 const modAmount = new Map();
+/* What the ENGINE plays: the set value plus whatever the host is modulating
+   it by, clamped to the range (engine.cpp does the same). The knobs keep
+   drawing the set value, with the modulation as an arc; the grid draws this,
+   so a modulated Hits or Shift shows on the lanes as it plays (2026-12-16). */
+function effective(id){
+  const m = modAmount.get(id);
+  if (!m) return state[id];      // unmodulated: exactly the set value, as before
+  const p = PARAMS[id];
+  return Math.max(p.min, Math.min(p.max, state[id] + m));
+}
+const played = new Proxy(state, { get: (_, id) => effective(Number(id)) });
 // Section locks. When a section is locked, a knob write on the selected lane
 // is repeated on every other lane, so one drag gives the whole kit the same
 // swing. Only Feel today; the mechanism is generic on purpose.
@@ -368,6 +427,7 @@ function makeKnob(host, label, which, tint, fmt, inert){
 
   let dragging = false, y0 = 0, v0 = 0;
   // Double-click puts the knob back to its default, as one undo step.
+  hostMenu(svg, pid);
   svg.addEventListener("dblclick", e => {
     const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
   });
@@ -474,7 +534,8 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Amount", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
+// Flams (was Amount; Brian, 2026-12-17): a share of hits, like Accents.
+makeKnob(document.getElementById("c-flam"), "Flams", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
          () => selCounts().playing === 0);
 /* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
    Mirrors parameters.cpp. */
@@ -488,11 +549,11 @@ makeKnob(document.getElementById("c-feel"), "Humanize", {lane: LP.HUMANIZE, link
 /* Motion, as in Swell. Drift is a DIRECTION -- the figure travels and keeps
    travelling -- and Cycle is how much pattern passes between each one-step
    move. Never a number: "+1" and "-1" say nothing about what they do. */
-const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","3 loops","4 loops"];
+const DRIFT_CYCLE_TEXT = ["1/4 loop","1/2 loop","1 loop","2 loops","4 loops"];
 makeKnob(document.getElementById("c-motion"), "Rotate", {lane: LP.DRIFT, link: "motion"}, ACC,
          v => Math.round(v) < 0 ? "Back" : Math.round(v) > 0 ? "Forward" : "Off");
 makeKnob(document.getElementById("c-motion"), "Cycle", {lane: LP.CYCLE, link: "motion"}, ACC,
-         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(5, Math.round(v)))],
+         v => DRIFT_CYCLE_TEXT[Math.max(0, Math.min(4, Math.round(v)))],
          () => Math.round(state[lp(sel,LP.DRIFT)]) === 0);
 
 /* Dragging a value that lives inside the lane grid.
@@ -623,7 +684,7 @@ sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
    an accent adds 30 (100..120, short of 127 with Random's swing), a ghost is
    35% (25..32, quiet but there), and Random (0..30%, up to +/-13) never
    swings a plain hit as far as a ghost. */
-const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Feel", 3]];
+const RAND_GROUPS = [["Steps", 0], ["Dynamics", 1], ["Flam", 2], ["Motion", 4], ["Feel", 3]];   // Motion: bit 4, added last
 /* Kick, Rim, Snare, Clap, Closed HH, Low Tom, Open HH, Ride: the rows, not
    the drums -- a MIDI Preset that remaps a lane keeps the row's range. */
 const RAND_HITS = [[0.12, 0.30], [0.06, 0.30], [0.06, 0.25], [0.06, 0.25],
@@ -663,6 +724,14 @@ for (let L = 0; L < LANES; L++){
       map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
     { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
 }
+/* Motion, per lane (Brian, 2026-12-17), with the dice and Randomize Lane.
+   Pushed after Swing below, so the walk so far is unchanged. */
+const RAND_MOTION = [];
+for (let L = 0; L < LANES; L++){
+  RAND_MOTION.push(
+    { id: lp(L, LP.DRIFT), group: "Motion", weights: Seabed.RAND_ROTATE },
+    { id: lp(L, LP.CYCLE), group: "Motion", weights: Seabed.RAND_CYCLE });
+}
 /* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
    value, and the other half play straight (Brian, 2026-12-15): one feel
    against a straight one reads as a groove, eight swings as a mess. Which
@@ -679,7 +748,8 @@ RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
   for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
   return out;
 } });
-Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
+RAND_DIMS.push(...RAND_MOTION);
+rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
@@ -708,6 +778,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
   h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   h.tabIndex = 0; h.setAttribute("role","slider");
   h.setAttribute("aria-label","Sequence length");
+  hostMenu(h, G.LENGTH);
   host.appendChild(h);
 
   let drag = false;
@@ -756,6 +827,10 @@ function buildLanes(){
     const lane = document.createElement("div");
     lane.className = "lane sb-click";   // a click selects it (seabed's cursor and hover contract)
     lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
+    Seabed.pointMenu(lane, m => Shoal.send(m), () => {
+      if (sel !== li){ sel = li; paint(); }          // the menu is about this lane: show it
+      return laneMenu(li);
+    });
 
     const nm = document.createElement("div"); nm.className = "lname";
     const mk = (text, which, label) => {
@@ -770,6 +845,7 @@ function buildLanes(){
         const id = lp(li, which);
         gesture(id, () => setValue(id, state[id] > 0.5 ? 0 : 1));
       });
+      hostMenu(b, lp(li, which));
       return b;
     };
     const bM = mk("M", LP.MUTE, "Mute"), bS = mk("S", LP.SOLO, "Solo");
@@ -808,6 +884,7 @@ function buildLanes(){
       el.className = cls;
       el.setAttribute("aria-label", "Lane " + (li + 1) + " " + label);
       makeDrag(el, lp(li, which), perUnit, li);
+      hostMenu(el, lp(li, which));
       return el;
     };
     const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
@@ -823,26 +900,26 @@ function buildLanes(){
 /* Everything one lane needs to decide what it draws and what it plays. Kept in
    one place so the page and engine.cpp can be read side by side. */
 function laneFigure(li){
-  const LEN     = Math.round(state[G.LENGTH]);
-  const hits    = Math.round(state[lp(li,LP.HITS)]);
-  const mutes   = Math.round(state[lp(li,LP.MUTES)]);
-  const rotate  = Math.round(state[lp(li,LP.ROTATE)]);
-  const repeats = Math.round(state[lp(li,LP.REPEATS)]);
-  const flamTime= state[lp(li,LP.FLAMTIME)];
-  const accent  = Math.round(state[lp(li,LP.ACCENT)]);
-  const ghosts  = Math.round(state[lp(li,LP.GHOSTS)]);
-  const rateIx  = Math.round(state[lp(li,LP.SPEED)]);
+  const LEN     = Math.round(played[G.LENGTH]);
+  const hits    = Math.round(played[lp(li,LP.HITS)]);
+  const mutes   = Math.round(played[lp(li,LP.MUTES)]);
+  const rotate  = Math.round(played[lp(li,LP.ROTATE)]);
+  const repeats = Math.round(played[lp(li,LP.REPEATS)]);
+  const flamTime= played[lp(li,LP.FLAMTIME)];
+  const accent  = Math.round(played[lp(li,LP.ACCENT)]);
+  const ghosts  = Math.round(played[lp(li,LP.GHOSTS)]);
+  const rateIx  = Math.round(played[lp(li,LP.SPEED)]);
   const mult    = SPEED_TIME[rateIx] || 1;   /* how much TIME a lane step takes */
   const adv     = 1;                      /* one lane step per column, at any Speed */
-  const randVel = state[lp(li,LP.RANDVEL)];
-  const swing   = state[lp(li,LP.SWING)];
-  const humanize= state[lp(li,LP.HUMANIZE)];
-  const drift   = Math.round(state[lp(li,LP.DRIFT)]);
-  const cycle   = Math.max(0, Math.min(5, Math.round(state[lp(li,LP.CYCLE)])));
+  const randVel = played[lp(li,LP.RANDVEL)];
+  const swing   = played[lp(li,LP.SWING)];
+  const humanize= played[lp(li,LP.HUMANIZE)];
+  const drift   = Math.round(played[lp(li,LP.DRIFT)]);
+  const cycle   = Math.max(0, Math.min(4, Math.round(played[lp(li,LP.CYCLE)])));
   const fig     = euclid(hits, 32);
   const k       = fig.reduce((a,b) => a + (b ? 1 : 0), 0);
   return {LEN, hits, mutes, rotate, repeats, flamTime, accent, rateIx, mult, adv,
-          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, state, li)};
+          swing, humanize, drift, cycle, fig, k, ghosts, randVel, ...laneCounts(k, played, li)};
 }
 
 /* Mutes, Accent, Ghosts and Flam are percents of the hits each can take;
@@ -864,7 +941,7 @@ function selCounts(){
 }
 
 function paint(){
-  const LEN = Math.round(state[G.LENGTH]);
+  const LEN = Math.round(played[G.LENGTH]);
   const colW = 100 / COLS;
   /* How far right a note may start and still land inside the track. Swing and
      Humanize push a note right by up to half a column; on the LAST column that
@@ -975,7 +1052,7 @@ function paint(){
           if (flam && !isMuted) cls += " flam";   // a muted hit shows no flam, as no accent or ghost
           n.className = cls;
           n.dataset.p = pos;
-          const baseVel = Math.round(state[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
+          const baseVel = Math.round(played[lp(li,LP.VELOCITY)]);   // not `base`: that is the square's x
           /* Unclamped until after Random, as engine.cpp: a loud lane's accent
              is 127 only once Random has had its say. */
           let vel = hard ? baseVel + 30 : ghost ? Math.max(1, Math.round(baseVel * 0.35)) : baseVel;

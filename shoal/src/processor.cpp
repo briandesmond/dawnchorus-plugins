@@ -61,8 +61,19 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   // and clap-validator rightly fails a parameter that does not survive a save
   // and reload.
   const bool appearance = (index == globalId(Global::APPEARANCE));
-  info->flags = (appearance ? CLAP_PARAM_IS_READONLY : CLAP_PARAM_IS_AUTOMATABLE)
+  // Modulatable too (2026-12-16), as in Swell: the engine already takes the
+  // host's modulation offsets, and without the flag Bitwig will not let a
+  // modulator reach Shoal at all.
+  info->flags = (appearance ? CLAP_PARAM_IS_READONLY
+                            : (CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE))
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
+  // A lane's Note is a kit mapping, set by hand or by the MIDI Preset menu, not
+  // a performance move: a bumped encoder or a stray automation lane would
+  // re-map a drum mid-song. Still a parameter, still saved; a host can still
+  // show and set it, it just does not offer to automate it.
+  if (index >= GLOBAL_COUNT &&
+      (index - GLOBAL_COUNT) % LANE_PARAMS == static_cast<uint32_t>(LaneParam::NOTE))
+    info->flags &= ~(CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE);
   // And hidden: the light theme was removed (2026-12-09), so the window is
   // always dark. The parameter stays so ids and saved preferences hold.
   if (appearance) info->flags |= CLAP_PARAM_IS_HIDDEN;
@@ -420,7 +431,7 @@ static bool preset_provider_init(const clap_preset_discovery_provider* provider)
   if (!indexer || !indexer->declare_location) return false;
   if (indexer->declare_filetype) {
     clap_preset_discovery_filetype_t ft; memset(&ft, 0, sizeof ft);
-    ft.name = "Shoal preset"; ft.description = "A Shoal kit pattern"; ft.file_extension = Presets::fileExtension();
+    ft.name = "Shoal preset"; ft.description = "A Shoal sequence"; ft.file_extension = Presets::fileExtension();
     indexer->declare_filetype(indexer, &ft);
   }
   auto declare = [&](const char* path, uint32_t flags, const char* name) {

@@ -102,6 +102,20 @@ using Shoal::ParameterManager;
   // The messages that are about the window or the person rather than a
   // parameter, so they carry no parameter id and are answered before one is
   // required.
+  // Copy Sequence / Paste Sequence from the dice menu: the sequence as preset
+  // text on the clipboard, to share in a message (seabed/sequencetext.h).
+  if ([type isEqualToString:@"copySequence"]) {
+    const std::string t = self.owner->sequenceText();
+    NSPasteboard* pb = [NSPasteboard generalPasteboard];
+    [pb clearContents];
+    [pb setString:[NSString stringWithUTF8String:t.c_str()] forType:NSPasteboardTypeString];
+    return;
+  }
+  if ([type isEqualToString:@"pasteSequence"]) {
+    NSString* t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
+    if (t != nil) self.owner->pasteSequenceText(t.UTF8String);
+    return;
+  }
   if ([type isEqualToString:@"resize"]) {
     NSNumber* s = d[@"scale"];
     if ([s isKindOfClass:[NSNumber class]]) self.owner->uiRequestScale(s.doubleValue);
@@ -132,6 +146,10 @@ using Shoal::ParameterManager;
     self.owner->uiGesture(id, true);
   } else if ([type isEqualToString:@"gestureEnd"]) {
     self.owner->uiGesture(id, false);
+  } else if ([type isEqualToString:@"contextmenu"]) {
+    NSNumber* x = d[@"x"]; NSNumber* y = d[@"y"];
+    if ([x isKindOfClass:[NSNumber class]] && [y isKindOfClass:[NSNumber class]])
+      self.owner->uiContextMenu(id, x.intValue, y.intValue);
   }
 }
 @end

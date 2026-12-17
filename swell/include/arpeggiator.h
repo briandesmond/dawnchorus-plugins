@@ -28,7 +28,8 @@ public:
   // length / velocity / timing / octave, each 0..1.
   // octaveRange is 0, 1 or 2 -- how far Octave Spread is allowed to throw.
   void updateRandomParams(float len, float vel, float humanize,
-                          float octave, int octaveRange, bool rerollPerLoop);
+                          float octave, int octaveRange, bool rerollPerLoop,
+                          bool spreadBothWays = false);
 
   // Where the sequencer is right now, for the UI playhead. -1 when idle.
   // The step that last SOUNDED. currentStep has already advanced past it by
@@ -108,11 +109,12 @@ private:
   float movementMutes = 0.0f;   // Euclidean, not a chance -- see movement.cpp
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
+  bool  spreadBothWays = false;   // Spread Direction: false Up, true Up + Down
   int   waveDrift = 0, waveCycle = 3;
   int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
   int   anchorShift = 0;             // Shift for the Anchor row
   int   chanceSeed = 0;
-  static const double DRIFT_CYCLES[6];
+  static const double DRIFT_CYCLES[5];
 
   int currentStep;
   int32_t nextNoteId;

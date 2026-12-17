@@ -11,6 +11,7 @@
 #include <atomic>
 #include <mutex>
 #include <vector>
+#include <string>
 
 namespace Arpeggio {
 
@@ -89,6 +90,9 @@ public:
   bool loadPresetByKey(const char* loadKey);
   // Loads a preset file from disk, by path.
   bool loadPresetFile(const char* path);
+  // Copy Sequence / Paste Sequence in the dice menu (seabed/sequencetext.h).
+  std::string sequenceText() const;
+  bool pasteSequenceText(const char* text);
 
   ChordState& getArpeggiatorChordState() { return arpeggiator.getChordState(); }
 

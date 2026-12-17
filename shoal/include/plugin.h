@@ -7,6 +7,7 @@
 #include <array>
 #include <mutex>
 #include <vector>
+#include <string>
 #include <clap/clap.h>
 
 namespace Shoal {
@@ -44,6 +45,9 @@ public:
   // the host its values moved. Main thread, like state loads.
   bool loadPresetByKey(const char* loadKey);
   bool loadPresetFile(const char* path);
+  // Copy Sequence / Paste Sequence in the dice menu (seabed/sequencetext.h).
+  std::string sequenceText() const;
+  bool pasteSequenceText(const char* text);
   void notifyHostParamValues();
   // Tell the host to re-read what the parameters ARE, not just their values.
   // A host caches name, range and flags; when a range changes between builds
@@ -75,6 +79,9 @@ public:
   bool contextMenuPopulate(const clap_context_menu_target_t* target,
                            const clap_context_menu_builder_t* builder) const;
   bool contextMenuPerform(const clap_context_menu_target_t* target, clap_id action);
+  // A control was right-clicked in the editor: ask the HOST for its own menu
+  // on that parameter (automation, modulation, controller mapping).
+  void uiContextMenu(uint32_t paramId, int32_t x, int32_t y);
 
   void uiParamIndication(uint32_t id, uint32_t automationState) {
     if (id < ParameterManager::TOTAL_PARAMS)

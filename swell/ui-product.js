@@ -13,10 +13,11 @@ const P = {
   WAVE_DRIFT:20, WAVE_CYCLE:21, SEED:22, REROLL_PER_LOOP:23,
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
-  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33
+  RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
+  SPREAD_DIR:34
 };
 const PARAMS = [
-  {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
+  {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
   {id:1, name:"Anchor On",    def:1,   min:0,        max:1,   step:true},
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
   {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
@@ -26,7 +27,7 @@ const PARAMS = [
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
   {id:8, name:"Random",       def:0,   min:0,        max:1,   step:false},
   {id:9, name:"Range",        def:0,   min:0,        max:2,   step:true},
-  {id:10,name:"Spread",       def:0,   min:0,        max:1,   step:false},
+  {id:10,name:"Jumps",        def:0,   min:0,        max:1,   step:false},
   {id:11,name:"Humanize",     def:0,   min:0,        max:1,   step:false},
   {id:12,name:"Mutes",        def:0,   min:0,        max:0.5, step:false},
   {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
@@ -37,21 +38,22 @@ const PARAMS = [
   {id:18,name:"Sync to Song", def:1,   min:0,        max:1,   step:true},
   {id:19,name:"MTS-ESP",      def:1,   min:0,        max:1,   step:true},
   {id:20,name:"Rotate",       def:0,   min:-1,       max:1,   step:true},
-  {id:21,name:"Cycle",        def:3,   min:0,        max:5,   step:true},
+  {id:21,name:"Cycle",        def:3,   min:0,        max:4,   step:true},
   {id:22,name:"Random Seed",  def:0,   min:0,        max:7,   step:true},
   {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
   {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
   {id:25,name:"Wave Octave",  def:0,   min:0,        max:1,   step:true},
   {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true},
-  {id:27,name:"Shift High",   def:0,   min:-16,      max:16,  step:true},
-  {id:28,name:"Shift Mid",    def:0,   min:-16,      max:16,  step:true},
-  {id:29,name:"Shift Low",    def:0,   min:-16,      max:16,  step:true},
+  {id:27,name:"High Shift",   def:0,   min:-16,      max:16,  step:true},
+  {id:28,name:"Mid Shift",    def:0,   min:-16,      max:16,  step:true},
+  {id:29,name:"Low Shift",    def:0,   min:-16,      max:16,  step:true},
   {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
-  {id:33,name:"Randomize Include",def:63, min:0, max:63,       step:true}
+  {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
+  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true}
 ];
-const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 3, 4];
+const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
 const DIV_NAMES   = ["Straight","Triplet","Dotted"];
 const RATE_STEPS  = [1,.5,.25,.125,.0625,.03125,.015625];
@@ -91,7 +93,8 @@ const Swell = {
 const modAmount = new Map();
 const modRedraw = new Map();
 // Base plus whatever the host is modulating it by -- what the ENGINE plays, and
-// so what the graph must draw.
+// so what the graph must draw. Every musical value the graph reads goes
+// through this (2026-12-16; it used to be only Steps, Hits, Mutes and Shift).
 
 function effective(id){
   return Math.max(PARAMS[id].min,
@@ -146,6 +149,7 @@ function fmt(id, v){
   if (PCT.has(id))    return Math.round(v * 100) + "%";
   // Spread: the share of the notes thrown; full is half of them.
   if (id === P.RAND_OCTAVE) return Math.round(v * 50) + "%";
+  if (id === P.SPREAD_DIR) return v > 0.5 ? "Up + Down" : "Up";
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
     case P.DIVISION:   return DIV_NAMES[Math.round(v)];
@@ -162,7 +166,7 @@ function fmt(id, v){
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
     // the Length handle's business and must not change what Cycle means.
     case P.WAVE_CYCLE: return ["1/4 loop", "1/2 loop", "1 loop",
-      "2 loops", "3 loops", "4 loops"][Math.round(v)];
+      "2 loops", "4 loops"][Math.round(v)];
     case P.RATE:       return "1/" + Math.round(1 / v);
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
     case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";
@@ -222,8 +226,8 @@ const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf 
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
-  const pat = ANCHOR[state[P.ANCHOR_PATTERN]];
-  const shp = SHAPES[state[P.MOVEMENT_SHAPE]];
+  const pat = ANCHOR[effective(P.ANCHOR_PATTERN)];
+  const shp = SHAPES[effective(P.MOVEMENT_SHAPE)];
   const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
   // Rotate's walk moves the Waves; each row's Shift moves that row on from
   // there. renderSequence() re-runs whenever the loop counter changes, so the
@@ -237,7 +241,7 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  const anchorOn = state[P.ANCHOR_ON] > .5, moveOn = state[P.MOVEMENT_ON] > .5;
+  const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
   // with the 32-step span, so the eight land on eight different rotations.
@@ -250,14 +254,15 @@ function buildSequence(){
   const phase = variant * 5;
   const mutes = effective(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
-  const rOct = state[P.RAND_OCTAVE], oRange = Math.round(state[P.SPREAD]);
+  const rOct = effective(P.RAND_OCTAVE), oRange = Math.round(effective(P.SPREAD));
+  const bothWays = effective(P.SPREAD_DIR) > 0.5;   // Spread Direction: Up + Down
   const ev = [];
 
   // Mirrors the per-note chance in Arpeggiator::stepSequencer, using the same
   // Weyl streams, so the picture is a true sample of what sounds.
-  const baseVel = Math.max(1, Math.min(127, state[P.VELOCITY]));
-  const rVel = state[P.RAND_VELOCITY], rLen = state[P.RAND_LENGTH];
-  const rTim = state[P.HUMANIZE], swing = state[P.SHUFFLE] * 0.5;   // 100% = half a step, as Shoal
+  const baseVel = Math.max(1, Math.min(127, effective(P.VELOCITY)));
+  const rVel = effective(P.RAND_VELOCITY), rLen = effective(P.RAND_LENGTH);
+  const rTim = effective(P.HUMANIZE), swing = effective(P.SHUFFLE) * 0.5;   // 100% = half a step, as Shoal
 
 
   // Run the full 32 columns: the steps past the length are the loop
@@ -302,7 +307,7 @@ function buildSequence(){
         const place = nestedPlace(rank + phase, SPAN);
         if (place < m){
           const band = (oRange >= 2 && Math.floor(place / 2) % 2 === 1) ? 2 : 1;
-          jump = place % 2 === 0 ? band : -band;
+          jump = (!bothWays || place % 2 === 0) ? band : -band;
         }
       }
     }
@@ -829,7 +834,7 @@ handle.setAttribute("aria-label", "Length");
 // makeKnob, which is why it was the only slider left without it.
 handle.setAttribute("aria-valuemin", PARAMS[P.STEPS].min);
 handle.setAttribute("aria-valuemax", PARAMS[P.STEPS].max);
-handle.title = "Drag to set the pattern length";
+handle.title = "Drag to set the Sequence Length";
 hostMenu(handle, P.STEPS);       // the length handle is Sequence Length
 handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
 
@@ -1015,14 +1020,8 @@ function makeMini(host, id, label){
    hand, which left the segmented buttons out, and the segmented buttons are how
    Rate, Division and every setting in the gear menu are operated. A control
    being small or living in a menu does not make it less of a parameter. */
-function hostMenu(el, id){
-  el.addEventListener("contextmenu", e => {
-    e.preventDefault();
-    e.stopPropagation();
-    Swell.send({ type: "contextmenu", id,
-                  x: Math.round(e.clientX), y: Math.round(e.clientY) });
-  });
-}
+// The shared helper (seabed core.js): every control opens the host's menu.
+function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Swell.send(m)); }
 
 function makeSeg(host, id, labels, values){
   const box = document.createElement("div"); box.className = "seg";
@@ -1030,7 +1029,7 @@ function makeSeg(host, id, labels, values){
   hostMenu(box, id);            // the gaps between the buttons count too
   const btns = labels.map((L, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = L; b.dataset.label = L;
+    b.type = "button"; b.textContent = L;
     b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
     hostMenu(b, id);
     box.appendChild(b); return b;
@@ -1423,12 +1422,59 @@ makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(
 makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--both)");
 
 makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--move)");
-makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--move)");
+// Jumps (was Spread; Brian, 2026-12-17): the share of notes thrown, like
+// Mutes is the share rested. How far is Octaves.
+makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Jumps",    "var(--move)");
 // Spread has no range to throw into while Octaves reads Normal.
 (function(){
   const cell = document.getElementById("k-roct").querySelector(".ctl");
   const mark = v => cell.classList.toggle("inert", Math.round(v) === 0);
   mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
+})();
+
+// Spread Direction, in the Range header (Brian, 2026-12-16): a two-way pill,
+// Up + Down on the left, Up on the right. The chosen side is drawn like a
+// selected Waves bank button: Waves blue outline and icon.
+makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"], [1, 0]);
+(function(){
+  // Filled triangles (Brian, 2026-12-16, after trying arrows, chevrons and
+  // signs): solid shapes stay crisp at 8px where thin strokes blur.
+  // Both marks are centred on the 12-unit box.
+  const ICONS = ['<path d="M6 1.6 8.8 5.2H3.2zM6 10.4 8.8 6.8H3.2z"/>',
+                 '<path d="M6 3.6 8.8 7.8H3.2z"/>'];
+  document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
+    const label = btn.dataset.label;
+    btn.title = label; btn.setAttribute("aria-label", label);
+    btn.innerHTML = '<svg viewBox="0 0 12 12" fill="currentColor" '
+      + 'aria-hidden="true">' + ICONS[i] + '</svg>';
+  });
+  // Like Spread: nothing to throw while Octaves reads 0.
+  const box = document.querySelector("#s-sdir .seg");
+  const mark = v => box.classList.toggle("inert", Math.round(v) === 0);
+  mark(state[P.SPREAD]); onChange(P.SPREAD, mark);
+  // Up sits right over the Spread knob: centre the right half on the knob
+  // below it (Brian, 2026-12-16). Measured, since the panel's width follows
+  // the window; the ratio undoes any zoom on the page.
+  const host = document.getElementById("s-sdir");
+  const align = () => {
+    // The mark, not its half: the mark sits .5px off the half's centre
+    // (optical centring, see the CSS), and the mark is what reads as aligned.
+    const btn = host.querySelector(".seg button:last-child");
+    const up = btn && btn.querySelector("svg");
+    const knob = document.querySelector("#k-roct .knob");
+    if (!up || !knob || !btn.offsetWidth) return;
+    const a = up.getBoundingClientRect(), b = knob.getBoundingClientRect();
+    const z = btn.getBoundingClientRect().width / btn.offsetWidth || 1;
+    const cur = parseFloat(host.style.marginRight) || 0;
+    const d = ((a.left + a.width / 2) - (b.left + b.width / 2)) / z;
+    if (Math.abs(d) > 0.01) host.style.marginRight = (cur + d) + "px";
+  };
+  // Re-measured whenever the panel or the knob row changes size (window
+  // fit, fonts arriving), not just once: the first layout is not the last.
+  const ro = new ResizeObserver(() => requestAnimationFrame(align));
+  ro.observe(document.getElementById("variation"));
+  ro.observe(document.querySelector("#k-roct").parentElement);
+  requestAnimationFrame(align);
 })();
 
 makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(--move)");
@@ -1513,14 +1559,14 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   Anchor On and Waves On, and every setting. Shift
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
 /* Shift and Swing tables are seabed's, shared with Shoal. */
 const { RAND_SHIFT, RAND_SWING } = Seabed;
 const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
-                     ["Range", 4], ["Feel", 5]];
+                     ["Range", 4], ["Motion", 6], ["Feel", 5]];   // Motion: bit 6, added last
 const RAND_DIMS = [
   { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
   { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
@@ -1541,8 +1587,20 @@ const RAND_DIMS = [
   { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+  // Motion (Brian, 2026-12-17), with the dice and Randomize Waves.
+  // Appended, so the walk above is unchanged.
+  { id: P.WAVE_DRIFT,     group: "Motion", weights: Seabed.RAND_ROTATE },
+  { id: P.WAVE_CYCLE,     group: "Motion", weights: Seabed.RAND_CYCLE },
 ];
-Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+/* Right-click the graph, anywhere but its controls, for our own menu, as a
+   Shoal lane has (Brian, 2026-12-17). A voice here is what a lane is
+   there. Waves takes the blue panels with it (Steps, Range: Waves-only, see
+   the knob colour rule); Anchor is its pattern and Shift. No Vary Anchor:
+   neither of those has a "near" (a pattern table, a step), so Vary would
+   leave it unchanged. */
+const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
+const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
+const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],
@@ -1550,6 +1608,20 @@ Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
     const id = Number(k); gesture(id, () => setValue(id, vals[k]));
   }),
 });
+
+Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
+  { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
+    tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion, as Include allows. Undo is in the dice menu" },
+  { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
+    tip: "Nudge Hits, Mutes and Jumps a little" },
+  "-",
+  { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
+    tip: "The dice for Anchor only: which Anchor, and its Shift, as Include allows. Undo is in the dice menu" },
+  "-",
+  { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
+      gesture(id, () => setValue(id, PARAMS[id].def))),
+    tip: "Every voice back to its defaults: Anchor, Wave, Shifts, Steps, Range and Motion" },
+]);
 
 buildPickers();
 

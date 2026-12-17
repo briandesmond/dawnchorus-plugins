@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 #include "parameters.h"
 #include <cstddef>
@@ -28,6 +29,10 @@ struct Presets {
   // Reads a preset file. `name`/`description` are filled from its header, and
   // `values` from its body -- either may be null if the caller wants only the
   // other. Returns false if the file is missing or not one of ours.
+  // Copy Sequence (Brian, 2026-12-16): the current values as preset-file text,
+  // to share in a message and paste back with readFile. Musical parameters
+  // only, like a preset.
+  static std::string sequenceText(const double* values, size_t count);
   static bool readFile(const char* path, char* name, size_t nameSize,
                        char* description, size_t descSize,
                        double* values, size_t count);

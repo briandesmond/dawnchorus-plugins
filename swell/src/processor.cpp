@@ -569,7 +569,7 @@ static bool preset_provider_init(const clap_preset_discovery_provider* provider)
     clap_preset_discovery_filetype_t ft;
     memset(&ft, 0, sizeof(ft));
     ft.name           = "Swell preset";
-    ft.description    = "A Swell pattern";
+    ft.description    = "A Swell sequence";
     ft.file_extension = Presets::fileExtension();
     indexer->declare_filetype(indexer, &ft);
   }
