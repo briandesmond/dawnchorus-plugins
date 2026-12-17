@@ -1844,6 +1844,12 @@ const Seabed = (() => {
        Brian 2026-12-17). The next point of the same walk, every group
        included, applied to those ids only; counted and undoable like any
        other press. */
+    /* Some panels alone, whatever Include says (Swell's graph menu:
+       Randomize Waves, Vary Waves, Randomize Anchor; Brian 2026-12-17). */
+    function pressGroups(mode, names){
+      const want = new Set(names);
+      return pressIds(mode, p.dims.filter(d => want.has(d.group) && d.id !== undefined).map(d => d.id));
+    }
     function pressIds(mode, ids){
       const want = new Set(ids.map(Number));
       let seed = Math.round(p.get(p.ids.seed));
@@ -1875,7 +1881,7 @@ const Seabed = (() => {
       e.preventDefault();
       if (!e.ctrlKey) press("full");
     });
-    if (!p.menu) return { press, back, pressIds, undoDepth: () => undo.length };
+    if (!p.menu) return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
@@ -1892,7 +1898,7 @@ const Seabed = (() => {
         ...patchItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
-    return { press, back, pressIds, undoDepth: () => undo.length };
+    return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
   }
 
   /* A control's right-click: the HOST's menu for its parameter (automation,
@@ -2315,7 +2321,9 @@ function laneMenu(li){
     { title: "Copy Lane", pick: () => { laneClip = patternOf(li); },
       tip: "This lane's pattern: everything but its note, Mute and Solo" },
     { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
-    { title: "Copy to All Lanes", pick: () => { const v = patternOf(li); others.forEach(i => setPattern(i, v)); },
+    // Copies too, so Paste Lane afterwards does what the name says.
+    { title: "Copy and Paste to All Lanes", pick: () => {
+        const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
       tip: "Give every lane this lane's pattern. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
     // a drum name too, if rows get named; Brian, 2026-12-17).

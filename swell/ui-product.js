@@ -1586,7 +1586,15 @@ const RAND_DIMS = [
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
 ];
-Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
+/* Right-click the graph, anywhere but its controls, for our own menu, as a
+   Shoal lane has (Brian, 2026-12-17). A voice here is what a lane is
+   there. Waves takes the blue panels with it (Steps, Range: Waves-only, see
+   the knob colour rule); Anchor is its pattern and Shift. No Vary Anchor:
+   neither of those has a "near" (a pattern table, a step), so Vary would
+   leave it unchanged. */
+const WAVES_GROUPS = ["Waves", "Steps", "Range"], ANCHOR_GROUPS = ["Anchor"];
+const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
+const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],
@@ -1594,6 +1602,20 @@ Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
     const id = Number(k); gesture(id, () => setValue(id, vals[k]));
   }),
 });
+
+Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
+  { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
+    tip: "The dice for Waves only: its wave, Shifts, Steps and Range. Undo is in the dice menu" },
+  { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
+    tip: "Nudge Hits, Mutes and Spread a little" },
+  "-",
+  { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
+    tip: "The dice for Anchor only: its pattern and Shift. Undo is in the dice menu" },
+  "-",
+  { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
+      gesture(id, () => setValue(id, PARAMS[id].def))),
+    tip: "Both voices back to their defaults: patterns, Shifts, Steps and Range" },
+]);
 
 buildPickers();
 

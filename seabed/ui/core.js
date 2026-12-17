@@ -877,6 +877,12 @@ const Seabed = (() => {
        Brian 2026-12-17). The next point of the same walk, every group
        included, applied to those ids only; counted and undoable like any
        other press. */
+    /* Some panels alone, whatever Include says (Swell's graph menu:
+       Randomize Waves, Vary Waves, Randomize Anchor; Brian 2026-12-17). */
+    function pressGroups(mode, names){
+      const want = new Set(names);
+      return pressIds(mode, p.dims.filter(d => want.has(d.group) && d.id !== undefined).map(d => d.id));
+    }
     function pressIds(mode, ids){
       const want = new Set(ids.map(Number));
       let seed = Math.round(p.get(p.ids.seed));
@@ -908,7 +914,7 @@ const Seabed = (() => {
       e.preventDefault();
       if (!e.ctrlKey) press("full");
     });
-    if (!p.menu) return { press, back, pressIds, undoDepth: () => undo.length };
+    if (!p.menu) return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
     settingsMenu(button, send, () => {
       const mask = Math.round(p.get(p.ids.include));
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
@@ -925,7 +931,7 @@ const Seabed = (() => {
         ...patchItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
-    return { press, back, pressIds, undoDepth: () => undo.length };
+    return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
   }
 
   /* A control's right-click: the HOST's menu for its parameter (automation,

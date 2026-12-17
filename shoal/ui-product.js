@@ -294,7 +294,9 @@ function laneMenu(li){
     { title: "Copy Lane", pick: () => { laneClip = patternOf(li); },
       tip: "This lane's pattern: everything but its note, Mute and Solo" },
     { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
-    { title: "Copy to All Lanes", pick: () => { const v = patternOf(li); others.forEach(i => setPattern(i, v)); },
+    // Copies too, so Paste Lane afterwards does what the name says.
+    { title: "Copy and Paste to All Lanes", pick: () => {
+        const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
       tip: "Give every lane this lane's pattern. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
     // a drum name too, if rows get named; Brian, 2026-12-17).
