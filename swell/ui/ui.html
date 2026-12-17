@@ -1670,6 +1670,12 @@ const Seabed = (() => {
      (3:1, MPC 75%). */
   const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
   const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
+  /* Motion, for the voice and lane menus only (Brian, 2026-12-17: Motion
+     belongs to Waves, so Randomize Waves moves it); the dice leave it alone.
+     Rotate is Off half the time so a voice often stays put; Cycle leans to
+     1 and 2 loops, where a turn reads as movement rather than churn. */
+  const RAND_ROTATE = [[0, 2], [1, 1], [-1, 1]];
+  const RAND_CYCLE = [[0, 1], [1, 2], [2, 3], [3, 3], [4, 1], [5, 1]];
   const RAND_SEEDS = 1 << 24;        // seed 1..2^24-1; 0 = not picked yet
   const RAND_COUNT_MAX = (1 << 20) - 1;
   const VARY = 0.15;                 // Vary moves up to 15% of the range each way
@@ -1819,7 +1825,9 @@ const Seabed = (() => {
       const sets = {};
       if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
       const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
-      const all = new Set(p.groups.map(([name]) => name));
+      // Every dimension's group, the dice's or not: Motion has no Include
+      // bit (the dice skip it) but the voice and lane menus move it.
+      const all = new Set(p.dims.map(d => d.group));
       const vals = randomizeValues(p.dims, seed, n, all, mode, current());
       const before = { [p.ids.count]: p.get(p.ids.count) };
       let any = false;
@@ -1930,7 +1938,7 @@ const Seabed = (() => {
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
-           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
+           randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
   return api;
 })();
@@ -3547,7 +3555,8 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   Motion (Brian: skip; the graph menu's Randomize Waves moves it, see
+   below), Anchor On and Waves On, and every setting. Shift
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
@@ -3575,6 +3584,10 @@ const RAND_DIMS = [
   { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+  // Motion: not a dice group (no Include bit), so only Randomize Waves moves
+  // it (Brian, 2026-12-17). Appended, so the walk above is unchanged.
+  { id: P.WAVE_DRIFT,     group: "Motion", weights: Seabed.RAND_ROTATE },
+  { id: P.WAVE_CYCLE,     group: "Motion", weights: Seabed.RAND_CYCLE },
 ];
 /* Right-click the graph, anywhere but its controls, for our own menu, as a
    Shoal lane has (Brian, 2026-12-17). A voice here is what a lane is
@@ -3582,7 +3595,7 @@ const RAND_DIMS = [
    the knob colour rule); Anchor is its pattern and Shift. No Vary Anchor:
    neither of those has a "near" (a pattern table, a step), so Vary would
    leave it unchanged. */
-const WAVES_GROUPS = ["Waves", "Steps", "Range"], ANCHOR_GROUPS = ["Anchor"];
+const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
@@ -3595,7 +3608,7 @@ const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.sen
 
 Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
-    tip: "The dice for Waves only: its wave, Shifts, Steps and Range. Undo is in the dice menu" },
+    tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion. Undo is in the dice menu" },
   { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
     tip: "Nudge Hits, Mutes and Spread a little" },
   "-",
@@ -3604,7 +3617,7 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   "-",
   { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
       gesture(id, () => setValue(id, PARAMS[id].def))),
-    tip: "Both voices back to their defaults: Anchor, Wave, Shifts, Steps and Range" },
+    tip: "Every voice back to its defaults: Anchor, Wave, Shifts, Steps, Range and Motion" },
 ]);
 
 buildPickers();

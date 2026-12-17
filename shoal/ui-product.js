@@ -295,7 +295,8 @@ function laneMenu(li){
       tip: "This lane's settings: everything but its note, Mute and Solo" },
     { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
     // Copies too, so Paste Lane afterwards does what the name says.
-    { title: "Copy and Paste to All Lanes", pick: () => {
+    // Named by Brian, 2026-12-17.
+    { title: "Use Across All Lanes", pick: () => {
         const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
       tip: "Give every lane this lane's settings. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
@@ -722,6 +723,15 @@ for (let L = 0; L < LANES; L++){
       map: u => DEFAULT_ROT[L] + Seabed.randPick(RAND_SHIFT, u) },
     { id: lp(L, LP.SPEED),  group: "Steps", weights: RAND_SPEED });
 }
+/* Motion, per lane: not a dice group (no Include bit), so only Randomize
+   Lane moves it, as Randomize Waves does in Swell (Brian, 2026-12-17).
+   Pushed after Swing below, so the walk so far is unchanged. */
+const RAND_MOTION = [];
+for (let L = 0; L < LANES; L++){
+  RAND_MOTION.push(
+    { id: lp(L, LP.DRIFT), group: "Motion", weights: Seabed.RAND_ROTATE },
+    { id: lp(L, LP.CYCLE), group: "Motion", weights: Seabed.RAND_CYCLE });
+}
 /* Swing, when it is picked, goes on exactly HALF the lanes, all at the same
    value, and the other half play straight (Brian, 2026-12-15): one feel
    against a straight one reads as a groove, eight swings as a mess. Which
@@ -738,6 +748,7 @@ RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
   for (let L = 0; L < LANES; L++) out[lp(L, LP.SWING)] = (half & (1 << L)) ? v : 0;
   return out;
 } });
+RAND_DIMS.push(...RAND_MOTION);
 rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },

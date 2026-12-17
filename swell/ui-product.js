@@ -1557,7 +1557,8 @@ makeKnob(document.getElementById("k-swing"), P.SHUFFLE, "Swing", "var(--both)");
    reorder, or every saved project's next press changes.
 
    Left out on purpose: Rate, Division and Sequence Length (grid timing),
-   Motion (Brian: skip), Anchor On and Waves On, and every setting. Shift
+   Motion (Brian: skip; the graph menu's Randomize Waves moves it, see
+   below), Anchor On and Waves On, and every setting. Shift
    and Swing were left out at first and added sparingly (2026-12-15). Velocity sits at 70..105: Random Velocity swings up to 45 x its
    amount (0..40% here, so +/-18), which leaves it room both ways without
    clipping at 127 or going near silent. */
@@ -1585,6 +1586,10 @@ const RAND_DIMS = [
   { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+  // Motion: not a dice group (no Include bit), so only Randomize Waves moves
+  // it (Brian, 2026-12-17). Appended, so the walk above is unchanged.
+  { id: P.WAVE_DRIFT,     group: "Motion", weights: Seabed.RAND_ROTATE },
+  { id: P.WAVE_CYCLE,     group: "Motion", weights: Seabed.RAND_CYCLE },
 ];
 /* Right-click the graph, anywhere but its controls, for our own menu, as a
    Shoal lane has (Brian, 2026-12-17). A voice here is what a lane is
@@ -1592,7 +1597,7 @@ const RAND_DIMS = [
    the knob colour rule); Anchor is its pattern and Shift. No Vary Anchor:
    neither of those has a "near" (a pattern table, a step), so Vary would
    leave it unchanged. */
-const WAVES_GROUPS = ["Waves", "Steps", "Range"], ANCHOR_GROUPS = ["Anchor"];
+const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
@@ -1605,7 +1610,7 @@ const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.sen
 
 Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
-    tip: "The dice for Waves only: its wave, Shifts, Steps and Range. Undo is in the dice menu" },
+    tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion. Undo is in the dice menu" },
   { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
     tip: "Nudge Hits, Mutes and Spread a little" },
   "-",
@@ -1614,7 +1619,7 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   "-",
   { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
       gesture(id, () => setValue(id, PARAMS[id].def))),
-    tip: "Both voices back to their defaults: Anchor, Wave, Shifts, Steps and Range" },
+    tip: "Every voice back to its defaults: Anchor, Wave, Shifts, Steps, Range and Motion" },
 ]);
 
 buildPickers();
