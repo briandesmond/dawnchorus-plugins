@@ -63,7 +63,7 @@ const GLOBAL_SPEC = [
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
   {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
   {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
-  {def:31, lo:0, hi:31},         /* 7 randomize include: a bit per panel (bit 4 Motion) */
+  {def:15, lo:0, hi:31},         /* 7 randomize include: a bit per panel (bit 4 Motion, off by default) */
 ];
 
 const PARAMS = [];
@@ -287,7 +287,7 @@ function laneMenu(li){
   const others = [...Array(LANES).keys()].filter(i => i !== li);
   return [
     { title: "Randomize Lane", pick: () => rnd && rnd.pressIds("full", PATTERN.map(w => lp(li, w))),
-      tip: "The dice for this lane only. Undo is in the dice menu" },
+      tip: "The dice for this lane only, as Include allows. Undo is in the dice menu" },
     { title: "Vary Lane", pick: () => rnd && rnd.pressIds("vary", PATTERN.map(w => lp(li, w))),
       tip: "Nudge this lane's knobs a little" },
     "-",

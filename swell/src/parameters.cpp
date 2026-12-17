@@ -107,7 +107,7 @@ void ParameterManager::initializeParams() {
   // one on the first press. Include is a bit per panel, all on by default.
   set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
   set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
-  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 127.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17)
+  set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17), off by default
 }
 
 double ParameterManager::snapRate(double value) {

@@ -50,7 +50,7 @@ const PARAMS = [
   {id:30,name:"Anchor Shift", def:0,   min:-16,      max:16,  step:true},
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
-  {id:33,name:"Randomize Include",def:127, min:0, max:127,      step:true},
+  {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
   {id:34,name:"Spread Direction", def:0,  min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
@@ -1609,12 +1609,12 @@ const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.sen
 
 Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
-    tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion. Undo is in the dice menu" },
+    tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion, as Include allows. Undo is in the dice menu" },
   { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
     tip: "Nudge Hits, Mutes and Spread a little" },
   "-",
   { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
-    tip: "The dice for Anchor only: which Anchor, and its Shift. Undo is in the dice menu" },
+    tip: "The dice for Anchor only: which Anchor, and its Shift, as Include allows. Undo is in the dice menu" },
   "-",
   { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
       gesture(id, () => setValue(id, PARAMS[id].def))),

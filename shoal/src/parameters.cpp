@@ -75,7 +75,7 @@ constexpr ParamInfo GLOBALS[] = {
   // one on the first press. Include is a bit per panel, all on by default.
   { "random.seed",     "Randomize Seed",    "Randomize", 0,  0, 16777215, true },
   { "random.count",    "Randomize Count",   "Randomize", 0,  0,  1048575, true },
-  { "random.include",  "Randomize Include", "Randomize", 31, 0,       31, true },   // bit 4 Motion (2026-12-17)
+  { "random.include",  "Randomize Include", "Randomize", 15, 0,       31, true },   // bit 4 Motion (2026-12-17), off by default
 };
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");

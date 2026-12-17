@@ -741,7 +741,7 @@ const Seabed = (() => {
   const RAND_SHIFT = [[0, 12], [1, 0.5], [-1, 0.5], [2, 0.25], [-2, 0.25]];
   const RAND_SWING = [[0, 10], [33, 2], [67, 2], [100, 1]];
   /* Motion (Brian, 2026-12-17: "if random touches it, it touches it": the
-     dice, Randomize Waves and Randomize Lane). Rotate is Off half the time
+     dice, Randomize Waves and Randomize Lane), off in Include by default. Rotate is Off half the time
      so a voice often stays put. Cycle (index: 1/4, 1/2, 1, 2, 4 loops)
      leans to 1 and 2 loops, sometimes 4, never under a loop. */
   const RAND_ROTATE = [[0, 2], [1, 1], [-1, 1]];
@@ -883,7 +883,7 @@ const Seabed = (() => {
        Brian 2026-12-17). The next point of the same walk, every group
        included, applied to those ids only; counted and undoable like any
        other press. */
-    /* Some panels alone, whatever Include says (Swell's graph menu:
+    /* Some panels alone, within Include (Swell's graph menu:
        Randomize Waves, Vary Waves, Randomize Anchor; Brian 2026-12-17). */
     function pressGroups(mode, names){
       const want = new Set(names);
@@ -895,9 +895,9 @@ const Seabed = (() => {
       const sets = {};
       if (seed <= 0){ seed = randNewSeed(); sets[p.ids.seed] = seed; }
       const n = (Math.round(p.get(p.ids.count)) + 1) % (RAND_COUNT_MAX + 1);
-      // Every dimension's group, whatever Include says.
-      const all = new Set(p.dims.map(d => d.group));
-      const vals = randomizeValues(p.dims, seed, n, all, mode, current());
+      // Include rules here too (Brian, 2026-12-17): a voice or lane menu is
+      // the dice narrowed to one voice or lane, never more than the dice.
+      const vals = randomizeValues(p.dims, seed, n, includeSet(), mode, current());
       const before = { [p.ids.count]: p.get(p.ids.count) };
       let any = false;
       Object.keys(vals).forEach(k => {
