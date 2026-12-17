@@ -517,9 +517,10 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
     return true;
   }
   if (index < SHOAL_FIXED_PAGES) {
-    const LaneParam lp = index == 1 ? LaneParam::MUTE : LaneParam::HITS;
+    // Hits before Mutes (Brian, 2026-12-17), as on every lane page.
+    const LaneParam lp = index == 1 ? LaneParam::HITS : LaneParam::MUTE;
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", index == 1 ? "Mutes" : "Hits");
+    snprintf(page->page_name, sizeof page->page_name, "%s", index == 1 ? "Hits" : "Mutes");
     for (int lane = 0; lane < LANES && lane < (int)CLAP_REMOTE_CONTROLS_COUNT; lane++)
       page->param_ids[lane] = stableId(laneParamId(lane, lp));
     return true;
