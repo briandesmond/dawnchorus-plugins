@@ -46,7 +46,7 @@ void ParameterManager::initializeParams() {
     paramInfos[static_cast<int>(p)] = {id, name, mod, def, lo, hi, stepped};
   };
 
-  set(ParamID::ANCHOR_PATTERN,        "anchor.pattern",       "Pattern",       "Anchor",    0.0,  0.0,  47.0, true);
+  set(ParamID::ANCHOR_PATTERN,        "anchor.pattern",       "Anchor",        "Anchor",    0.0,  0.0,  47.0, true);
   set(ParamID::ANCHOR_ON,             "anchor.on",            "Anchor On",     "Anchor",    1.0,  0.0,   1.0, true);
 
   set(ParamID::MOVEMENT_SHAPE,        "movement.shape",       "Wave",          "Waves",     0.0,  0.0,  47.0, true);
@@ -80,9 +80,9 @@ void ParameterManager::initializeParams() {
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
   set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
 
-  set(ParamID::RATE,                  "global.rate",          "Rate",          "Sequence",    0.125, 0.015625, 1.0, false);
-  set(ParamID::DIVISION,              "global.division",      "Division",      "Sequence",     0.0,  0.0,   2.0, true);
-  set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Sequence", 16.0,  4.0,  32.0, true);
+  set(ParamID::RATE,                  "global.rate",          "Rate",          "Clock",       0.125, 0.015625, 1.0, false);
+  set(ParamID::DIVISION,              "global.division",      "Division",      "Clock",        0.0,  0.0,   2.0, true);
+  set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Clock",    16.0,  4.0,  32.0, true);
   // Swing, 0..100%, the same as Shoal's: full delays every second step by half
   // a step. Was "global.shuffle", 0.5..0.75 (a quarter step at most), shown as
   // 0.50..0.75; old states are converted on load (Brian, 2026-12-10).

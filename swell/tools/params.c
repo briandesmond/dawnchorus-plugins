@@ -72,7 +72,7 @@ int main(int argc, char** argv){
   /* ---- 2. no parameter shows a bare float -------------------------------- */
   /* The Mutes regression. Every control here means something -- a count, a
      percentage, a note value, a name -- so a readout that is only digits and a
-     dot is a parameter that fell through to the default case. Pattern, Wave,
+     dot is a parameter that fell through to the default case. Anchor, Wave,
      Velocity, Seed and Sequence Length are plain numbers by design -- they
      name a slot or a MIDI value -- and Length is genuinely numeric. Octaves
      reads 0, 1, 2 by request (Brian, 2026-12-10). */
@@ -149,7 +149,7 @@ int main(int argc, char** argv){
       { 12, "40%",      "40%"      },   /* Mutes      */
       { 20, "Off",      "Off"      },   /* Rotate: 0, not the minimum */
       { 20, "Back",     "Back"     },
-      {  0, "12",       "12"       },   /* Pattern is one-based on screen */
+      {  0, "12",       "12"       },   /* Anchor is one-based on screen */
       {  9, "1",        "1"        },   /* Octaves    */
       { 10, "25%",      "25%"      },   /* Spread: full is 50% */
       { 16, "60%",      "60%"      },   /* Swing      */

@@ -17,7 +17,7 @@ const P = {
   SPREAD_DIR:34
 };
 const PARAMS = [
-  {id:0, name:"Pattern",      def:0,   min:0,        max:47,  step:true},
+  {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
   {id:1, name:"Anchor On",    def:1,   min:0,        max:1,   step:true},
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
   {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
@@ -834,7 +834,7 @@ handle.setAttribute("aria-label", "Length");
 // makeKnob, which is why it was the only slider left without it.
 handle.setAttribute("aria-valuemin", PARAMS[P.STEPS].min);
 handle.setAttribute("aria-valuemax", PARAMS[P.STEPS].max);
-handle.title = "Drag to set the pattern length";
+handle.title = "Drag to set the Sequence Length";
 hostMenu(handle, P.STEPS);       // the length handle is Sequence Length
 handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
 
@@ -1610,11 +1610,11 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
     tip: "Nudge Hits, Mutes and Spread a little" },
   "-",
   { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
-    tip: "The dice for Anchor only: its pattern and Shift. Undo is in the dice menu" },
+    tip: "The dice for Anchor only: which Anchor, and its Shift. Undo is in the dice menu" },
   "-",
   { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
       gesture(id, () => setValue(id, PARAMS[id].def))),
-    tip: "Both voices back to their defaults: patterns, Shifts, Steps and Range" },
+    tip: "Both voices back to their defaults: Anchor, Wave, Shifts, Steps and Range" },
 ]);
 
 buildPickers();
