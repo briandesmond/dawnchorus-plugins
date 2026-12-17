@@ -267,27 +267,42 @@ function toggleSolo(lane, additive){
 
 /* ===== Widgets ===== */
 /* Right-click a control for the HOST's menu on its parameter (automation,
-   modulation, controller mapping), as Swell has always done (Brian,
-   2026-12-16: Shoal's knobs did nothing). Our own items go in it too:
-   Randomize This / Vary This where the dice can move the knob, and Copy to
-   All Lanes on a lane's knobs. rnd is the dice, set up further down. */
-let rnd = null;
-function shoalItems(id){
-  const out = Seabed.randomItems(rnd, id);
-  const k = id - GLOBAL_COUNT;
-  if (k >= 0){
-    const which = k % LANE_PARAMS, li = Math.floor(k / LANE_PARAMS);
-    if (which !== LP.MUTE && which !== LP.SOLO && which !== LP.NOTE)
-      out.push({ title: "Copy to All Lanes", run: () => {
-        const v = state[id];
-        for (let i = 0; i < LANES; i++) if (i !== li){
-          const t = lp(i, which); gesture(t, () => setValue(t, v));
-        }
-      }});
-  }
-  return out;
+   modulation, controller mapping), as Swell does (Brian, 2026-12-16). Our
+   own choices are on the lane's menu (laneMenu, below). */
+function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m)); }
+
+/* Right-click a lane, anywhere but its controls, for our own menu (Brian,
+   2026-12-17: the host's menu for controls, ours for the lane). A lane's
+   PATTERN is everything but its Note (the kit), Mute and Solo (the mix):
+   that is what Copy, Paste, Swap and Reset move. rnd is the dice, set up
+   further down; its walk and undo serve Randomize Lane and Vary Lane. */
+let rnd = null, laneClip = null;
+const PATTERN = Object.values(LP).filter(w => w !== LP.NOTE && w !== LP.MUTE && w !== LP.SOLO);
+const patternOf = li => PATTERN.map(w => state[lp(li, w)]);
+function setPattern(li, vals){
+  PATTERN.forEach((w, j) => { const id = lp(li, w); gesture(id, () => setValue(id, vals[j])); });
 }
-function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m), shoalItems); }
+function laneMenu(li){
+  const n = "Lane " + (li + 1);
+  const others = [...Array(LANES).keys()].filter(i => i !== li);
+  return [
+    { title: "Randomize Lane", pick: () => rnd && rnd.pressIds("full", PATTERN.map(w => lp(li, w))),
+      tip: "The dice for this lane only. Undo is in the dice menu" },
+    { title: "Vary Lane", pick: () => rnd && rnd.pressIds("vary", PATTERN.map(w => lp(li, w))),
+      tip: "Nudge this lane's knobs a little" },
+    "-",
+    { title: "Copy Lane", pick: () => { laneClip = patternOf(li); },
+      tip: "This lane's pattern: everything but its note, Mute and Solo" },
+    { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
+    { title: "Copy to All Lanes", pick: () => { const v = patternOf(li); others.forEach(i => setPattern(i, v)); },
+      tip: "Give every lane this lane's pattern. Notes, Mute and Solo stay" },
+    { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1), pick: () => {
+        const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
+    "-",
+    { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
+      tip: n + " back to the default pattern. Its note stays" },
+  ];
+}
 
 function makeSeg(host, id, opts){
   const seg = document.createElement("div"); seg.className = "seg";
@@ -797,6 +812,10 @@ function buildLanes(){
     const lane = document.createElement("div");
     lane.className = "lane sb-click";   // a click selects it (seabed's cursor and hover contract)
     lane.addEventListener("click", () => { if (sel !== li){ sel = li; paint(); } });
+    Seabed.pointMenu(lane, m => Shoal.send(m), () => {
+      if (sel !== li){ sel = li; paint(); }          // the menu is about this lane: show it
+      return laneMenu(li);
+    });
 
     const nm = document.createElement("div"); nm.className = "lname";
     const mk = (text, which, label) => {

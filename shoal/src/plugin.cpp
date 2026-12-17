@@ -564,21 +564,21 @@ bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
   return true;
 }
 
-// Only what the page asked for on a menu it opened (Randomize This, Vary
-// This, Copy to All Lanes; seabed/knobmenu.h). Not "Reset to default": the
-// host has it, and a second copy would disagree with it the day a default
-// changes.
+// Nothing of our own: items a plugin adds to the host's menu never showed in
+// Bitwig (tried 2026-12-16). Our own choices for a lane are on the lane's
+// right-click menu, which is ours (Brian, 2026-12-17). The extension is
+// implemented because it is the plugin half of the handshake that lets the
+// interface ask the host to show ITS menu on a control.
 bool ShoalPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                       const clap_context_menu_builder_t* builder) const {
-  return knobMenu.populate(target, builder);
+  (void)target;
+  return builder != nullptr;
 }
 
 bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                      clap_id action) {
-  char js[64];
-  if (!knobMenu.perform(target, action, js, sizeof js)) return false;
-  if (guiHandle) gui::eval(guiHandle, js);
-  return true;
+  (void)target; (void)action;
+  return false;            // we added nothing, so there is nothing to perform
 }
 
 // The host's own menu for a control right-clicked in the editor -- automation,

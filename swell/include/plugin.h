@@ -7,7 +7,6 @@
 #include "parameters.h"
 #include "mts_esp_client.h"
 #include "gui.h"
-#include <seabed/knobmenu.h>
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -87,8 +86,6 @@ public:
   // and "map to controller" live. Without this the only route to those is the
   // host's separate parameter list.
   void uiContextMenu(uint32_t paramId, int32_t x, int32_t y);
-  // The items the page wants on that menu (seabed/knobmenu.h).
-  seabed::KnobMenu knobMenu;
   // Loads a factory preset by its load_key. Musical parameters only.
   bool loadPresetByKey(const char* loadKey);
   // Loads a preset file from disk, by path.

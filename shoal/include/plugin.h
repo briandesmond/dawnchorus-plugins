@@ -3,7 +3,6 @@
 #include "parameters.h"
 #include "engine.h"
 #include "gui.h"
-#include <seabed/knobmenu.h>
 #include <atomic>
 #include <array>
 #include <mutex>
@@ -80,10 +79,9 @@ public:
   bool contextMenuPopulate(const clap_context_menu_target_t* target,
                            const clap_context_menu_builder_t* builder) const;
   bool contextMenuPerform(const clap_context_menu_target_t* target, clap_id action);
-  // A control was right-clicked in the editor: ask the HOST for its menu on
-  // that parameter, with the page's items in it (seabed/knobmenu.h).
+  // A control was right-clicked in the editor: ask the HOST for its own menu
+  // on that parameter (automation, modulation, controller mapping).
   void uiContextMenu(uint32_t paramId, int32_t x, int32_t y);
-  seabed::KnobMenu knobMenu;
 
   void uiParamIndication(uint32_t id, uint32_t automationState) {
     if (id < ParameterManager::TOTAL_PARAMS)

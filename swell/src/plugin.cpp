@@ -260,19 +260,23 @@ bool SwellPlugin::requireMainThread(const char* what) const {
 
 bool SwellPlugin::contextMenuPopulate(const clap_context_menu_target_t* target,
                                        const clap_context_menu_builder_t* builder) {
-  // Only what the page asked for on a menu it opened (Randomize This, Vary
-  // This; seabed/knobmenu.h). Not "Reset to default": the host has it, and a
-  // second copy would disagree with it the day a default changes. Not MIDI
-  // learn: the host maps any parameter to a controller already.
-  return knobMenu.populate(target, builder);
+  // Nothing of our own. Items a plugin adds here never showed in Bitwig
+  // (tried 2026-12-16: Randomize This, Vary This); our own choices live in
+  // our own menus (the dice). Not "Reset to default" either: the host has
+  // it, and a second copy would disagree with it the day a default changes.
+  //
+  // The extension is still implemented, because it is the plugin half of the
+  // handshake that lets us call the host's popup() from uiContextMenu below.
+  if (!builder) return false;
+  (void)target;
+  return true;
 }
 
 bool SwellPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
                                       clap_id actionId) {
-  char js[64];
-  if (!knobMenu.perform(target, actionId, js, sizeof js)) return false;
-  if (guiHandle) gui::eval(guiHandle, js);
-  return true;
+  (void)target;
+  (void)actionId;
+  return false;              // we add nothing, so there is nothing to perform
 }
 
 void SwellPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {

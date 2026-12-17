@@ -148,16 +148,6 @@ using Arpeggio::ParameterManager;
   } else if ([type isEqualToString:@"contextmenu"]) {
     // Coordinates are page pixels from the web view, which is the plugin's own
     // window -- exactly what popup() wants for an embedded GUI.
-    // The page's own items for that menu (seabed/knobmenu.h).
-    self.owner->knobMenu.begin(id);
-    NSArray* items = d[@"items"];
-    if ([items isKindOfClass:[NSArray class]])
-      for (NSDictionary* it in items) {
-        if (![it isKindOfClass:[NSDictionary class]]) continue;
-        NSNumber* a = it[@"action"]; NSString* t = it[@"title"];
-        if ([a isKindOfClass:[NSNumber class]] && [t isKindOfClass:[NSString class]])
-          self.owner->knobMenu.add(a.unsignedIntValue, t.UTF8String);
-      }
     NSNumber* x = d[@"x"]; NSNumber* y = d[@"y"];
     if ([x isKindOfClass:[NSNumber class]] && [y isKindOfClass:[NSNumber class]])
       self.owner->uiContextMenu(id, x.intValue, y.intValue);
@@ -499,9 +489,6 @@ void setSize(Gui* g, uint32_t w, uint32_t h) {
 
 void show(Gui* g) { if (g && g->web) { g->web.hidden = NO; paintHost(g); } }
 void hide(Gui* g) { if (g && g->web) g->web.hidden = YES; }
-void eval(Gui* g, const char* js) {
-  if (g && g->web && js) [g->web evaluateJavaScript:[NSString stringWithUTF8String:js] completionHandler:nil];
-}
 
 } // namespace gui
 } // namespace Arpeggio
