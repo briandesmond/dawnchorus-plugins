@@ -27,7 +27,7 @@ const PARAMS = [
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
   {id:8, name:"Random",       def:0,   min:0,        max:1,   step:false},
   {id:9, name:"Range",        def:0,   min:0,        max:2,   step:true},
-  {id:10,name:"Spread",       def:0,   min:0,        max:1,   step:false},
+  {id:10,name:"Jumps",        def:0,   min:0,        max:1,   step:false},
   {id:11,name:"Humanize",     def:0,   min:0,        max:1,   step:false},
   {id:12,name:"Mutes",        def:0,   min:0,        max:0.5, step:false},
   {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
@@ -51,7 +51,7 @@ const PARAMS = [
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
-  {id:34,name:"Spread Direction", def:0,  min:0, max:1,        step:true}
+  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -1422,7 +1422,9 @@ makeKnob(document.getElementById("k-vel"),    P.VELOCITY,      "Velocity", "var(
 makeKnob(document.getElementById("k-rvel"),   P.RAND_VELOCITY, "Random",   "var(--both)");
 
 makeKnob(document.getElementById("k-spread"), P.SPREAD,        "Octaves",  "var(--move)");
-makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Spread",   "var(--move)");
+// Jumps (was Spread; Brian, 2026-12-17): the share of notes thrown, like
+// Mutes is the share rested. How far is Octaves.
+makeKnob(document.getElementById("k-roct"),   P.RAND_OCTAVE,   "Jumps",    "var(--move)");
 // Spread has no range to throw into while Octaves reads Normal.
 (function(){
   const cell = document.getElementById("k-roct").querySelector(".ctl");
@@ -1611,7 +1613,7 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Waves", pick: () => rnd.pressGroups("full", WAVES_GROUPS),
     tip: "The dice for Waves only: its wave, Shifts, Steps, Range and Motion, as Include allows. Undo is in the dice menu" },
   { title: "Vary Waves", pick: () => rnd.pressGroups("vary", WAVES_GROUPS),
-    tip: "Nudge Hits, Mutes and Spread a little" },
+    tip: "Nudge Hits, Mutes and Jumps a little" },
   "-",
   { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
     tip: "The dice for Anchor only: which Anchor, and its Shift, as Include allows. Undo is in the dice menu" },

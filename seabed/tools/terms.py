@@ -139,6 +139,10 @@ def main():
         table[m.group(1)] = (m.group(2), m.group(3))
     for m in re.finditer(r'\{\s*"([a-z][\w.]*)",\s*"([^"]+)",\s*"([^"]+)",\s*[-\d]', params):
         table.setdefault(m.group(1), (m.group(2), m.group(3)))
+    # Shoal's lane parameters: key and name only; the host groups them by
+    # lane, so TERMS.md writes their group as "Lane N".
+    for m in re.finditer(r'\{\s*"([a-z]\w*)",\s*"([^"]+)",\s*[-\d]', params):
+        table.setdefault(m.group(1), (m.group(2), "Lane N"))
     for plugin, pid, name, group in names:
         if plugin != product: continue
         checks += 1

@@ -74,8 +74,8 @@ void ParameterManager::initializeParams() {
   set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0,   1.0, false);
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
-  set(ParamID::RAND_OCTAVE,           "var.spread",           "Spread",        "Range", 0.0,  0.0,   1.0, false);
-  set(ParamID::SPREAD_DIR,            "var.spreadDir",        "Spread Direction", "Range", 0.0, 0.0,  1.0, true);
+  set(ParamID::RAND_OCTAVE,           "var.spread",           "Jumps",         "Range", 0.0,  0.0,   1.0, false);
+  set(ParamID::SPREAD_DIR,            "var.spreadDir",        "Jump Direction", "Range", 0.0, 0.0,  1.0, true);
 
   set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
   set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)

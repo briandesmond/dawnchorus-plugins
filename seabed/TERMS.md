@@ -57,6 +57,9 @@ Parameter names and groups the host shows, checked against the code.
 | Swell | movement.shiftHigh | High Shift | Waves |
 | Swell | movement.shiftMid | Mid Shift | Waves |
 | Swell | movement.shiftLow | Low Shift | Waves |
+| Swell | var.spread | Jumps | Range |
+| Swell | var.spreadDir | Jump Direction | Range |
 | Shoal | global.rate | Rate | Clock |
 | Shoal | global.division | Division | Clock |
 | Shoal | global.length | Sequence Length | Clock |
+| Shoal | repeats | Flams | Lane N |

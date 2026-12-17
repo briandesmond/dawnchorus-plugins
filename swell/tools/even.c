@@ -123,7 +123,7 @@ int main(int argc, char** argv){
     for (int i = 0; i < SPAN; i++) if (j[i] != 0) counts[a]++;
     if (counts[a] != wants[a]) okCount = 0;
   }
-  hz_checkf(okCount, "Spread throws as many steps as the knob asks",
+  hz_checkf(okCount, "Jumps throws as many steps as the knob asks",
             "25%%->%d (want 4), 50%%->%d (want 8), 100%%->%d (want 16)",
             counts[0], counts[1], counts[2]);
 
@@ -180,7 +180,7 @@ int main(int argc, char** argv){
       for (int i = 0; i < SPAN; i++) prevJ[i] = cur[i];
       have = 1;
     }
-    hz_checkf(have && broken == 0, "Spread is cumulative: turning it up only adds throws",
+    hz_checkf(have && broken == 0, "Jumps is cumulative: turning it up only adds throws",
               "%d broken  (%s)", broken, at);
   }
 

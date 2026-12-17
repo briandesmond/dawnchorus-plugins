@@ -534,7 +534,8 @@ makeKnob(document.getElementById("c-dyn"), "Ghosts", {lane: LP.GHOSTS, link: "dy
 /* Flam: doubles only. Count is how many of the hits become a double -- nested
    over the hits (a count turned up only adds), like Mutes. Timing is where the second attack lands,
    as a centre that a Weyl walk spreads a little each flam. */
-makeKnob(document.getElementById("c-flam"), "Amount", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
+// Flams (was Amount; Brian, 2026-12-17): a share of hits, like Accents.
+makeKnob(document.getElementById("c-flam"), "Flams", {lane: LP.REPEATS, link: "flam"}, ACC, pct,
          () => selCounts().playing === 0);
 /* Timing reads as the share of the step: 15% to 50%, whatever the tempo.
    Mirrors parameters.cpp. */

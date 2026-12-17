@@ -114,7 +114,7 @@ int main(int argc, char** argv){
         for (int sh = 0; sh < 48; sh++){ hz_param(HZ_SHAPE, sh); hz_run_steps(32, 0.125); }
         for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on){ total++; if (hz_ev[i].key == 60) onRoot++; }
       }
-    hz_checkf(total > 0 && onRoot == 0, "Spread never throws a wave note onto the Anchor's key",
+    hz_checkf(total > 0 && onRoot == 0, "Jumps never throws a wave note onto the Anchor's key",
               "%d of %d wave notes on the root", onRoot, total);
   }
 
