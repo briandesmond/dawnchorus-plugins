@@ -69,7 +69,7 @@ const PresetRow ROWS[] = {
     {  8, 1,  4, 1, 0.500, 2.00, 0.00,  96, 0.10, 1, 0.35, 0.12, 0.00, 0.2500, 0, 16, 0.00, 0, 3, 1, 0, 0, 0, 0, 0, 0 } },
 
   { "rogue", "Rogue",
-    "Out of nowhere: wide throws and a pattern that will not sit still.",
+    "Out of nowhere: wide throws and a figure that will not sit still.",
     { 14, 1, 15, 1, 0.750, 0.75, 0.45, 104, 0.55, 2, 0.80, 0.30, 0.15, 0.1250, 0, 16, 0.00, 1, 1, 2, 1, 0, 0, 0, 0, 0 } },
 
   { "undertow", "Undertow",
@@ -167,8 +167,8 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   return true;
 }
 
-std::string Presets::patchText(const double* values, size_t count) {
-  std::string out = std::string(HEADER) + " 1\nName: Copied Patch\nAuthor: Swell\n--\n";
+std::string Presets::sequenceText(const double* values, size_t count) {
+  std::string out = std::string(HEADER) + " 1\nName: Copied Sequence\nAuthor: Swell\n--\n";
   for (int i = 0; i < MUSICAL_COUNT; i++) {
     const auto id = static_cast<uint32_t>(MUSICAL[i]);
     if (!values || id >= count) continue;

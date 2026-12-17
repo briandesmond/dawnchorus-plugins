@@ -1887,7 +1887,7 @@ const Seabed = (() => {
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
       return [
         { title: "Randomize", disabled: none, pick: () => press("full"),
-          tip: "A new pattern from the included panels" },
+          tip: "A new sequence from the included panels" },
         { title: "Vary", disabled: none, pick: () => press("vary"),
           tip: "Nudge the included knobs a little from where they are" },
         { title: "Undo", disabled: undo.length === 0, pick: back },
@@ -1895,7 +1895,7 @@ const Seabed = (() => {
         { title: "Include", sub: p.groups.map(([name, bit]) => ({
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
         "-",
-        ...patchItems(send).filter(x => x !== "-"),
+        ...sequenceItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
     return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
@@ -1938,15 +1938,15 @@ const Seabed = (() => {
     });
   }
 
-  /* Copy Patch / Paste Patch, at the foot of the dice's right-click menu in
-     both products (Brian, 2026-12-17; first tried in the settings menu): the patch as text on the clipboard, a preset file in all
+  /* Copy Sequence / Paste Sequence (first called Copy Patch), at the foot of the dice's right-click menu in
+     both products (Brian, 2026-12-17; first tried in the settings menu): the sequence as text on the clipboard, a preset file in all
      but name, to share in a message and paste into another instance. The
-     plugin does the clipboard and the reading (seabed/patchtext.h). */
-  const patchItems = send => [
-    { title: "Copy Patch", pick: () => send({ type: "copyPatch" }),
-      tip: "Put this patch on the clipboard as text, to share or paste into another instance" },
-    { title: "Paste Patch", pick: () => send({ type: "pastePatch" }),
-      tip: "Load a patch copied from this plugin. Anything else on the clipboard is ignored" },
+     plugin does the clipboard and the reading (seabed/sequencetext.h). */
+  const sequenceItems = send => [
+    { title: "Copy Sequence", pick: () => send({ type: "copySequence" }),
+      tip: "Put this sequence on the clipboard as text, to share or paste into another instance" },
+    { title: "Paste Sequence", pick: () => send({ type: "pasteSequence" }),
+      tip: "Load a sequence copied from this plugin. Anything else on the clipboard is ignored" },
     "-",
   ];
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
@@ -1965,7 +1965,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, pointMenu, patchItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
@@ -2319,19 +2319,19 @@ function laneMenu(li){
       tip: "Nudge this lane's knobs a little" },
     "-",
     { title: "Copy Lane", pick: () => { laneClip = patternOf(li); },
-      tip: "This lane's pattern: everything but its note, Mute and Solo" },
+      tip: "This lane's settings: everything but its note, Mute and Solo" },
     { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
     // Copies too, so Paste Lane afterwards does what the name says.
     { title: "Copy and Paste to All Lanes", pick: () => {
         const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
-      tip: "Give every lane this lane's pattern. Notes, Mute and Solo stay" },
+      tip: "Give every lane this lane's settings. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
     // a drum name too, if rows get named; Brian, 2026-12-17).
     { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1) + " (" + Math.round(state[lp(i, LP.NOTE)]) + ")", pick: () => {
         const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
     "-",
     { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
-      tip: n + " back to the default pattern. Its note stays" },
+      tip: n + " back to its default settings. Its note stays" },
   ];
 }
 

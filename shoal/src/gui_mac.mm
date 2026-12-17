@@ -102,18 +102,18 @@ using Shoal::ParameterManager;
   // The messages that are about the window or the person rather than a
   // parameter, so they carry no parameter id and are answered before one is
   // required.
-  // Copy Patch / Paste Patch from the settings menu: the patch as preset
-  // text on the clipboard, to share in a message (seabed/patchtext.h).
-  if ([type isEqualToString:@"copyPatch"]) {
-    const std::string t = self.owner->patchText();
+  // Copy Sequence / Paste Sequence from the dice menu: the sequence as preset
+  // text on the clipboard, to share in a message (seabed/sequencetext.h).
+  if ([type isEqualToString:@"copySequence"]) {
+    const std::string t = self.owner->sequenceText();
     NSPasteboard* pb = [NSPasteboard generalPasteboard];
     [pb clearContents];
     [pb setString:[NSString stringWithUTF8String:t.c_str()] forType:NSPasteboardTypeString];
     return;
   }
-  if ([type isEqualToString:@"pastePatch"]) {
+  if ([type isEqualToString:@"pasteSequence"]) {
     NSString* t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
-    if (t != nil) self.owner->pastePatchText(t.UTF8String);
+    if (t != nil) self.owner->pasteSequenceText(t.UTF8String);
     return;
   }
   if ([type isEqualToString:@"resize"]) {

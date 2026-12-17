@@ -33,6 +33,7 @@ add snap    "the editor looks as approved (ask before accepting new pictures)"
 AUDIT=0
 echo
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell" || AUDIT=1
+python3 "$R/../seabed/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
 "$R/../seabed/tools/parity" || AUDIT=1
 # Randomize's walk: repeatable, in range, never two near-identical presses.
 if command -v node >/dev/null 2>&1; then

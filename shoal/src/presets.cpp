@@ -225,10 +225,10 @@ bool Presets::writeFile(uint32_t index, const char* path) {
   return true;
 }
 
-std::string Presets::patchText(const double* values, size_t count) {
-  // What a preset carries, plus each lane's Mute (a patch is what you hear).
+std::string Presets::sequenceText(const double* values, size_t count) {
+  // What a preset carries, plus each lane's Mute (a sequence is what you hear).
   // Not Note (the kit's mapping) and not Solo (a moment, not a patch).
-  std::string out = std::string(HEADER) + " 2\nName: Copied Patch\nAuthor: Shoal\n--\n";
+  std::string out = std::string(HEADER) + " 2\nName: Copied Sequence\nAuthor: Shoal\n--\n";
   auto put = [&](const char* key) {
     const int k = indexOfKey(key);
     if (k < 0 || !values || static_cast<size_t>(k) >= count) return;

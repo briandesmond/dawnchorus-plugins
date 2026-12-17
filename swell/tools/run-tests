@@ -67,6 +67,7 @@ pass=0; fail=0; failed=""
 # drifted from the other product is worth knowing before anything else.
 AUDIT=0
 python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal" || AUDIT=1
+python3 "$R/../seabed/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
 "$R/../seabed/tools/parity" || AUDIT=1
 # Randomize's walk: repeatable, in range, never two near-identical presses.
 if command -v node >/dev/null 2>&1; then

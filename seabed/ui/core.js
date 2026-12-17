@@ -920,7 +920,7 @@ const Seabed = (() => {
       const none = !p.groups.some(([, bit]) => mask & (1 << bit));
       return [
         { title: "Randomize", disabled: none, pick: () => press("full"),
-          tip: "A new pattern from the included panels" },
+          tip: "A new sequence from the included panels" },
         { title: "Vary", disabled: none, pick: () => press("vary"),
           tip: "Nudge the included knobs a little from where they are" },
         { title: "Undo", disabled: undo.length === 0, pick: back },
@@ -928,7 +928,7 @@ const Seabed = (() => {
         { title: "Include", sub: p.groups.map(([name, bit]) => ({
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
         "-",
-        ...patchItems(send).filter(x => x !== "-"),
+        ...sequenceItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
     return { press, back, pressIds, pressGroups, undoDepth: () => undo.length };
@@ -971,15 +971,15 @@ const Seabed = (() => {
     });
   }
 
-  /* Copy Patch / Paste Patch, at the foot of the dice's right-click menu in
-     both products (Brian, 2026-12-17; first tried in the settings menu): the patch as text on the clipboard, a preset file in all
+  /* Copy Sequence / Paste Sequence (first called Copy Patch), at the foot of the dice's right-click menu in
+     both products (Brian, 2026-12-17; first tried in the settings menu): the sequence as text on the clipboard, a preset file in all
      but name, to share in a message and paste into another instance. The
-     plugin does the clipboard and the reading (seabed/patchtext.h). */
-  const patchItems = send => [
-    { title: "Copy Patch", pick: () => send({ type: "copyPatch" }),
-      tip: "Put this patch on the clipboard as text, to share or paste into another instance" },
-    { title: "Paste Patch", pick: () => send({ type: "pastePatch" }),
-      tip: "Load a patch copied from this plugin. Anything else on the clipboard is ignored" },
+     plugin does the clipboard and the reading (seabed/sequencetext.h). */
+  const sequenceItems = send => [
+    { title: "Copy Sequence", pick: () => send({ type: "copySequence" }),
+      tip: "Put this sequence on the clipboard as text, to share or paste into another instance" },
+    { title: "Paste Sequence", pick: () => send({ type: "pasteSequence" }),
+      tip: "Load a sequence copied from this plugin. Anything else on the clipboard is ignored" },
     "-",
   ];
   /* WebKit's own right-click menu (Reload, Inspect Element...) has no place
@@ -998,7 +998,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, pointMenu, patchItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });

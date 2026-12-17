@@ -26,10 +26,10 @@ struct Presets {
   // them in the Finder. Plain text, parameters by string id.
   static const char* fileExtension();          // "shoal", no dot
   static bool writeFile(uint32_t index, const char* path);
-  // Copy Patch (Brian, 2026-12-16): the current values as preset-file text,
+  // Copy Sequence (Brian, 2026-12-16): the current values as preset-file text,
   // to share in a message and paste back with readFile. Musical parameters
   // only, like a preset.
-  static std::string patchText(const double* values, size_t count);
+  static std::string sequenceText(const double* values, size_t count);
   static bool readFile(const char* path, char* name, size_t nameSize,
                        char* description, size_t descSize,
                        double* values, size_t count);

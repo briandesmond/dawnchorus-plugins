@@ -90,9 +90,9 @@ public:
   bool loadPresetByKey(const char* loadKey);
   // Loads a preset file from disk, by path.
   bool loadPresetFile(const char* path);
-  // Copy Patch / Paste Patch in the settings menu (seabed/patchtext.h).
-  std::string patchText() const;
-  bool pastePatchText(const char* text);
+  // Copy Sequence / Paste Sequence in the dice menu (seabed/sequencetext.h).
+  std::string sequenceText() const;
+  bool pasteSequenceText(const char* text);
 
   ChordState& getArpeggiatorChordState() { return arpeggiator.getChordState(); }
 

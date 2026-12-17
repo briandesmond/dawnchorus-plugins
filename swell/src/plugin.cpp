@@ -6,7 +6,7 @@
 #include "presets.h"
 #include "dlog.h"
 #include "seabed/numtext.h"
-#include "seabed/patchtext.h"
+#include "seabed/sequencetext.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -866,14 +866,14 @@ bool SwellPlugin::loadPresetByKey(const char* loadKey) {
   return true;
 }
 
-std::string SwellPlugin::patchText() const {
+std::string SwellPlugin::sequenceText() const {
   const Values v = currentValues();
-  return Presets::patchText(v.data(), v.size());
+  return Presets::sequenceText(v.data(), v.size());
 }
 
-bool SwellPlugin::pastePatchText(const char* text) {
-  requireMainThread("paste patch");
-  return seabed::loadPatchText(text, [this](const char* path) { return loadPresetFile(path); });
+bool SwellPlugin::pasteSequenceText(const char* text) {
+  requireMainThread("paste sequence");
+  return seabed::loadSequenceText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool SwellPlugin::loadPresetFile(const char* path) {

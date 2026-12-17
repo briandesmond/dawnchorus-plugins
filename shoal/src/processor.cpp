@@ -431,7 +431,7 @@ static bool preset_provider_init(const clap_preset_discovery_provider* provider)
   if (!indexer || !indexer->declare_location) return false;
   if (indexer->declare_filetype) {
     clap_preset_discovery_filetype_t ft; memset(&ft, 0, sizeof ft);
-    ft.name = "Shoal preset"; ft.description = "A Shoal kit pattern"; ft.file_extension = Presets::fileExtension();
+    ft.name = "Shoal preset"; ft.description = "A Shoal sequence"; ft.file_extension = Presets::fileExtension();
     indexer->declare_filetype(indexer, &ft);
   }
   auto declare = [&](const char* path, uint32_t flags, const char* name) {

@@ -4,7 +4,7 @@
 #include "userprefs.h"
 #include "seabed/window.h"
 #include "seabed/numtext.h"
-#include "seabed/patchtext.h"
+#include "seabed/sequencetext.h"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -655,14 +655,14 @@ bool ShoalPlugin::loadPresetByKey(const char* loadKey) {
   return true;
 }
 
-std::string ShoalPlugin::patchText() const {
+std::string ShoalPlugin::sequenceText() const {
   const Values v = currentValues();
-  return Presets::patchText(v.data(), v.size());
+  return Presets::sequenceText(v.data(), v.size());
 }
 
-bool ShoalPlugin::pastePatchText(const char* text) {
-  requireMainThread("paste patch");
-  return seabed::loadPatchText(text, [this](const char* path) { return loadPresetFile(path); });
+bool ShoalPlugin::pasteSequenceText(const char* text) {
+  requireMainThread("paste sequence");
+  return seabed::loadSequenceText(text, [this](const char* path) { return loadPresetFile(path); });
 }
 
 bool ShoalPlugin::loadPresetFile(const char* path) {

@@ -1,4 +1,4 @@
-// Copy Patch / Paste Patch (Brian, 2026-12-16): a patch shared as text.
+// Copy Sequence / Paste Sequence (Brian, 2026-12-16; first called Copy Patch): a sequence shared as text.
 //
 // The text IS a preset file (the product's own header, Name, "--", then one
 // "id value" line per musical parameter), so a pasted patch goes through the
@@ -15,12 +15,12 @@
 namespace seabed {
 
 template <class Load>
-bool loadPatchText(const char* text, Load&& load) {
+bool loadSequenceText(const char* text, Load&& load) {
   if (!text || !*text) return false;
   const char* tmp = getenv("TMPDIR");
   std::string path = std::string(tmp && *tmp ? tmp : "/tmp");
   if (path.back() != '/') path += '/';
-  path += "patch-XXXXXX";
+  path += "sequence-XXXXXX";
   const int fd = mkstemp(&path[0]);
   if (fd < 0) return false;
   FILE* f = fdopen(fd, "w");

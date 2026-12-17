@@ -45,9 +45,9 @@ public:
   // the host its values moved. Main thread, like state loads.
   bool loadPresetByKey(const char* loadKey);
   bool loadPresetFile(const char* path);
-  // Copy Patch / Paste Patch in the settings menu (seabed/patchtext.h).
-  std::string patchText() const;
-  bool pastePatchText(const char* text);
+  // Copy Sequence / Paste Sequence in the dice menu (seabed/sequencetext.h).
+  std::string sequenceText() const;
+  bool pasteSequenceText(const char* text);
   void notifyHostParamValues();
   // Tell the host to re-read what the parameters ARE, not just their values.
   // A host caches name, range and flags; when a range changes between builds
