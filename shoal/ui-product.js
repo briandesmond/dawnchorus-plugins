@@ -296,7 +296,9 @@ function laneMenu(li){
     { title: "Paste Lane", disabled: !laneClip, pick: () => setPattern(li, laneClip) },
     { title: "Copy to All Lanes", pick: () => { const v = patternOf(li); others.forEach(i => setPattern(i, v)); },
       tip: "Give every lane this lane's pattern. Notes, Mute and Solo stay" },
-    { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1), pick: () => {
+    // Each lane by number and its note, the lane's name in the strip (later
+    // a drum name too, if rows get named; Brian, 2026-12-17).
+    { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1) + " (" + Math.round(state[lp(i, LP.NOTE)]) + ")", pick: () => {
         const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
     "-",
     { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
