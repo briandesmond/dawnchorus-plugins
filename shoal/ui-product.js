@@ -730,7 +730,6 @@ rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), 
 
 /* The settings menu: the same shape as Swell's, from the same helper. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
-  ...Seabed.patchItems(m => Shoal.send(m)),
   { title: "MIDI Preset", sub: noteMapCtl.items() },
   { title: "Interface Size", sub: sizeCtl.items() },
 ]);

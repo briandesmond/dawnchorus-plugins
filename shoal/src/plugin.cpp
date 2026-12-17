@@ -584,6 +584,7 @@ bool ShoalPlugin::contextMenuPerform(const clap_context_menu_target_t* target,
 // The host's own menu for a control right-clicked in the editor -- automation,
 // modulation, controller mapping -- as Swell does (2026-12-16).
 void ShoalPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
+  if (paramId >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
   if (!host || !host->get_extension) return;
   const auto* hcm = static_cast<const clap_host_context_menu_t*>(
       host->get_extension(host, CLAP_EXT_CONTEXT_MENU));
@@ -594,7 +595,10 @@ void ShoalPlugin::uiContextMenu(uint32_t paramId, int32_t x, int32_t y) {
   }
   clap_context_menu_target_t target{};
   target.kind = CLAP_CONTEXT_MENU_TARGET_KIND_PARAM;
-  target.id   = paramId;
+  // The page names parameters by index; the host by stable id (a lane's
+  // 1000 + 100 * lane + slot). Sent as the index, the host found no such
+  // parameter and showed nothing (Brian, 2026-12-17).
+  target.id   = stableId(paramId);
   // x and y are relative to our own window, which is what the web view gives us.
   hcm->popup(host, &target, -1, x, y);
 }

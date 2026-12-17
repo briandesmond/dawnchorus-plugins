@@ -1546,7 +1546,6 @@ const pickParam = id => v => gesture(id, () => setValue(id, v));
    spirit of the plugin. The parameter stays, hidden, so old projects set to
    Evolve still play as saved. */
 Seabed.settingsMenu(document.getElementById("gear"), m => Swell.send(m), () => [
-  ...Seabed.patchItems(m => Swell.send(m)),
   { title: "Playback", sub: startItems() },
   { title: "MTS-ESP", sub: [
       ...Seabed.choiceItems([["Off", 0], ["On", 1]], Math.round(state[P.MTS_ENABLE]),

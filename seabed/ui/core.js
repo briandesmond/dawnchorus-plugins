@@ -918,6 +918,8 @@ const Seabed = (() => {
         "-",
         { title: "Include", sub: p.groups.map(([name, bit]) => ({
             title: name, checked: !!(mask & (1 << bit)), pick: () => toggle(bit) })) },
+        "-",
+        ...patchItems(send).filter(x => x !== "-"),
       ];
     }, { version: false, secondary: true });
     return { press, back, one, undoDepth: () => undo.length };
@@ -951,8 +953,8 @@ const Seabed = (() => {
     const run = id === menuFor ? menuRuns[action - 1] : null;
     if (run) run();
   }
-  /* Copy Patch / Paste Patch, at the top of both settings menus (Brian,
-     2026-12-16): the patch as text on the clipboard, a preset file in all
+  /* Copy Patch / Paste Patch, at the foot of the dice's right-click menu in
+     both products (Brian, 2026-12-17; first tried in the settings menu): the patch as text on the clipboard, a preset file in all
      but name, to share in a message and paste into another instance. The
      plugin does the clipboard and the reading (seabed/patchtext.h). */
   const patchItems = send => [

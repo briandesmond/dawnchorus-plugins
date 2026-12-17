@@ -26,8 +26,11 @@ class KnobMenu {
 public:
   static constexpr int MAX = 8;
 
-  // A new menu is being asked for: forget the last one's items.
-  void begin(uint32_t param) { param_ = param; count_ = 0; }
+  // A new menu is being asked for: forget the last one's items. hostId is
+  // the id the host knows the parameter by; pageId the one the page uses,
+  // which differs in Shoal (index vs stable id, parameters.h stableId).
+  void begin(uint32_t hostId, uint32_t pageId) { param_ = hostId; page_ = pageId; count_ = 0; }
+  void begin(uint32_t id) { begin(id, id); }
   void add(uint32_t action, const char* title) {
     if (count_ >= MAX || !title || !*title) return;
     action_[count_] = action;
@@ -59,7 +62,7 @@ public:
     if (!mine(target) || !js || n == 0) return false;
     for (int i = 0; i < count_; i++)
       if (action_[i] == action) {
-        snprintf(js, n, "Seabed.knobAction(%u,%u);", param_, (unsigned)action);
+        snprintf(js, n, "Seabed.knobAction(%u,%u);", page_, (unsigned)action);
         return true;
       }
     return false;
@@ -69,7 +72,7 @@ private:
   bool mine(const clap_context_menu_target_t* t) const {
     return t && t->kind == CLAP_CONTEXT_MENU_TARGET_KIND_PARAM && t->id == param_;
   }
-  uint32_t param_ = UINT32_MAX;
+  uint32_t param_ = UINT32_MAX, page_ = UINT32_MAX;
   int count_ = 0;
   uint32_t action_[MAX] = {};
   char title_[MAX][64] = {};

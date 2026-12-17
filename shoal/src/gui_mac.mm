@@ -148,7 +148,7 @@ using Shoal::ParameterManager;
     self.owner->uiGesture(id, false);
   } else if ([type isEqualToString:@"contextmenu"]) {
     // The page's own items for that menu (seabed/knobmenu.h).
-    self.owner->knobMenu.begin(id);
+    self.owner->knobMenu.begin(Shoal::stableId(id), id);   // the host knows it by its stable id
     NSArray* items = d[@"items"];
     if ([items isKindOfClass:[NSArray class]])
       for (NSDictionary* it in items) {
