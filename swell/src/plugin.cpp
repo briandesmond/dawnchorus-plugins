@@ -781,7 +781,8 @@ const RemotePage REMOTE_PAGES[] = {
       (clap_id)ParamID::SPREAD,         (clap_id)ParamID::RAND_OCTAVE,
       (clap_id)ParamID::VELOCITY,       (clap_id)ParamID::RAND_VELOCITY,
       (clap_id)ParamID::NOTE_LENGTH,    (clap_id)ParamID::RAND_LENGTH } },
-  { "Swell", "Motion",
+  // Timing: Motion and Feel (Brian, 2026-12-17: not a panel name).
+  { "Swell", "Timing",
     { (clap_id)ParamID::WAVE_DRIFT, (clap_id)ParamID::WAVE_CYCLE,
       (clap_id)ParamID::SHUFFLE,    (clap_id)ParamID::HUMANIZE,
       NONE, NONE, NONE, NONE } },

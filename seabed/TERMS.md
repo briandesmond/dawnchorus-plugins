@@ -53,6 +53,10 @@ Parameter names and groups the host shows, checked against the code.
 | Swell | global.rate | Rate | Clock |
 | Swell | global.division | Division | Clock |
 | Swell | global.steps | Sequence Length | Clock |
+| Swell | anchor.shift | Anchor Shift | Anchor |
+| Swell | movement.shiftHigh | High Shift | Waves |
+| Swell | movement.shiftMid | Mid Shift | Waves |
+| Swell | movement.shiftLow | Low Shift | Waves |
 | Shoal | global.rate | Rate | Clock |
 | Shoal | global.division | Division | Clock |
 | Shoal | global.length | Sequence Length | Clock |

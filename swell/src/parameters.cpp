@@ -62,9 +62,9 @@ void ParameterManager::initializeParams() {
   set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
-  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "Shift High",    "Waves",     0.0, -16.0, 16.0, true);
-  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Shift Mid",     "Waves",     0.0, -16.0, 16.0, true);
-  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Shift Low",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "High Shift",    "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Mid Shift",     "Waves",     0.0, -16.0, 16.0, true);
+  set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Low Shift",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
   set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   4.0, true);
 
