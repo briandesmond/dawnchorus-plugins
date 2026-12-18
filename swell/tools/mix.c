@@ -71,13 +71,11 @@ int main(int argc, char** argv){
     hz_checkf(full == COLS, "Amount at 100% plays every hit", "%d of %d", full, COLS);
   }
 
-  /* ---- 2. 0% plays nothing, Anchor included ------------------------------- */
+  /* ---- 2. 0% keeps the downbeat: Amount thins, Bypass empties -------------- */
   {
-    fresh(path);
-    hz_param(HZ_AMOUNT, 0.0);
-    hz_note_on(60); hz_note_on(64); hz_note_on(67);
-    hz_run_steps(COLS, R);
-    hz_checkf(hz_count(1) == 0, "Amount at 0% plays nothing", "%d note-ons", hz_count(1));
+    int n = sounded(path, 0.0, g);
+    hz_checkf(n == 1 && g[0], "Amount at 0% still plays the downbeat",
+              "%d hit(s), downbeat %s", n, g[0] ? "kept" : "gone");
   }
 
   /* ---- 3. even, cumulative, downbeat last ---------------------------------- */
@@ -86,7 +84,7 @@ int main(int argc, char** argv){
     int prev[COLS]; for (int c = 0; c < COLS; c++) prev[c] = 0;
     for (int a = 0; a <= 100; a += 5){
       int n = sounded(path, (double)a, g);
-      int want = (a * COLS + 50) / 100;
+      int want = ((a * COLS + 50) / 100 < 1 ? 1 : (a * COLS + 50) / 100);
       if (n != want) short_++;
       for (int c = 0; c < COLS; c++) if (prev[c] && !g[c]) { moved++; break; }
       if (n > 0 && !g[0]) downbeat++;

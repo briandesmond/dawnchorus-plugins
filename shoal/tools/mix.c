@@ -58,17 +58,16 @@ int main(int argc, char** argv){
     hz_checkf(full == COLS, "Amount at 100% plays every hit", "%d of %d", full, COLS);
   }
   {
-    fresh(path);
-    hz_param(HZ_G_AMOUNT, 0.0);
-    hz_run_steps(COLS, R);
-    hz_checkf(hz_count(1) == 0, "Amount at 0% plays nothing, every lane", "%d note-ons", hz_count(1));
+    int n = sounded(path, 0.0, g);
+    hz_checkf(n == 1 && g[0], "Amount at 0% still plays the downbeat",
+              "%d hit(s), downbeat %s", n, g[0] ? "kept" : "gone");
   }
   {
     int moved = 0, off = 0, downbeat = 0, ragged = 0;
     int prev[COLS]; memset(prev, 0, sizeof prev);
     for (int a = 0; a <= 100; a += 5){
       int n = sounded(path, (double)a, g);
-      if (n != (a * COLS + 50) / 100) off++;
+      if (n != ((a * COLS + 50) / 100 < 1 ? 1 : (a * COLS + 50) / 100)) off++;
       for (int c = 0; c < COLS; c++) if (prev[c] && !g[c]) { moved++; break; }
       if (n > 0 && !g[0]) downbeat++;
       if (n >= 2){

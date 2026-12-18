@@ -1027,9 +1027,10 @@ const Seabed = (() => {
   /* Amount (mix): how many of k hits play at pct, and whether hit ord is one
      of them. Mirrors seabed::amountKeep / amountKept (euclid.h). */
   function amountKeep(pct, k){
-    if (k <= 0 || pct <= 0) return 0;
+    if (k <= 0) return 0;
     if (pct >= 100) return k;
-    return Math.min(k, Math.floor((pct * k + 50) / 100));
+    /* Never below one: the downbeat always plays (euclid.h). */
+    return Math.min(k, Math.max(1, Math.floor((pct * k + 50) / 100)));
   }
   const amountKept = (pct, k, ord) => { const n = amountKeep(pct, k); return n >= k || nestedChosen(n, k, ord); };
 
