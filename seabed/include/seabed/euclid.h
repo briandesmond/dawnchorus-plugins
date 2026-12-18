@@ -154,6 +154,23 @@ constexpr int shareOf(int pct, int n) {
   return c < 1 ? 1 : (c > n ? n : c);
 }
 
+// Amount, the mix control (experiment, Brian 2026-12-18): how many of k hits
+// still play at pct percent (0..100). Unlike shareOf it reaches every hit at
+// 100 and none at 0, and it may round a low setting down to nothing, because
+// it is a fade, not a count. Which ones: the first n places of the nested
+// queue, so turning Amount up only ever adds hits, they come in evenly, and
+// the downbeat (place 0) is the last to go. Both products use it.
+constexpr int amountKeep(int pct, int k) {
+  if (k <= 0 || pct <= 0) return 0;
+  if (pct >= 100) return k;
+  const int c = (pct * k + 50) / 100;
+  return c > k ? k : c;
+}
+inline bool amountKept(int pct, int k, int ord) {
+  const int n = amountKeep(pct, k);
+  return n >= k || nestedChosen(n, k, ord);
+}
+
 inline bool hit(uint32_t figure, int step) {
   return step >= 0 && step < 32 && (figure & (1u << step)) != 0u;
 }

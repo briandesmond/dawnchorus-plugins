@@ -133,7 +133,7 @@ int main(int argc, char** argv){
         missing++; if (!first[0]) snprintf(first, sizeof first, ": %s / %s", inf.module, inf.name);
       }
     }
-    hz_checkf(pages == 19 && bad == 0, "remote pages name real automatable parameters, none twice on a page",
+    hz_checkf(pages == 20 && bad == 0, "remote pages name real automatable parameters, none twice on a page",
               "%d pages, %d problems", pages, bad);
     hz_checkf(missing == 0, "every automatable parameter is on a remote page", "%d missing%s", missing, first);
   }

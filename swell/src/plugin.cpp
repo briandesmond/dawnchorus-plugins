@@ -7,6 +7,8 @@
 #include "dlog.h"
 #include "seabed/numtext.h"
 #include "seabed/sequencetext.h"
+#include "seabed/rtsort.h"
+#include "seabed/notethru.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -20,6 +22,7 @@ SwellPlugin::SwellPlugin(const clap_host* h)
   // process() fills this every block; growing it there would allocate on the
   // audio thread. Far more than a block of a duophonic generator ever holds.
   scratchNotes.reserve(256);
+  thru.reserve(256);
 
   for (int i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
@@ -442,6 +445,10 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // out (Sync on, Retrigger off) and jumps the pattern's phase mid-bar.
   // MTS-ESP is a setup choice for the synth after Swell. All three still save
   // with the project and still work.
+  // Bypass is the host's bypass too: a host that has its own bypass button
+  // drives this one, so the chord passes through either way.
+  if (static_cast<ParamID>(paramIndex) == ParamID::BYPASS)
+    info->flags |= CLAP_PARAM_IS_BYPASS;
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
       static_cast<ParamID>(paramIndex) == ParamID::RETRIG ||
       static_cast<ParamID>(paramIndex) == ParamID::SYNC_TO_SONG ||
@@ -570,14 +577,19 @@ void SwellPlugin::syncAllParameters() {
   const auto movementBaseOctave = static_cast<int8_t>(
       std::lround(p(ParamID::WAVE_OCTAVE)));
 
+  // Bypass silences both voices the way their own On switches do (so what is
+  // sounding is released), and the held chord is passed through instead
+  // (passThru, below).
+  const bool bypassed = p(ParamID::BYPASS) > 0.5;
+  arpeggiator.setMixAmount(static_cast<int>(std::lround(p(ParamID::AMOUNT))));
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
-    p(ParamID::ANCHOR_ON) > 0.5,
+    p(ParamID::ANCHOR_ON) > 0.5 && !bypassed,
     noteLength, velocity, 0);
 
   arpeggiator.updateMovementParams(
     static_cast<int>(p(ParamID::MOVEMENT_SHAPE) + 0.5),
-    p(ParamID::MOVEMENT_ON) > 0.5,
+    p(ParamID::MOVEMENT_ON) > 0.5 && !bypassed,
     static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
     static_cast<float>(p(ParamID::MUTES)),
     noteLength, velocity, movementBaseOctave,
@@ -663,6 +675,12 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
 
 void SwellPlugin::processInputNotes(const clap_input_events* events) {
   const uint32_t size = events->size(events);
+  // What came in, for Bypass to pass on (passThru). Kept whether or not Swell
+  // is bypassed, so switching Bypass on mid-chord knows what is held.
+  auto heard = [&](uint8_t key, uint8_t vel, bool on, uint32_t time) {
+    thru.heard(key, vel, on, time);
+  };
+
   for (uint32_t i = 0; i < size; i++) {
     const clap_event_header* hdr = events->get(events, i);
     if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
@@ -672,15 +690,18 @@ void SwellPlugin::processInputNotes(const clap_input_events* events) {
         const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
         const auto vel = static_cast<uint8_t>(note->velocity * 127.0);
         arpeggiator.getChordState().noteOn(static_cast<uint8_t>(note->key), vel);
+        heard(static_cast<uint8_t>(note->key), vel, true, hdr->time);
         break;
       }
       case CLAP_EVENT_NOTE_OFF: {
         const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
         arpeggiator.getChordState().noteOff(static_cast<uint8_t>(note->key));
+        heard(static_cast<uint8_t>(note->key), 0, false, hdr->time);
         break;
       }
       case CLAP_EVENT_NOTE_CHOKE:
         arpeggiator.getChordState().allNotesOff();
+        thru.releaseAll(hdr->time);
         break;
       case CLAP_EVENT_MIDI: {
         const auto* midi = reinterpret_cast<const clap_event_midi*>(hdr);
@@ -689,8 +710,10 @@ void SwellPlugin::processInputNotes(const clap_input_events* events) {
         const uint8_t vel = midi->data[2] & 0x7Fu;
         if (status == 0x90 && vel > 0) {
           arpeggiator.getChordState().noteOn(key, vel);
+          heard(key, vel, true, hdr->time);
         } else if (status == 0x80 || (status == 0x90 && vel == 0)) {
           arpeggiator.getChordState().noteOff(key);
+          heard(key, 0, false, hdr->time);
         }
         break;
       }
@@ -759,28 +782,37 @@ void SwellPlugin::handleParamEvents(const clap_input_events* events) {
 namespace {
 struct RemotePage { const char* section; const char* name; clap_id ids[8]; };
 constexpr clap_id NONE = CLAP_INVALID_ID;
-// Laid out 2026-12-16 (Brian took the proposal as written). Rules: page 1 is
-// Main in both plugins, top row for the mix controls (empty until those are
-// built), bottom row for the clock; two rows of four, because controllers
-// and Bitwig show eight as 2 x 4; pages follow the editor; every automatable
-// control is on a page (clapext checks it); empty slots stay empty.
+// Laid out 2026-12-16 (Brian took the proposal as written), reworked
+// 2026-12-18 for the mix experiment (Brian, 2026-12-17): Mix gets its own
+// page, Main became Clock, Jump Direction sits with Octaves. Notes was full,
+// so Steps and Range got a page of their own. Rules: two rows of four,
+// because controllers and Bitwig show eight as 2 x 4; pages follow the
+// editor; every automatable control is on a page (clapext checks it); empty
+// slots stay empty.
 const RemotePage REMOTE_PAGES[] = {
-  { "Swell", "Main",
-    { NONE, NONE, NONE, NONE,
-      (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR } },
+  { "Swell", "Mix",
+    { (clap_id)ParamID::BYPASS, (clap_id)ParamID::AMOUNT, NONE, NONE,
+      NONE, NONE, NONE, NONE } },
+  { "Swell", "Clock",
+    { (clap_id)ParamID::RATE, (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS, NONE,
+      NONE, NONE, NONE, NONE } },
   // The two voices in columns: power, pattern, then each voice's Shift below.
   { "Swell", "Voices",
     { (clap_id)ParamID::ANCHOR_ON,      (clap_id)ParamID::MOVEMENT_ON,
       (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::MOVEMENT_SHAPE,
       (clap_id)ParamID::SHIFT_ANCHOR,   (clap_id)ParamID::SHIFT_HIGH,
       (clap_id)ParamID::SHIFT_MID,      (clap_id)ParamID::SHIFT_LOW } },
-  // Steps and Range on top, the Notes panel below.
+  // Steps on top, Range below with Jump Direction beside Octaves.
+  { "Swell", "Steps & Range",
+    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES, NONE, NONE,
+      (clap_id)ParamID::SPREAD, (clap_id)ParamID::RAND_OCTAVE,
+      (clap_id)ParamID::SPREAD_DIR, NONE } },
   { "Swell", "Notes",
-    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
-      (clap_id)ParamID::SPREAD,         (clap_id)ParamID::RAND_OCTAVE,
-      (clap_id)ParamID::VELOCITY,       (clap_id)ParamID::RAND_VELOCITY,
-      (clap_id)ParamID::NOTE_LENGTH,    (clap_id)ParamID::RAND_LENGTH } },
+    { (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
+      NONE, NONE,
+      (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
+      NONE, NONE } },
   // Timing: Motion and Feel (Brian, 2026-12-17: not a panel name).
   { "Swell", "Timing",
     { (clap_id)ParamID::WAVE_DRIFT, (clap_id)ParamID::WAVE_CYCLE,
@@ -972,9 +1004,25 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
   }
 }
 
+// Bypass: the chord you hold, passed on as it was played. Switching Bypass
+// on sends the keys already held (after Swell's own notes let go, at the same
+// sample); switching it off releases every key passed on, and Swell takes
+// over again. Merged into this block's notes in time order, Swell's first on
+// a tie, so a note-off of Swell's never lands after a pass-through note-on of
+// the same key.
+void SwellPlugin::passThru(std::vector<Note>& out) {
+  const bool bypassed = paramValues[static_cast<size_t>(ParamID::BYPASS)] > 0.5;
+  if (thru.flush(bypassed, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+        out.emplace_back(key, vel, -1, 0, at, on);
+      }))
+    seabed::insertionSortStable(out.begin(), out.end(),
+        [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
+}
+
 void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
   std::vector<Note>& outputNotes = scratchNotes;
   arpeggiator.process(outputNotes, sampleCount);
+  passThru(outputNotes);
 
   const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
                   && mtsClient.isConnected();

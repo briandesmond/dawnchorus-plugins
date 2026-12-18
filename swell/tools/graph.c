@@ -14,7 +14,7 @@
 #include "../../seabed/tools/inpage.h"
 
 #define N_CFG 100
-static int cfg[N_CFG][9];
+static int cfg[N_CFG][10];
 
 /* Deterministic, so a failure names a setting that fails again. */
 static unsigned lcg = 12345u;
@@ -28,6 +28,7 @@ static void engineRow(const char* path, const int* c, int steps, char* out, size
   hz_param(HZ_SHIFT_HIGH, c[3]); hz_param(HZ_SHIFT_MID, c[6]); hz_param(HZ_SHIFT_LOW, c[7]);
   hz_param(HZ_SHIFT_ANCHOR, c[8]); hz_param(HZ_ANCHOR_ON, 1); hz_param(HZ_ANCHOR_PATTERN, c[0]);
   hz_param(HZ_OCTAVES, c[4]); hz_param(HZ_SPREAD, c[5] / 100.0);
+  hz_param(HZ_AMOUNT, c[9]);
   hz_note_on(60); hz_note_on(64); hz_note_on(67);
   hz_run_steps(32, R);
   int k[32], a[32];
@@ -66,6 +67,7 @@ int main(int argc, char** argv){
     cfg[i][0] = pick(0, 47);  cfg[i][1] = pick(1, 32);  cfg[i][2] = pick(0, 70);
     cfg[i][3] = pick(-16, 16); cfg[i][4] = pick(0, 2);  cfg[i][5] = pick(0, 100);
     cfg[i][6] = pick(-16, 16); cfg[i][7] = pick(-16, 16); cfg[i][8] = pick(-16, 16);
+    cfg[i][9] = i % 2 ? pick(0, 100) : 100;   /* Mix Amount on half of them */
   }
   const int stepsList[2] = { 32, 16 };
   for (int s = 0; s < 2; s++){
@@ -74,7 +76,7 @@ int main(int argc, char** argv){
     size_t at = snprintf(input, sizeof input, "{\"steps\":%d,\"cfgs\":[", steps);
     for (int i = 0; i < N_CFG; i++){
       at += snprintf(input + at, sizeof input - at, "%s[", i ? "," : "");
-      for (int j = 0; j < 9; j++) at += snprintf(input + at, sizeof input - at, "%s%d", j ? "," : "", cfg[i][j]);
+      for (int j = 0; j < 10; j++) at += snprintf(input + at, sizeof input - at, "%s%d", j ? "," : "", cfg[i][j]);
       at += snprintf(input + at, sizeof input - at, "]");
     }
     snprintf(input + at, sizeof input - at, "]}");
@@ -103,9 +105,9 @@ int main(int argc, char** argv){
     hz_checkf(differ == 0, what, "%d of %d settings differ", differ, N_CFG);
     if (differ){
       const int* c = cfg[firstBad];
-      printf("       first: pattern %d hits %d mutes %d%% shift %d/%d/%d/%d oct %d spread %d%%\n"
+      printf("       first: pattern %d hits %d mutes %d%% shift %d/%d/%d/%d oct %d spread %d%% amount %d%%\n"
              "       engine %s\n       graph  %s\n",
-             c[0], c[1], c[2], c[3], c[6], c[7], c[8], c[4], c[5], firstEng, firstPage);
+             c[0], c[1], c[2], c[3], c[6], c[7], c[8], c[4], c[5], c[9], firstEng, firstPage);
     }
     free(page);
   }

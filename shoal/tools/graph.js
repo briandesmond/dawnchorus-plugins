@@ -11,6 +11,7 @@ function harness(input){
     state[lp(0, L.ACCENT)] = c[2];   state[lp(0, L.GHOSTS)] = c[3];
     state[lp(0, L.REPEATS)] = c[4];  state[lp(0, L.RANDVEL)] = c[5];
     state[lp(0, L.FLAMTIME)] = c[6]; state[lp(0, L.VELOCITY)] = c[7];
+    state[G.AMOUNT] = c[8];
     paint();
     const track = document.querySelector('.ltrack[data-lane="0"]');
     const at = Array.from({length: 32}, () => []);

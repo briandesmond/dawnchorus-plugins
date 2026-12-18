@@ -14,7 +14,7 @@ const P = {
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
   RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
-  SPREAD_DIR:34
+  SPREAD_DIR:34, BYPASS:35, AMOUNT:36
 };
 const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
@@ -51,7 +51,9 @@ const PARAMS = [
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
-  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true}
+  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true},
+  {id:35,name:"Bypass",         def:0,    min:0, max:1,        step:true},
+  {id:36,name:"Amount",         def:100,  min:0, max:100,      step:false}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -222,7 +224,7 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf, amountKept } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
@@ -272,6 +274,17 @@ function buildSequence(){
   // there, its rank, whether Mutes took it, its slot (row) and its octave
   // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
   const hits = Math.round(dens * COLS);
+  // Mix Amount (experiment, 2026-12-18): a hit it thins is not there at all,
+  // so it is not drawn and the note before rings into it. Mirrors
+  // Arpeggiator::stepSequencer.
+  const amount = Math.round(state[P.AMOUNT]);
+  const aCells = pat.filter(x => x >= 0).length;
+  const anchorKept = st => {
+    if (amount >= 100) return true;
+    let ord = 0;
+    for (let i = 0; i < st; i++) if (pat[i] >= 0) ord++;
+    return amountKept(amount, aCells, ord);
+  };
   function waveAt(g){
     // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
     // grid allows. Nothing to do with the Seed; this is arithmetic.
@@ -281,6 +294,7 @@ function buildSequence(){
     // its Random velocity and length. So the Nth note stays the Nth note, with
     // all of it, as Hits and Shift move. At full Hits the rank is the step.
     const rank = Math.floor(g * hits / COLS);
+    if (amount < 100 && !amountKept(amount, hits, rank)) return null;
     // Mutes: m of the k hits, NESTED over the hits themselves (more Mutes only adds rests). The
     // queue counts from the LAST hit and skips the first, so the downbeat
     // never goes. A muted note is drawn in place, hollow: it keeps
@@ -348,7 +362,7 @@ function buildSequence(){
   for (let s = 0; s < COLS; s++){
     // The Anchor's own Shift slides its pattern along the grid.
     const aStep = wrapStep(s - shiftA, COLS);
-    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false);
+    if (anchorOn && pat[aStep % 16] >= 0 && anchorKept(aStep % 16)) push(s, 0, "a", aStep, 0, false);
 
     if (!moveOn) continue;
     // Each row asks the figure what it would have played rowShift steps ago,
@@ -1600,6 +1614,12 @@ const RAND_DIMS = [
    leave it unchanged. */
 const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
+/* Mix (experiment, 2026-12-18): Amount and Bypass, before the dice. Shared
+   with Shoal (seabed core.js). */
+Seabed.mixControls(document.getElementById("dice"),
+  { state, PARAMS, setValue, gesture, onChange, send: m => Swell.send(m) },
+  { bypass: P.BYPASS, amount: P.AMOUNT });
+
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },

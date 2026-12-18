@@ -30,6 +30,9 @@ public:
   void updateRandomParams(float len, float vel, float humanize,
                           float octave, int octaveRange, bool rerollPerLoop,
                           bool spreadBothWays = false);
+  // Amount, the mix control: 0..100 percent of each voice's hits play
+  // (seabed::amountKept). 100 plays everything.
+  void setMixAmount(int pct) { mixAmount = pct < 0 ? 0 : (pct > 100 ? 100 : pct); }
 
   // Where the sequencer is right now, for the UI playhead. -1 when idle.
   // The step that last SOUNDED. currentStep has already advanced past it by
@@ -110,6 +113,7 @@ private:
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
   bool  spreadBothWays = false;   // Spread Direction: false Up, true Up + Down
+  int   mixAmount = 100;          // Amount, percent of the hits that play
   int   waveDrift = 0, waveCycle = 3;
   int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
   int   anchorShift = 0;             // Shift for the Anchor row

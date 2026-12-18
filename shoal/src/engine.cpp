@@ -64,6 +64,8 @@ void Engine::readParams(const double* v) {
   lengthChanged = (newLength != seqLength);
   seqLength = newLength;
 
+  amount = std::clamp(iv(globalId(Global::AMOUNT)), 0, 100);
+
   anySolo = false;
   for (int L = 0; L < LANES; L++)
     if (iv(laneParamId(L, LaneParam::SOLO)) != 0) { anySolo = true; break; }
@@ -151,6 +153,10 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
   if (!seabed::hit(figure, pos)) return h;
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
+  // Mix Amount (experiment, Brian 2026-12-18): the hits it thins are not
+  // there at all, no rest, no flam grace. Ranked over all k hits, so it is
+  // cumulative and takes the downbeat last (seabed::amountKept, as Swell).
+  if (!seabed::amountKept(amount, k, ord)) return h;
   // Nested, like the choosers below: more Mutes only adds rests, never the
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
   const int nMute = shareOf(ln.mutes, k);

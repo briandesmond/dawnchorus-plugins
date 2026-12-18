@@ -1,5 +1,6 @@
 #include "seabed/rtsort.h"
 #include "arpeggiator.h"
+#include "seabed/euclid.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -282,6 +283,16 @@ void Arpeggiator::stepSequencer() {
   if (anchorEnabled)
     anchor.collectStep(anchorPattern, anchorStep, chordNotes, anchorOctave,
                        scratchAnchorNotes);
+  // Amount thins the Anchor's hits like the Waves': the hit's rank among its
+  // pattern's 16 steps, in the shared queue, downbeat last.
+  if (mixAmount < 100 && !scratchAnchorNotes.empty()) {
+    const auto& cells = anchor.getPattern(anchorPattern).noteIndices;
+    const int at = anchorStep % AnchorPattern::STEPS;
+    int k = 0, ord = 0;
+    for (int s = 0; s < AnchorPattern::STEPS; s++)
+      if (cells[s] >= 0) { if (s < at) ord++; k++; }
+    if (!seabed::amountKept(mixAmount, k, ord)) scratchAnchorNotes.clear();
+  }
   const std::vector<uint8_t>& anchorNotes = scratchAnchorNotes;
 
   // Velocity is the value the control is set to, full stop -- a MIDI velocity
@@ -345,6 +356,18 @@ void Arpeggiator::stepSequencer() {
       effRotate, rowShift, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
       nextNoteId++, movementEvents, waveRanks, waveSlots, &waveHits);
+  // Amount: keep only the hits the mix lets through, by rank, so the rest
+  // keep their pitch, throw and values and come back as Amount rises.
+  if (mixAmount < 100) {
+    size_t w = 0;
+    for (size_t i = 0; i < movementEvents.size(); i++) {
+      if (!seabed::amountKept(mixAmount, waveHits, waveRanks[i])) continue;
+      movementEvents[w] = movementEvents[i];
+      waveRanks[w] = waveRanks[i]; waveSlots[w] = waveSlots[i];
+      w++;
+    }
+    movementEvents.resize(w);
+  }
 
   // --- Chance ---------------------------------------------------------------
   // Every one of these applies to both voices; there is no per-voice targeting.
@@ -452,10 +475,14 @@ void Arpeggiator::stepSequencer() {
       // Mutes 0: a MUTED hit ends the note as well. A mute is a rest you can
       // hear; at a long Length the note before it used to play straight
       // through it (Brian, 2026-12-15).
+      int probeRank = 0, probeHits = 0;
       movement.collectMovement(movementShape, c2, patternLength, movementDensity,
                                shiftHere, movementPool, 0.0f, waveOctave,
-                               0, 0, scratchProbe);
+                               0, 0, scratchProbe, &probeRank, &probeHits);
       if (scratchProbe.empty()) continue;
+      // A hit Amount thins is not a hit: the note before rings into it, for
+      // its own Length (a mute, above, still ends it).
+      if (mixAmount < 100 && !seabed::amountKept(mixAmount, probeHits, probeRank)) continue;
       waveNextStart[i] = d * samplesPerStep + delayAt(c2);
       waveNextGrid[i]  = d * samplesPerStep;
       break;

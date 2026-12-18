@@ -24,6 +24,11 @@ enum class Global : uint32_t {
   // the project. Hidden, not automatable, never in presets. Globals keep
   // id == index, and lane ids start at 1000, so no other id moves.
   RAND_SEED, RAND_COUNT, RAND_INCLUDE,
+  // Mix (experiment, Brian 2026-12-18): Bypass passes the notes you play
+  // straight through and plays nothing of Shoal's; Amount thins every lane's
+  // hits evenly, the downbeat last. Settings, not sequence: never in presets,
+  // Copy Sequence or Randomize. Appended, so no id moves.
+  BYPASS, AMOUNT,
   COUNT
 };
 
