@@ -1040,15 +1040,25 @@ function placeInactive(frac){
   const cover = document.getElementById("inactive"), tr = document.querySelector(".ltrack");
   if (!cover) return;
   if (frac === undefined) frac = Math.round(played[G.LENGTH]) / COLS;
+  // Shown before it is measured: a hidden cover has no offsetParent.
+  cover.style.display = frac >= 1 ? "none" : "";
+  if (frac >= 1) return;
   if (!tr || tr.offsetParent !== cover.offsetParent){
     cover.style.left = ""; cover.style.right = "";
     cover.style.width = "calc((100% - 180px) * " + (1 - frac) + ")";
     return;
   }
-  const left = tr.offsetLeft, w = tr.clientWidth;
+  // From rects, not offsetLeft/clientWidth: those are whole CSS pixels, and
+  // under the plugin's zoom a fraction of a pixel lands on the grid lines.
+  // The cover reaches one hairline past the track, over the line between the
+  // grid and the right gutter, so that line dims with the steps it closes, as
+  // Swell's does (Brian, 2026-12-18). At full length there is no cover.
+  const k = Seabed.k || 1, pr = cover.offsetParent.getBoundingClientRect(),
+        r = tr.getBoundingClientRect();
+  const hair = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hair")) || 1;
   cover.style.width = "auto";
-  cover.style.left = (left + w * frac) + "px";
-  cover.style.right = (cover.offsetParent.clientWidth - left - w) + "px";
+  cover.style.left = ((r.left - pr.left) / k + (r.width / k) * frac).toFixed(5) + "px";
+  cover.style.right = ((pr.right - r.right) / k - hair).toFixed(5) + "px";
 }
 
 function render(){ if (!rows.length) buildLanes(); paint(); }
@@ -1236,19 +1246,7 @@ function fit(){
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.
-  {
-    const lanesEl = document.getElementById("lanes"), rulerEl = document.getElementById("ruler");
-    if (lanesEl && rulerEl){
-      const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
-      const top = 21;                                   // where the line starts, inside the ruler
-      // getBoundingClientRect returns SCALED pixels; the variable is read in
-      // design pixels, under the same scale. Without the divide the line was
-      // right at 100% and ran k times too far at any other zoom -- past the
-      // grid and down through the panels at a large window.
-      document.documentElement.style.setProperty(
-        "--handle-line", Math.max(0, (lb.bottom - rb.top) / k - top) + "px");
-    }
-  }
+  Seabed.sizeHandleLine(document.getElementById("handle"), document.getElementById("lanes"), k);
   // The control row's panels.
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
 }

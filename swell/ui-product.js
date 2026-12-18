@@ -784,7 +784,7 @@ function renderSequence(){
   });
 
   drawPlayhead();
-  tracks.forEach(t => {                      // grey the unused tail
+  if (steps < COLS) tracks.forEach(t => {   // grey the unused tail
     const d = document.createElement("div");
     d.className = "inactive"; d.style.left = (steps * w) + "%";
     t.appendChild(d);
@@ -1080,10 +1080,12 @@ function fit(){
     if (gr && sg && k > 0){
       gr.style.transform = "";
       const dx = (sg.getBoundingClientRect().right - gr.getBoundingClientRect().right) / k;
-      // Down with the ruler, which fillLaneRows may have moved: the caption
-      // sits a pixel above the ruler's numbers, as Shoal's does.
-      const lab = document.querySelector("#ruler *");
-      const dy = lab ? (lab.getBoundingClientRect().bottom - gr.querySelector("i").getBoundingClientRect().bottom) / k - 1 : 0;
+      // Down with the ruler, which fillLaneRows may have moved: the caption's
+      // top on the numbers' top, exactly where Shoal's sits (both are top:12px
+      // in a 24px row there). Lining up the bottoms instead left Swell's
+      // caption 0.6px lower than Shoal's (2026-12-18).
+      const lab = document.querySelector("#ruler .tick");
+      const dy = lab ? (lab.getBoundingClientRect().top - gr.querySelector("i").getBoundingClientRect().top) / k : 0;
       gr.style.transform = "translate(" + dx.toFixed(5) + "px," + dy.toFixed(5) + "px)";
     }
   }
@@ -1194,28 +1196,10 @@ function fit(){
    handle's own start are both laid out, so the one number that joins them has
    to be measured. Snapped to whole device pixels like every other rule here. */
 function sizeHandleLine(k){
-  const handle = document.getElementById("handle");
-  const lanes  = document.querySelectorAll(".lane");
-  if (!handle || !lanes.length || !(k > 0)) return;
-  const track = lanes[lanes.length - 1].querySelector(".ltrack");
-  if (!track) return;
-  const dpr  = window.devicePixelRatio || 1;
-  const unit = dpr * k;
-  // Where the line begins, below the grip: read from the CSS, so moving the
-  // grip can't leave the line running past the grid again (it was a constant
-  // 15 after the line moved to 21, and overshot by 6px).
-  const START = parseFloat(getComputedStyle(handle, "::before").top) || 21;
-  // Stop at the INSIDE of the grid's closing border, not its outer edge. Ending
-  // on the outer edge ran the vertical line through the horizontal one and out
-  // the other side, which is what reads as going too low -- the two rules should
-  // meet in a corner, not cross.
-  const bb = parseFloat(getComputedStyle(track).borderBottomWidth) || 0;
-  // Rects are post-transform; divide by k to get back to CSS pixels.
-  const spanCss = (track.getBoundingClientRect().bottom
-                 - handle.getBoundingClientRect().top) / k - START - bb;
-  if (spanCss <= 0) return;
-  const snapped = Math.round(spanCss * unit) / unit;
-  handle.style.setProperty("--handle-line", snapped.toFixed(4) + "px");
+  const lanes = document.querySelectorAll(".lane");
+  if (lanes.length)
+    Seabed.sizeHandleLine(document.getElementById("handle"),
+                          lanes[lanes.length - 1].querySelector(".ltrack"), k);
 }
 
 // The web view's own right-click menu is suppressed for the whole page in

@@ -410,6 +410,20 @@ const Seabed = (() => {
     }
   }
 
+  /* The Length handle's line, from below the grip to the inside of the grid's
+     bottom edge, exactly. Swell rounded the length to whole device pixels,
+     but the line starts on a half pixel, so it ran half a pixel onto the ring
+     around the grid while Shoal's stopped on it (2026-12-18). One rule for both. */
+  function sizeHandleLine(handle, bottom, k){
+    if (!handle || !bottom || !(k > 0)) return;
+    const start = parseFloat(getComputedStyle(handle, "::before").top) || 21;
+    const bb = parseFloat(getComputedStyle(bottom).borderBottomWidth) || 0;
+    const span = (bottom.getBoundingClientRect().bottom
+                - handle.getBoundingClientRect().top) / k - start - bb;
+    if (span <= 0) return;
+    handle.style.setProperty("--handle-line", span.toFixed(4) + "px");
+  }
+
   /* The Steps handle's grip, drawn in whole device pixels (Brian,
      2026-12-14: the two plugins' grips looked different -- at in-between
      sizes the grip and its three lines fell between pixels, differently in
@@ -1228,6 +1242,7 @@ const Seabed = (() => {
       const t = document.createElement("div");
       t.className = "tick" + (i % RULER_EVERY ? " dim" : "");
       t.style.left = (i / cols * 100) + "%";
+      t.style.width = (100 / cols) + "%";
       t.textContent = rulerLabel(i);
       host.insertBefore(t, before || null);
     }
@@ -1235,7 +1250,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, sizeHandleLine, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel, rulerTicks, store, gesture, knob, seg, power, reportGround });

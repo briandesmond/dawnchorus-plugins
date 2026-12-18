@@ -145,9 +145,14 @@
   /* The ruler's step numbers, the same in every product. Digits are not
      tracked: Shoal's inherited its row's caps letter-spacing (0.84px) and
      Swell's had none, so the same numbers sat differently (audit, 2026-12-18). */
+  /* A tick is one column wide (rulerTicks sets the width) and its number is
+     centred in the room right of the tick line, as the steps below are
+     centred right of the grid line. Set 3px in from the line, a number sat
+     a pixel from the Length handle's grip whenever the handle stood on its
+     column (Brian, 2026-12-18). */
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    letter-spacing:normal;color:var(--ink-dim-text);padding-left:3px;
-    border-left:1px solid var(--line)}
+    letter-spacing:normal;color:var(--ink-dim-text);padding:0;box-sizing:border-box;
+    text-align:center;white-space:nowrap;border-left:1px solid var(--line)}
   .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* ---------- what the pointer says a thing does ----------------------

@@ -156,9 +156,14 @@
   /* The ruler's step numbers, the same in every product. Digits are not
      tracked: Shoal's inherited its row's caps letter-spacing (0.84px) and
      Swell's had none, so the same numbers sat differently (audit, 2026-12-18). */
+  /* A tick is one column wide (rulerTicks sets the width) and its number is
+     centred in the room right of the tick line, as the steps below are
+     centred right of the grid line. Set 3px in from the line, a number sat
+     a pixel from the Length handle's grip whenever the handle stood on its
+     column (Brian, 2026-12-18). */
   .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    letter-spacing:normal;color:var(--ink-dim-text);padding-left:3px;
-    border-left:1px solid var(--line)}
+    letter-spacing:normal;color:var(--ink-dim-text);padding:0;box-sizing:border-box;
+    text-align:center;white-space:nowrap;border-left:1px solid var(--line)}
   .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* ---------- what the pointer says a thing does ----------------------
@@ -457,7 +462,7 @@
      the cell snaps to whole device pixels, so 8 x --cell is not the height the
      rows actually take. */
   #handle::before{content:"";position:absolute;left:4px;top:21px;
-    height:var(--handle-line, 187px);width:1px;background:var(--ink-dim);opacity:.7}
+    height:var(--handle-line, 187px);width:var(--hair, 1px);background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   /* The grip ends where the line begins (26px): the two are one control,
      and a gap between them reads as two. */
@@ -1381,6 +1386,20 @@ const Seabed = (() => {
     }
   }
 
+  /* The Length handle's line, from below the grip to the inside of the grid's
+     bottom edge, exactly. Swell rounded the length to whole device pixels,
+     but the line starts on a half pixel, so it ran half a pixel onto the ring
+     around the grid while Shoal's stopped on it (2026-12-18). One rule for both. */
+  function sizeHandleLine(handle, bottom, k){
+    if (!handle || !bottom || !(k > 0)) return;
+    const start = parseFloat(getComputedStyle(handle, "::before").top) || 21;
+    const bb = parseFloat(getComputedStyle(bottom).borderBottomWidth) || 0;
+    const span = (bottom.getBoundingClientRect().bottom
+                - handle.getBoundingClientRect().top) / k - start - bb;
+    if (span <= 0) return;
+    handle.style.setProperty("--handle-line", span.toFixed(4) + "px");
+  }
+
   /* The Steps handle's grip, drawn in whole device pixels (Brian,
      2026-12-14: the two plugins' grips looked different -- at in-between
      sizes the grip and its three lines fell between pixels, differently in
@@ -2199,6 +2218,7 @@ const Seabed = (() => {
       const t = document.createElement("div");
       t.className = "tick" + (i % RULER_EVERY ? " dim" : "");
       t.style.left = (i / cols * 100) + "%";
+      t.style.width = (100 / cols) + "%";
       t.textContent = rulerLabel(i);
       host.insertBefore(t, before || null);
     }
@@ -2206,7 +2226,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, sizeHandleLine, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel, rulerTicks, store, gesture, knob, seg, power, reportGround });
@@ -3308,15 +3328,25 @@ function placeInactive(frac){
   const cover = document.getElementById("inactive"), tr = document.querySelector(".ltrack");
   if (!cover) return;
   if (frac === undefined) frac = Math.round(played[G.LENGTH]) / COLS;
+  // Shown before it is measured: a hidden cover has no offsetParent.
+  cover.style.display = frac >= 1 ? "none" : "";
+  if (frac >= 1) return;
   if (!tr || tr.offsetParent !== cover.offsetParent){
     cover.style.left = ""; cover.style.right = "";
     cover.style.width = "calc((100% - 180px) * " + (1 - frac) + ")";
     return;
   }
-  const left = tr.offsetLeft, w = tr.clientWidth;
+  // From rects, not offsetLeft/clientWidth: those are whole CSS pixels, and
+  // under the plugin's zoom a fraction of a pixel lands on the grid lines.
+  // The cover reaches one hairline past the track, over the line between the
+  // grid and the right gutter, so that line dims with the steps it closes, as
+  // Swell's does (Brian, 2026-12-18). At full length there is no cover.
+  const k = Seabed.k || 1, pr = cover.offsetParent.getBoundingClientRect(),
+        r = tr.getBoundingClientRect();
+  const hair = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hair")) || 1;
   cover.style.width = "auto";
-  cover.style.left = (left + w * frac) + "px";
-  cover.style.right = (cover.offsetParent.clientWidth - left - w) + "px";
+  cover.style.left = ((r.left - pr.left) / k + (r.width / k) * frac).toFixed(5) + "px";
+  cover.style.right = ((pr.right - r.right) / k - hair).toFixed(5) + "px";
 }
 
 function render(){ if (!rows.length) buildLanes(); paint(); }
@@ -3504,19 +3534,7 @@ function fit(){
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.
-  {
-    const lanesEl = document.getElementById("lanes"), rulerEl = document.getElementById("ruler");
-    if (lanesEl && rulerEl){
-      const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
-      const top = 21;                                   // where the line starts, inside the ruler
-      // getBoundingClientRect returns SCALED pixels; the variable is read in
-      // design pixels, under the same scale. Without the divide the line was
-      // right at 100% and ran k times too far at any other zoom -- past the
-      // grid and down through the panels at a large window.
-      document.documentElement.style.setProperty(
-        "--handle-line", Math.max(0, (lb.bottom - rb.top) / k - top) + "px");
-    }
-  }
+  Seabed.sizeHandleLine(document.getElementById("handle"), document.getElementById("lanes"), k);
   // The control row's panels.
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
 }

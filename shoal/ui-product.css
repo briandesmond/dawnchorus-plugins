@@ -69,7 +69,7 @@
      the cell snaps to whole device pixels, so 8 x --cell is not the height the
      rows actually take. */
   #handle::before{content:"";position:absolute;left:4px;top:21px;
-    height:var(--handle-line, 187px);width:1px;background:var(--ink-dim);opacity:.7}
+    height:var(--handle-line, 187px);width:var(--hair, 1px);background:var(--ink-dim);opacity:.7}
   #handle:hover::before,#handle.drag::before{background:var(--on);opacity:1}
   /* The grip ends where the line begins (26px): the two are one control,
      and a gap between them reads as two. */
