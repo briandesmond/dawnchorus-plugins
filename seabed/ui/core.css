@@ -142,6 +142,13 @@
   .pbody{flex:1;min-height:0;padding:var(--gap) var(--pad);
     display:flex;flex-direction:column;position:relative}
   .spacer{flex:1}
+  /* The ruler's step numbers, the same in every product. Digits are not
+     tracked: Shoal's inherited its row's caps letter-spacing (0.84px) and
+     Swell's had none, so the same numbers sat differently (audit, 2026-12-18). */
+  .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
+    letter-spacing:normal;color:var(--ink-dim-text);padding-left:3px;
+    border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* ---------- what the pointer says a thing does ----------------------
      One rule for both products, because it is a promise about behaviour and

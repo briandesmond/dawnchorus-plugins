@@ -138,23 +138,12 @@ function tuningStatus(){
 window.Swell = Swell;
 
 /* ===== State ===== */
-const state = {}; PARAMS.forEach(p => state[p.id] = p.def);
-const subs = [];
-const onChange = (id, fn) => subs.push({id, fn});
-function setValue(id, v, opt){
-  const p = PARAMS[id];
-  v = Math.min(p.max, Math.max(p.min, v));
-  if (p.step) v = Math.round(v);
-  else if (p.q) v = Math.round(v / p.q) * p.q;   // quantised, e.g. Length's 1/4 steps
-  if (state[id] === v) return;
-  state[id] = v;
-  if (!(opt && opt.silent)) Swell.send({type:"param", id, value:v});
-  subs.forEach(s => { if (s.id === id) s.fn(v); });
-  renderSequence();
-}
-function gesture(id, fn){
-  Swell.send({type:"gestureBegin", id}); fn(); Swell.send({type:"gestureEnd", id});
-}
+// The store and the controls are seabed's (core.js), shared with Shoal.
+const send = m => Swell.send(m);
+const store = Seabed.store(PARAMS, send, () => renderSequence());
+const { state, subs, onChange } = store;
+const setValue = (id, v, opt) => store.set(id, v, opt);
+const gesture = (id, fn) => Seabed.gesture(send, id, fn);
 
 /* ===== Formatting — mirrors ParameterManager::valueToString ===== */
 function fmt(id, v){
@@ -537,7 +526,7 @@ function shiftReadout(id, label){
   const sg = document.createElement("div"); sg.className = "lsig";
   const el = document.createElement("span");
   el.className = "q q-rot drag sb-scrub";
-  el.setAttribute("aria-label", label + " shift");
+  el.setAttribute("aria-label", p.name);   // the host name: "High Shift", "Anchor Shift"
   el.setAttribute("spellcheck", "false");
   el.tabIndex = 0;
   el.setAttribute("role", "slider");
@@ -837,7 +826,7 @@ function updateRuler(){
 const handle = document.createElement("div");
 handle.id = "handle"; handle.tabIndex = 0;
 handle.setAttribute("role", "slider");
-handle.setAttribute("aria-label", "Length");
+handle.setAttribute("aria-label", "Sequence Length");
 // The same range the knobs declare. This one is built by hand rather than by
 // makeKnob, which is why it was the only slider left without it.
 handle.setAttribute("aria-valuemin", PARAMS[P.STEPS].min);
@@ -880,145 +869,11 @@ handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
 })();
 
 /* ===== Knob ===== */
-const NS = "http://www.w3.org/2000/svg";
-const { arcPath } = Seabed;
 function makeKnob(host, id, label, tint){
-  const p = PARAMS[id], A0 = Math.PI*0.75, A1 = Math.PI*2.25;
-  const wrap = document.createElement("div"); wrap.className = "ctl";
-  wrap.dataset.param = id;          // so a host indication can find this control
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const val = document.createElement("div"); val.className = "cval";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "0 0 40 40"); svg.setAttribute("class", "knob");
-  svg.setAttribute("tabindex", "0"); svg.setAttribute("role", "slider");
-  svg.setAttribute("aria-label", label);
-  // The range, so assistive software can say WHERE in it you are rather than
-  // only what the number is. Metadata only -- nothing here is rendered.
-  svg.setAttribute("aria-valuemin", p.min);
-  svg.setAttribute("aria-valuemax", p.max);
-  const trk = document.createElementNS(NS, "path");
-  trk.setAttribute("class", "trk"); trk.setAttribute("d", arcPath(20,20,15,A0,A1));
-  const arc = document.createElementNS(NS, "path");
-  arc.setAttribute("class", "arc"); arc.setAttribute("stroke", tint);
-  const ind = document.createElementNS(NS, "line");
-  ind.setAttribute("class", "ind"); ind.setAttribute("stroke", tint);
-  // A modulation arc, drawn from the base value to where the host has pushed
-  // it. Separate from `arc` so the knob itself never moves under modulation --
-  // grabbing a knob that had drifted would otherwise start the drag from the
-  // modulated position rather than from the value you set.
-  const marc = document.createElementNS(NS, "path");
-  marc.setAttribute("class", "marc");
-  svg.append(trk, arc, marc, ind);
-  wrap.append(lab, svg, val); host.appendChild(wrap);
-
-  const bipolar = p.min < 0 && p.max > 0;
-  const widest = [fmt(id, p.min), fmt(id, p.max)].sort((a, b) => b.length - a.length)[0];
-  function draw(v){
-    const n = (v - p.min) / (p.max - p.min), a = A0 + n * (A1 - A0);
-    if (bipolar){
-      const mid = A0 + 0.5 * (A1 - A0);
-      arc.setAttribute("d", a >= mid ? arcPath(20,20,15,mid,Math.max(a,mid+.001))
-                                     : arcPath(20,20,15,Math.min(a,mid-.001),mid));
-    } else arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
-    ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
-    ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    Seabed.showValue(val, fmt(id, v), widest);
-    svg.setAttribute("aria-valuenow", v); svg.setAttribute("aria-valuetext", fmt(id, v));
-    drawMod(v);
-  }
-  function drawMod(v){
-    const m = modAmount.get(id) || 0;
-    if (!m){ marc.setAttribute("d", ""); return; }
-    const to = Math.max(p.min, Math.min(p.max, v + m));
-    const na = (v  - p.min) / (p.max - p.min), a  = A0 + na * (A1 - A0);
-    const nb = (to - p.min) / (p.max - p.min), b  = A0 + nb * (A1 - A0);
-    // Radius 15 -- the value ring's own radius, not outside it.
-    marc.setAttribute("d", arcPath(20, 20, 15,
-                                   Math.min(a, b), Math.max(a, b) + 0.001));
-  }
-  modRedraw.set(id, () => drawMod(state[id]));
-  draw(state[id]); onChange(id, draw);
-
-  let dragging = false, y0 = 0, v0 = 0;
-  svg.addEventListener("pointerdown", e => {
-    dragging = true; y0 = e.clientY; v0 = state[id];
-    svg.setPointerCapture(e.pointerId);
-    Swell.send({type:"gestureBegin", id}); e.preventDefault();
-  });
-  svg.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    setValue(id, v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min));
-  });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { svg.releasePointerCapture(e.pointerId); } catch(_){}
-    Swell.send({type:"gestureEnd", id});
-  };
-  svg.addEventListener("pointerup", end);
-  svg.addEventListener("pointercancel", end);
-  svg.addEventListener("dblclick", () => gesture(id, () => setValue(id, p.def)));
-  // Right-click asks the HOST to show its own menu for this parameter -- where
-  // assigning a modulator or mapping a controller lives. The page only reports
-  // where it happened; the plugin decides whether the host can oblige.
-  hostMenu(svg, id);
-  svg.addEventListener("keydown", e => {
-    const inc = p.step ? 1 : (p.max - p.min) / 100;
-    const d = (e.key === "ArrowUp" || e.key === "ArrowRight") ? inc
-            : (e.key === "ArrowDown" || e.key === "ArrowLeft") ? -inc : 0;
-    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
-  });
-}
-
-/* ===== Mini horizontal slider (Movement header) ===== */
-function makeMini(host, id, label){
-  const p = PARAMS[id];
-  const wrap = document.createElement("div"); wrap.className = "mini";
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const track = document.createElement("div"); track.className = "mtrack";
-  track.tabIndex = 0; track.setAttribute("role","slider"); track.setAttribute("aria-label",label);
-  const fill = document.createElement("div"); fill.className = "mfill";
-  const thumb = document.createElement("div"); thumb.className = "mthumb";
-  const val = document.createElement("div"); val.className = "cval";
-  track.append(fill, thumb); wrap.append(lab, track, val); host.appendChild(wrap);
-
-  const bipolar = p.min < 0 && p.max > 0;
-  function draw(v){
-    const n = (v - p.min) / (p.max - p.min);
-    thumb.style.left = (n * 100) + "%";
-    if (bipolar){
-      const lo = Math.min(n, .5), hi = Math.max(n, .5);
-      fill.style.left = (lo * 100) + "%"; fill.style.width = ((hi - lo) * 100) + "%";
-    } else { fill.style.left = "0%"; fill.style.width = (n * 100) + "%"; }
-    Seabed.showValue(val, fmt(id, v), fmt(id, p.max));
-    track.setAttribute("aria-valuetext", fmt(id, v));
-  }
-  draw(state[id]); onChange(id, draw);
-
-  let dragging = false;
-  const fromX = x => {
-    const r = track.getBoundingClientRect();
-    return p.min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (p.max - p.min);
-  };
-  track.addEventListener("pointerdown", e => {
-    dragging = true; track.setPointerCapture(e.pointerId);
-    Swell.send({type:"gestureBegin", id}); setValue(id, fromX(e.clientX)); e.preventDefault();
-  });
-  track.addEventListener("pointermove", e => { if (dragging) setValue(id, fromX(e.clientX)); });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { track.releasePointerCapture(e.pointerId); } catch(_){}
-    Swell.send({type:"gestureEnd", id});
-  };
-  track.addEventListener("pointerup", end);
-  track.addEventListener("pointercancel", end);
-  track.addEventListener("dblclick", () => gesture(id, () => setValue(id, p.def)));
-  track.addEventListener("keydown", e => {
-    const inc = p.step ? 1 : (p.max - p.min) / 50;
-    const d = e.key === "ArrowRight" ? inc : e.key === "ArrowLeft" ? -inc : 0;
-    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
-  });
+  const k = Seabed.knob(host, { id, label, tint, params: PARAMS, state, fmt,
+    mod: i => modAmount.get(i) || 0, set: setValue, send });
+  modRedraw.set(id, k.draw);
+  k.draw(); onChange(id, k.draw);
 }
 
 /* ===== Segmented ===== */
@@ -1032,39 +887,13 @@ function makeMini(host, id, label){
 function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Swell.send(m)); }
 
 function makeSeg(host, id, labels, values){
-  const box = document.createElement("div"); box.className = "seg";
-  box.setAttribute("role","group");
-  hostMenu(box, id);            // the gaps between the buttons count too
-  const btns = labels.map((L, i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = L;
-    b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
-    hostMenu(b, id);
-    box.appendChild(b); return b;
-  });
-  function draw(v){
-    let best = 0, bd = Infinity;
-    values.forEach((x, i) => { const d = Math.abs(x - v); if (d < bd){ bd = d; best = i; } });
-    btns.forEach((b, i) => b.setAttribute("aria-pressed", i === best ? "true" : "false"));
-  }
-  draw(state[id]); onChange(id, draw); host.appendChild(box);
+  Seabed.seg(host, { id, labels, values, state, set: setValue, onChange, send });
 }
 
 /* ===== Power ===== */
 function makePower(host, id, panelId){
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "power";
-  b.setAttribute("aria-label", PARAMS[id].name);
-  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-    + 'stroke-width="1.6" stroke-linecap="round"><path d="M8 2.6v5"/>'
-    + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
-  b.addEventListener("click", () => gesture(id, () => setValue(id, state[id] > .5 ? 0 : 1)));
-  host.appendChild(b);
-  const draw = v => {
-    b.setAttribute("aria-pressed", v > .5 ? "true" : "false");
-    document.getElementById(panelId).classList.toggle("off", !(v > .5));
-  };
-  draw(state[id]); onChange(id, draw);
+  Seabed.power(host, { id, name: PARAMS[id].name, state, set: setValue, onChange, send,
+    onDraw: on => document.getElementById(panelId).classList.toggle("off", !on) });
 }
 
 /* ===== Pattern + shape thumbnails =====
@@ -1697,21 +1526,7 @@ function applyAppearance(){
    window has grown into but the page has not painted yet -- transparent there
    means a flash of whatever the host has behind us. Resolved from the token
    rather than hardcoded, so it follows the theme and any later change to it. */
-function reportGround(){
-  const v = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
-  let r = 11, g = 11, b = 14;
-  const hex = v.match(/^#([0-9a-f]{6})$/i);
-  const rgb = v.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  if (hex){
-    const n = parseInt(hex[1], 16);
-    r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255;
-  } else if (rgb){
-    r = Math.round(+rgb[1]); g = Math.round(+rgb[2]); b = Math.round(+rgb[3]);
-  } else {
-    return;                       // an unparsed colour is worse than the default
-  }
-  Swell.send({type:"ground", r, g, b});
-}
+function reportGround(){ Seabed.reportGround(send); }
 
 applyAppearance();
 

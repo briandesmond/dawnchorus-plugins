@@ -113,9 +113,9 @@ int main(int argc, char** argv){
       if (ph[i] < gridPhase - 1.0) early++;
       if (ph[i] > gridPhase + 1.0) moved++;
     }
-    hz_checkf(n > 10 && early == 0, "humanise never pulls a note early",
+    hz_checkf(n > 10 && early == 0, "Humanize never pulls a note early",
               "%d of %d notes early", early, n);
-    hz_checkf(moved > 0, "humanise actually moves notes", "%d of %d pushed late", moved, n);
+    hz_checkf(moved > 0, "Humanize actually moves notes", "%d of %d pushed late", moved, n);
   }
 
   /* ---- 4. the pattern locks to song position ----------------------------- */
@@ -139,7 +139,7 @@ int main(int argc, char** argv){
     /* Skip the entry step itself: coming in mid-pattern legitimately sounds
        the step you arrive on. Compare the steady state after it. */
     int same = sameSteps(gridA, gridB, 10, 24, &compared);
-    hz_checkf(compared > 6 && same == compared, "the pattern locks to song position",
+    hz_checkf(compared > 6 && same == compared, "the sequence locks to song position",
               "%d of %d steps matched a run that started 8 steps earlier", same, compared);
   }
 

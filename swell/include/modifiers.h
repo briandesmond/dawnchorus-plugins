@@ -3,7 +3,7 @@
 #include "types.h"
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 // The chance family. Every one of these is a probability applied per step, and
 // every one applies to both voices -- there is no per-voice targeting.
@@ -33,4 +33,4 @@ public:
   //             throws only up (same queue, same distances).
 };
 
-} // namespace Arpeggio
+} // namespace Swell

@@ -996,6 +996,209 @@ const Seabed = (() => {
   if (typeof document !== "undefined")
     document.addEventListener("contextmenu", e => e.preventDefault());
 
+  /* ---- The parameter store and the controls on it ----------------------
+     Both products kept their own copies of these and the copies drifted:
+     Shoal's knobs took Up and Down only, a Swell segmented control read an
+     attribute it never set (the "undefined" tooltip), and Shoal's ground
+     report took only #rrggbb (audit, 2026-12-18). One copy, two callers.
+
+     store(params, send, render): the page's copy of every value.
+       params   [{min, max, def, step?, q?}] by index (q quantises, e.g. 0.25)
+       send     the bridge's send
+       render   called after any change (the product debounces it)
+     set(id, v, {silent}) clamps, rounds, and sends unless silent; a value that
+     is already there is neither sent nor redrawn. */
+  function store(params, send, render){
+    const state = params.map(p => p.def);
+    const subs = [];
+    const onChange = (id, fn) => subs.push({ id, fn });
+    function set(id, v, opt){
+      const p = params[id];
+      if (!p) return;
+      v = Math.min(p.max, Math.max(p.min, v));
+      if (p.step) v = Math.round(v);
+      else if (p.q) v = Math.round(v / p.q) * p.q;
+      if (state[id] === v) return;
+      state[id] = v;
+      if (!(opt && opt.silent)) send({ type: "param", id, value: v });
+      subs.forEach(s => { if (s.id === id) s.fn(v); });
+      if (render) render();
+    }
+    return { state, subs, onChange, set };
+  }
+  /* One undo step for the host: begin, the change, end, for every id moved. */
+  function gesture(send, ids, fn){
+    const list = Array.isArray(ids) ? ids : [ids];
+    list.forEach(id => send({ type: "gestureBegin", id }));
+    fn();
+    list.forEach(id => send({ type: "gestureEnd", id }));
+  }
+
+  /* A knob. o:
+       label, tint     the caption and the arc's colour
+       id              the parameter, or a function returning it (Shoal's
+                       knobs follow the selected lane; draw() is then the
+                       product's to call)
+       params, state   the store's tables
+       fmt(id, v)      the readout
+       mod(id)         the host's modulation offset (0 if none)
+       set(id, v)      a write; default the store's (Shoal repeats it on
+                       linked lanes)
+       ids(id)         the parameters a gesture brackets; default [id]
+       round           round every drag and key value (Shoal: integers)
+       inert()         dim the control (it does nothing at this setting)
+       send            the bridge's send
+     Up or Right raises, Down or Left lowers; Shift drags fine; double-click
+     resets; right-click asks the host for its menu. */
+  function knob(host, o){
+    const NSV = "http://www.w3.org/2000/svg";
+    const pid = typeof o.id === "function" ? o.id : () => o.id;
+    const ids = id => (o.ids ? o.ids(id) : [id]);
+    const write = (id, v) => (o.set ? o.set(id, v) : null);
+    const wrap = document.createElement("div"); wrap.className = "ctl";
+    const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = o.label;
+    const val = document.createElement("div"); val.className = "cval";
+    const svg = document.createElementNS(NSV, "svg");
+    svg.setAttribute("viewBox", "0 0 40 40"); svg.setAttribute("class", "knob");
+    svg.setAttribute("tabindex", "0"); svg.setAttribute("role", "slider");
+    svg.setAttribute("aria-label", o.label);
+    const trk = document.createElementNS(NSV, "path");
+    trk.setAttribute("class", "trk"); trk.setAttribute("d", arcPath(20, 20, 15, A0, A1));
+    const arc = document.createElementNS(NSV, "path");
+    arc.setAttribute("class", "arc"); arc.setAttribute("stroke", o.tint);
+    const ind = document.createElementNS(NSV, "line");
+    ind.setAttribute("class", "ind"); ind.setAttribute("stroke", o.tint);
+    /* Where the host has pushed this control. Its own path, on the value ring
+       at the same radius, so the knob never moves under modulation: grabbing
+       one that had drifted would start the drag from the modulated place. */
+    const marc = document.createElementNS(NSV, "path");
+    marc.setAttribute("class", "marc");
+    svg.append(trk, arc, marc, ind);
+    wrap.append(lab, svg, val); host.appendChild(wrap);
+
+    const angle = (p, v) => A0 + Math.max(0, Math.min(1,
+      p.max === p.min ? 0 : (v - p.min) / (p.max - p.min))) * (A1 - A0);
+    function draw(){
+      const id = pid(), p = o.params[id], v = o.state[id];
+      wrap.dataset.param = id;     // a host indication finds the control by it
+      const a = angle(p, v);
+      if (p.min < 0 && p.max > 0){
+        const mid = A0 + 0.5 * (A1 - A0);
+        arc.setAttribute("d", a >= mid ? arcPath(20, 20, 15, mid, Math.max(a, mid + .001))
+                                       : arcPath(20, 20, 15, Math.min(a, mid - .001), mid));
+      } else arc.setAttribute("d", arcPath(20, 20, 15, A0, Math.max(a, A0 + .001)));
+      const m = (o.mod && o.mod(id)) || 0;
+      if (!m) marc.setAttribute("d", "");
+      else {
+        const b = angle(p, Math.max(p.min, Math.min(p.max, v + m)));
+        marc.setAttribute("d", arcPath(20, 20, 15, Math.min(a, b), Math.max(a, b) + 0.001));
+      }
+      ind.setAttribute("x1", 20 + 7 * Math.cos(a));  ind.setAttribute("y1", 20 + 7 * Math.sin(a));
+      ind.setAttribute("x2", 20 + 14 * Math.cos(a)); ind.setAttribute("y2", 20 + 14 * Math.sin(a));
+      const lo = o.fmt(id, p.min), hi = o.fmt(id, p.max);
+      showValue(val, o.fmt(id, v), lo.length > hi.length ? lo : hi);
+      wrap.classList.toggle("inert", o.inert ? !!o.inert() : false);
+      svg.setAttribute("aria-valuemin", p.min);
+      svg.setAttribute("aria-valuemax", p.max);
+      svg.setAttribute("aria-valuenow", v);
+      svg.setAttribute("aria-valuetext", o.fmt(id, v));
+    }
+    const fix = v => (o.round ? Math.round(v) : v);
+
+    hostMenu(svg, pid, o.send);
+    svg.addEventListener("dblclick", e => {
+      const id = pid(); gesture(o.send, ids(id), () => write(id, o.params[id].def)); e.preventDefault();
+    });
+    /* The ids the drag began on, so it ends the same gestures however the
+       lane selection or a link changes before the button comes up. */
+    let dragging = false, y0 = 0, v0 = 0, dragIds = [];
+    svg.addEventListener("pointerdown", e => {
+      dragging = true; y0 = e.clientY; v0 = o.state[pid()];
+      svg.setPointerCapture(e.pointerId);
+      dragIds = ids(pid());
+      dragIds.forEach(id => o.send({ type: "gestureBegin", id })); e.preventDefault();
+    });
+    svg.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const id = pid(), p = o.params[id];
+      write(id, fix(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
+    });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false;
+      try { svg.releasePointerCapture(e.pointerId); } catch (_){}
+      dragIds.forEach(id => o.send({ type: "gestureEnd", id })); dragIds = [];
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
+    svg.addEventListener("keydown", e => {
+      const id = pid(), p = o.params[id];
+      const inc = p.step || o.round ? 1 : (p.max - p.min) / 100;
+      const d = (e.key === "ArrowUp" || e.key === "ArrowRight") ? inc
+              : (e.key === "ArrowDown" || e.key === "ArrowLeft") ? -inc : 0;
+      if (d){ gesture(o.send, ids(id), () => write(id, fix(o.state[id] + d))); e.preventDefault(); }
+    });
+    return { draw, wrap, svg };
+  }
+
+  /* A segmented control: one button per value; the nearest is pressed.
+       id, labels, values, state, set(id, v), onChange, send */
+  function seg(host, o){
+    const box = document.createElement("div"); box.className = "seg";
+    box.setAttribute("role", "group");
+    hostMenu(box, o.id, o.send);            // the gaps between the buttons count too
+    const btns = o.labels.map((L, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = L;
+      b.addEventListener("click", () => gesture(o.send, o.id, () => o.set(o.id, o.values[i])));
+      hostMenu(b, o.id, o.send);
+      box.appendChild(b); return b;
+    });
+    function draw(v){
+      let best = 0, bd = Infinity;
+      o.values.forEach((x, i) => { const d = Math.abs(x - v); if (d < bd){ bd = d; best = i; } });
+      btns.forEach((b, i) => b.setAttribute("aria-pressed", i === best ? "true" : "false"));
+    }
+    draw(o.state[o.id]); if (o.onChange) o.onChange(o.id, draw);
+    host.appendChild(box);
+    return { box, btns, draw };
+  }
+
+  /* A power button for an on/off parameter, named for it (aria-label). */
+  const POWER_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5"/>'
+    + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
+  function power(host, o){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "power";
+    b.setAttribute("aria-label", o.name);
+    b.innerHTML = POWER_SVG;
+    b.addEventListener("click", () =>
+      gesture(o.send, o.id, () => o.set(o.id, o.state[o.id] > .5 ? 0 : 1)));
+    host.appendChild(b);
+    const draw = v => {
+      b.setAttribute("aria-pressed", v > .5 ? "true" : "false");
+      if (o.onDraw) o.onDraw(v > .5);
+    };
+    draw(o.state[o.id]); if (o.onChange) o.onChange(o.id, draw);
+    return b;
+  }
+
+  /* Tell the plugin what colour the interface sits on, so the view is
+     painted the same underneath the page: it shows during a resize, in the
+     strip the window has grown into but the page has not painted yet. Takes
+     the --ground token as #rrggbb or rgb(); anything else keeps the default. */
+  function reportGround(send){
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
+    let r, g, b;
+    const hex = v.match(/^#([0-9a-f]{6})$/i);
+    const rgb = v.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+    if (hex){ const n = parseInt(hex[1], 16); r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255; }
+    else if (rgb){ r = Math.round(+rgb[1]); g = Math.round(+rgb[2]); b = Math.round(+rgb[3]); }
+    else return;                   // an unparsed colour is worse than the default
+    send({ type: "ground", r, g, b });
+  }
+
   /* ---- Ruler labels. Both rulers count the same way: a plain 1 2 3 4 ...,
      one number every RULER_EVERY steps, whatever the rate. Swell used to
      write bar.beat (1.1, 1.3, 2.1) from Rate and Division while Shoal counted;
@@ -1008,6 +1211,6 @@ const Seabed = (() => {
            hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
-           RULER_EVERY, rulerLabel });
+           RULER_EVERY, rulerLabel, store, gesture, knob, seg, power, reportGround });
   return api;
 })();

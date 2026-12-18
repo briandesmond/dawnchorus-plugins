@@ -22,7 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace Arpeggio {
+namespace Swell {
 
 namespace {
 
@@ -249,4 +249,4 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
   return true;
 }
 
-}  // namespace Arpeggio
+}  // namespace Swell

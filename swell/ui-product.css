@@ -137,9 +137,7 @@
      tokens pass AA. Shoal and Swell share this rule. */
   .lsig .q{color:var(--ink)}
   .lsig .q.zero{color:var(--ink-dim-text)}
-  .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35;color:var(--ink-faint)}
+  /* .tick: seabed/ui/core.css */
   /* The Steps handle. The grip cap is the affordance -- something to take hold
      of, since a bare line reads as a divider. The line itself is a hairline and
      runs the full height of the graph, marking the edge of the pattern all the

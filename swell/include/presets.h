@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace Arpeggio {
+namespace Swell {
 
 // The factory presets, as fixed data. See presets.cpp for why they live in the
 // binary rather than on disk, and why they carry only the musical parameters.
@@ -38,4 +38,4 @@ struct Presets {
                        double* values, size_t count);
 };
 
-}  // namespace Arpeggio
+}  // namespace Swell

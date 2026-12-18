@@ -13,7 +13,7 @@
 #include <vector>
 #include <string>
 
-namespace Arpeggio {
+namespace Swell {
 
 class SwellPlugin {
 public:
@@ -311,4 +311,4 @@ private:
   void syncAllParameters();
 };
 
-} // namespace Arpeggio
+} // namespace Swell

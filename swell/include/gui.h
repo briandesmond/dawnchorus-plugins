@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <seabed/window.h>
 
-namespace Arpeggio {
+namespace Swell {
 
 class SwellPlugin;
 
@@ -45,4 +45,4 @@ void show(Gui* g);
 void hide(Gui* g);
 
 } // namespace gui
-} // namespace Arpeggio
+} // namespace Swell

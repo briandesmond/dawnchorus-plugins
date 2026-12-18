@@ -4,7 +4,7 @@
 #include <cmath>
 #include <random>
 
-namespace Arpeggio {
+namespace Swell {
 
 Arpeggiator::Arpeggiator(double sr)
   : sampleRate(sr), tempo(120.0), samplesPerStep(0.0), sampleCounter(0.0),
@@ -1030,4 +1030,4 @@ void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
   spreadBothWays = bothWays;
 }
 
-} // namespace Arpeggio
+} // namespace Swell

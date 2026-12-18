@@ -1,6 +1,6 @@
 #include "mts_esp_client.h"
 
-namespace Arpeggio {
+namespace Swell {
 
 MTSESPClient::MTSESPClient()
 #ifdef ENABLE_MTS_ESP
@@ -61,4 +61,4 @@ bool MTSESPClient::shouldFilterNote(uint8_t midiNote) const {
   return false;
 }
 
-} // namespace Arpeggio
+} // namespace Swell

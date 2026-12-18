@@ -67,6 +67,17 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   info->flags = (appearance ? CLAP_PARAM_IS_READONLY
                             : (CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE))
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
+  // Choices, not amounts: a host shows these as a menu of their names rather
+  // than a knob (CLAP_PARAM_IS_ENUM; every value has its own text). As Swell.
+  {
+    const bool lane = index >= GLOBAL_COUNT;
+    const auto lp = static_cast<LaneParam>(lane ? (index - GLOBAL_COUNT) % LANE_PARAMS : 0);
+    if ((!lane && (index == globalId(Global::RATE) || index == globalId(Global::DIVISION) ||
+                   index == globalId(Global::APPEARANCE))) ||
+        (lane && (lp == LaneParam::MUTE || lp == LaneParam::SOLO || lp == LaneParam::SPEED ||
+                  lp == LaneParam::DRIFT || lp == LaneParam::CYCLE)))
+      info->flags |= CLAP_PARAM_IS_ENUM;
+  }
   // A lane's Note is a kit mapping, set by hand or by the MIDI Preset menu, not
   // a performance move: a bumped encoder or a stray automation lane would
   // re-map a drum mid-song. Still a parameter, still saved; a host can still

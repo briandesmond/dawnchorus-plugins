@@ -4,7 +4,7 @@
 #include "seabed/weyl.h"
 #include "seabed/euclid.h"
 
-namespace Arpeggio {
+namespace Swell {
 
 // Spread over the wave's HITS: step is the note's rank among them and span is
 // how many there are, so Spread is a share of the notes you hear at any Hits
@@ -51,4 +51,4 @@ int ModifierEngine::octaveJump(float amount, int range, int step, int phase,
   return (place % 2 == 0) ? band : -band;
 }
 
-} // namespace Arpeggio
+} // namespace Swell

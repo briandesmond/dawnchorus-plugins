@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 
-namespace Arpeggio {
+namespace Swell {
 namespace {
 
 // The wave bank, as data -- see the note in anchor.cpp for why this is a table
@@ -288,4 +288,4 @@ void MovementEngine::collectDanceNotes(const std::vector<uint8_t>& chordNotes,
   }
 }
 
-} // namespace Arpeggio
+} // namespace Swell

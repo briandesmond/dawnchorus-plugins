@@ -71,15 +71,15 @@ int main(int argc, char** argv){
 
   blobLen = 0;
   clap_ostream_t os = { NULL, st_write };
-  hz_check(state()->save(hz_plugin, &os), "the patch saves", "");
-  hz_checkf(blobLen > 0, "the saved patch has content", "%u bytes", blobLen);
+  hz_check(state()->save(hz_plugin, &os), "the sequence saves", "");
+  hz_checkf(blobLen > 0, "the saved state has content", "%u bytes", blobLen);
 
   /* ---- reload into a brand new instance --------------------------------- */
   hz_shutdown();
   hz_boot(path);
   blobRead = 0;
   clap_istream_t is = { NULL, st_read };
-  hz_check(state()->load(hz_plugin, &is), "a saved patch loads", "");
+  hz_check(state()->load(hz_plugin, &is), "a saved state loads", "");
 
   {
     int wrong = 0, firstWrong = -1;
@@ -131,7 +131,7 @@ int main(int argc, char** argv){
       long s = (long)(hz_ev[i].at / sps);
       if (s >= 0 && s < 40 && a[s] < 0) a[s] = (signed char)hz_ev[i].key;
     }
-    hz_check(memcmp(a, b, 40) == 0, "a reloaded patch plays what it played before", "");
+    hz_check(memcmp(a, b, 40) == 0, "a reloaded sequence plays what it played before", "");
   }
 
   /* ---- an unreadable state falls back to defaults, and SUCCEEDS -----------

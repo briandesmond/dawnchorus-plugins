@@ -16,7 +16,7 @@
 #include "plugin.h"
 
 // The real GUI is Objective-C++ and wants a window; none of that matters here.
-namespace Arpeggio { namespace gui {
+namespace Swell { namespace gui {
 Gui* create(SwellPlugin*) { return nullptr; }
 void destroy(Gui*) {}
 void park(Gui*) {}
@@ -28,7 +28,7 @@ void show(Gui*) {}
 void hide(Gui*) {}
 }}
 
-using namespace Arpeggio;
+using namespace Swell;
 
 static int passed = 0, failed = 0;
 static void check(bool ok, const char* what, const char* fmt, ...) {

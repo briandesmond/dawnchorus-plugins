@@ -9,8 +9,8 @@
 #include "gui.h"
 #include "plugin.h"
 
-using Arpeggio::SwellPlugin;
-using Arpeggio::ParameterManager;
+using Swell::SwellPlugin;
+using Swell::ParameterManager;
 
 namespace {
 
@@ -61,7 +61,7 @@ struct SwellPage : seabed::webview::Owner {
 
 }  // namespace
 
-namespace Arpeggio {
+namespace Swell {
 
 struct Gui { seabed::webview::View* v = nullptr; };
 
@@ -85,4 +85,4 @@ void show(Gui* g) { if (g) seabed::webview::show(g->v); }
 void hide(Gui* g) { if (g) seabed::webview::hide(g->v); }
 
 }  // namespace gui
-}  // namespace Arpeggio
+}  // namespace Swell

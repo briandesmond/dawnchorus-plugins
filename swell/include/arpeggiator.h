@@ -7,7 +7,7 @@
 #include "modifiers.h"
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 class Arpeggiator {
 public:
@@ -205,4 +205,4 @@ public:
 private:
 };
 
-} // namespace Arpeggio
+} // namespace Swell

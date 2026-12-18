@@ -65,7 +65,7 @@ static_assert(sizeof(LANE_SPEC)/sizeof(LANE_SPEC[0]) == LANE_PARAMS,
 constexpr ParamInfo GLOBALS[] = {
   { "global.rate",     "Rate",      "Clock",  4, 0, 6, true  },
   { "global.division", "Division",  "Clock",  0, 0,  2, true  },
-  { "global.length",   "Sequence Length", "Clock", 32, 2, 32, true  },   // two steps is the shortest sequence
+  { "global.length",   "Sequence Length", "Clock", 32, 4, 32, true  },   // 4 up, as Swell (Brian, 2026-12-18; was 2)
   { "global.realign",  "Realign",   "Global", 0, 0,  4, true  },
   // Default 2 = Dark, matching Swell. It was 0 (System), so on a light Mac
   // Shoal opened light while Swell opened dark -- the same pair of plugins
@@ -159,8 +159,14 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
   if (id >= GLOBAL_COUNT) {
     const auto p = static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS);
     switch (p) {
-      case LaneParam::MUTE: snprintf(out, n, iv ? "Muted" : "-"); return;
-      case LaneParam::SOLO: snprintf(out, n, iv ? "Solo" : "-"); return;
+      // Off / On, as every switch in Swell (audit, 2026-12-18; was "-" / Muted).
+      case LaneParam::MUTE: case LaneParam::SOLO:
+        snprintf(out, n, "%s", iv ? "On" : "Off"); return;
+      // Signed with a unit, as Swell's Shifts: "+3 steps" (was a bare 3).
+      case LaneParam::ROTATE:
+        if (iv == 0) snprintf(out, n, "0 steps");
+        else snprintf(out, n, "%+d %s", iv, (iv == 1 || iv == -1) ? "step" : "steps");
+        return;
       case LaneParam::NOTE:
         snprintf(out, n, "%d %s%d", iv, NOTE_NAME[((iv % 12) + 12) % 12],
                  iv / 12 - 2); return;
@@ -220,7 +226,8 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
   if (id >= GLOBAL_COUNT) {
     const auto p = static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS);
     if (p == LaneParam::MUTE || p == LaneParam::SOLO) {
-      if (strncasecmp(str, "m", 1) == 0 || strncasecmp(str, "s", 1) == 0) { out = 1; return true; }
+      if (strncasecmp(str, "on", 2) == 0 || strncasecmp(str, "m", 1) == 0 ||
+          strncasecmp(str, "s", 1) == 0) { out = 1; return true; }
       if (strncasecmp(str, "-", 1) == 0 || strncasecmp(str, "off", 3) == 0) { out = 0; return true; }
     }
     if (p == LaneParam::SPEED)

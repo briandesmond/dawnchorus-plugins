@@ -52,13 +52,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
-const GLOBAL_SPEC2 = null;
-if (LANE_SPEC.length !== LANE_PARAMS)
-  console.error("LANE_SPEC has " + LANE_SPEC.length + ", LANE_PARAMS is " + LANE_PARAMS);
 const GLOBAL_SPEC = [
   {def:4,  lo:0, hi:6 },   /* 0 rate: 1/1 .. 1/64, default 1/16 */
   {def:0,  lo:0, hi:2 },   /* 1 division */
-  {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
+  {def:32, lo:4, hi:32},   /* 2 length: four steps is the shortest sequence, as Swell */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
   {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
@@ -155,23 +152,12 @@ function setLaneStep(lane, col){
 window.Shoal = Shoal;
 
 /* ===== State ===== */
-const state = PARAMS.map(p => p.def);
-const subs = [];
-const onChange = (id, fn) => subs.push({id, fn});
-
-function setValue(id, v, silent){
-  const p = PARAMS[id];
-  if (!p) return;
-  v = Math.max(p.min, Math.min(p.max, v));
-  if (state[id] === v && silent) return;
-  state[id] = v;
-  if (!silent) Shoal.send({type:"param", id, value:v});
-  subs.forEach(s => { if (s.id === id) s.fn(v); });
-  scheduleRender();
-}
-function gesture(id, fn){
-  Shoal.send({type:"gestureBegin", id}); fn(); Shoal.send({type:"gestureEnd", id});
-}
+// The store and the controls are seabed's (core.js), shared with Swell.
+const send = m => Shoal.send(m);
+const store = Seabed.store(PARAMS, send, () => scheduleRender());
+const { state, subs, onChange } = store;
+const setValue = (id, v, silent) => store.set(id, v, { silent });
+const gesture = (id, fn) => Seabed.gesture(send, id, fn);
 
 /* A render is queued rather than run per change: dragging Hits fires a value
    every pointermove, and rebuilding eight lanes on each one is the difference
@@ -310,18 +296,7 @@ function laneMenu(li){
 }
 
 function makeSeg(host, id, opts){
-  const seg = document.createElement("div"); seg.className = "seg";
-  opts.forEach((o, k) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = o;
-    b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
-    seg.appendChild(b);
-  });
-  hostMenu(seg, id);            // the gaps between the buttons count too
-  host.appendChild(seg);
-  const paint = v => [...seg.children].forEach((c, j) =>
-      c.setAttribute("aria-pressed", String(j === Math.round(v))));
-  paint(state[id]); onChange(id, paint);
+  Seabed.seg(host, { id, labels: opts, values: opts.map((_, i) => i), state, set: setValue, onChange, send });
 }
 
 /* Declared up here because applyAppearance() calls fit() during setup, before
@@ -337,8 +312,6 @@ let sizeCtl = null;
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
 
-const NS = "http://www.w3.org/2000/svg";
-const { A0, A1, arcPath } = Seabed;
 
 /* A knob is bound to a LANE-RELATIVE parameter and re-points when the selected
    lane changes, rather than there being eight sets of knobs. */
@@ -381,99 +354,13 @@ function knobIds(which, id){
   for (let i = 0; i < LANES; i++) if (i !== sel) ids.push(lp(i, which.lane));
   return ids;
 }
-function gestureAll(ids, fn){
-  ids.forEach(id => Shoal.send({type:"gestureBegin", id}));
-  fn();
-  ids.forEach(id => Shoal.send({type:"gestureEnd", id}));
-}
+const gestureAll = (ids, fn) => Seabed.gesture(send, ids, fn);
 function makeKnob(host, label, which, tint, fmt, inert){
-  const wrap = document.createElement("div"); wrap.className = "ctl";
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const val = document.createElement("div"); val.className = "cval";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox","0 0 40 40"); svg.setAttribute("class","knob");
-  svg.setAttribute("tabindex","0"); svg.setAttribute("role","slider");
-  svg.setAttribute("aria-label", label);
-  const trk = document.createElementNS(NS,"path");
-  trk.setAttribute("class","trk"); trk.setAttribute("d", arcPath(20,20,15,A0,A1));
-  const arc = document.createElementNS(NS,"path");
-  arc.setAttribute("class","arc"); arc.setAttribute("stroke", tint);
-  const ind = document.createElementNS(NS,"line");
-  ind.setAttribute("class","ind"); ind.setAttribute("stroke", tint);
-  /* Where the host has pushed this control. Its own path, so the knob itself
-     never moves under modulation -- grabbing a knob that had drifted would
-     otherwise start the drag from the modulated position rather than from the
-     value you set. */
-  const marc = document.createElementNS(NS,"path");
-  marc.setAttribute("class","marc");
-  svg.append(trk, arc, marc, ind);
-  wrap.append(lab, svg, val); host.appendChild(wrap);
-
-  const pid = () => (which.global !== undefined ? which.global : lp(sel, which.lane));
-  const K = {};
-  K.draw = () => {
-    const id = pid(), p = PARAMS[id], v = state[id];
-    // The parameter behind a knob CHANGES with the selected lane, so this is
-    // written on every draw rather than once at construction.
-    wrap.dataset.param = id;
-    const n = p.max === p.min ? 0 : (v - p.min) / (p.max - p.min);
-    const a = A0 + Math.max(0, Math.min(1, n)) * (A1 - A0);
-    arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
-    // The modulation arc, drawn from the set value to where the host has taken
-    // it. On the value ring itself, at the same radius and weight, so it
-    // overwrites that stretch rather than orbiting outside as a second ring.
-    const m = modAmount.get(id) || 0;
-    if (!m) marc.setAttribute("d", "");
-    else {
-      const to = Math.max(p.min, Math.min(p.max, v + m));
-      const nb = (to - p.min) / (p.max - p.min), b = A0 + nb * (A1 - A0);
-      marc.setAttribute("d", arcPath(20,20,15, Math.min(a,b), Math.max(a,b) + 0.001));
-    }
-    ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
-    ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    { const a = fmt(p.min), b = fmt(p.max);
-      Seabed.showValue(val, fmt(v), a.length > b.length ? a : b); }
-    wrap.classList.toggle("inert", inert ? inert() : false);
-    svg.setAttribute("aria-valuemin", p.min);
-    svg.setAttribute("aria-valuemax", p.max);
-    svg.setAttribute("aria-valuenow", v);
-    svg.setAttribute("aria-valuetext", fmt(v));
-  };
-
-  let dragging = false, y0 = 0, v0 = 0;
-  // Double-click puts the knob back to its default, as one undo step.
-  hostMenu(svg, pid);
-  svg.addEventListener("dblclick", e => {
-    const id = pid(); gestureAll(knobIds(which, id), () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
-  });
-  // The ids the drag began on, so it ends the same gestures however the lane
-  // selection or the link changes before the button comes up.
-  let dragIds = [];
-  svg.addEventListener("pointerdown", e => {
-    dragging = true; y0 = e.clientY; v0 = state[pid()];
-    svg.setPointerCapture(e.pointerId);
-    dragIds = knobIds(which, pid());
-    dragIds.forEach(id => Shoal.send({type:"gestureBegin", id})); e.preventDefault();
-  });
-  svg.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    const id = pid(), p = PARAMS[id];
-    knobSet(which, id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
-  });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { svg.releasePointerCapture(e.pointerId); } catch(_){}
-    dragIds.forEach(id => Shoal.send({type:"gestureEnd", id})); dragIds = [];
-  };
-  svg.addEventListener("pointerup", end);
-  svg.addEventListener("pointercancel", end);
-  svg.addEventListener("keydown", e => {
-    // The same keys as Swell's knobs: up or right raises, down or left lowers.
-    const d = (e.key === "ArrowUp" || e.key === "ArrowRight") ? 1
-            : (e.key === "ArrowDown" || e.key === "ArrowLeft") ? -1 : 0;
-    if (d){ const id = pid(); gestureAll(knobIds(which, id), () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
-  });
+  const K = Seabed.knob(host, { label, tint, params: PARAMS, state, send, inert,
+    id: () => (which.global !== undefined ? which.global : lp(sel, which.lane)),
+    fmt: (id, v) => fmt(v), mod: id => modAmount.get(id) || 0,
+    set: (id, v) => knobSet(which, id, v), ids: id => knobIds(which, id),
+    round: true });                // every Shoal knob moves in whole units
   knobs.push(K); return K;
 }
 const drawKnobs = () => knobs.forEach(k => k.draw());
@@ -672,14 +559,7 @@ function applyAppearance(){
 /* Tell the plugin what colour the interface sits on, so the view is painted
    the same underneath the page -- it shows during a resize, in the strip the
    window has grown into but the page has not painted yet. */
-function reportGround(){
-  const v = getComputedStyle(document.documentElement)
-              .getPropertyValue("--ground").trim();
-  const hex = v.match(/^#([0-9a-f]{6})$/i);
-  if (!hex) return;
-  const n = parseInt(hex[1], 16);
-  Shoal.send({type:"ground", r:(n >> 16) & 255, g:(n >> 8) & 255, b:n & 255});
-}
+function reportGround(){ Seabed.reportGround(send); }
 
 /* ===== Settings ===== */
 /* Size asks the HOST for a window; the host owns the window and may say no.
@@ -798,7 +678,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
   const h = document.createElement("div"); h.id = "handle";
   h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   h.tabIndex = 0; h.setAttribute("role","slider");
-  h.setAttribute("aria-label","Sequence length");
+  h.setAttribute("aria-label","Sequence Length");
   hostMenu(h, G.LENGTH);
   host.appendChild(h);
 
@@ -908,8 +788,8 @@ function buildLanes(){
       hostMenu(el, lp(li, which));
       return el;
     };
-    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
-    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
+    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "Shift");
+    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "Speed");
     sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);

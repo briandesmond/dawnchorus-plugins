@@ -92,7 +92,7 @@ static signed char base[288], moved[288];
       compared++;
       if (base[s] != base[s % 32]) differ++;
     }
-    hz_checkf(compared > 30 && differ == 0, "with Rotate off the pattern repeats exactly",
+    hz_checkf(compared > 30 && differ == 0, "with Rotate off the sequence repeats exactly",
               "%d of %d steps differed from the first loop", differ, compared);
   }
 

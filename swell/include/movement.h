@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 struct MovementShape {
   static constexpr int MAX_STEPS = 32;
@@ -74,4 +74,4 @@ private:
   void createShape(int idx, const std::vector<uint8_t>& sequence);
 };
 
-} // namespace Arpeggio
+} // namespace Swell

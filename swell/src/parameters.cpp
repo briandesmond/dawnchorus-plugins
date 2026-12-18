@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace Arpeggio {
+namespace Swell {
 
 std::array<ParamInfo, ParameterManager::TOTAL_PARAMS> ParameterManager::paramInfos;
 
@@ -135,6 +135,18 @@ double ParameterManager::fromVersion2(uint32_t paramId, double v) {
     case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
       return v * 100.0;
     default: return v;
+  }
+}
+
+bool ParameterManager::isEnum(uint32_t paramId) {
+  switch (static_cast<ParamID>(paramId)) {
+    case ParamID::RATE:        case ParamID::DIVISION:   case ParamID::WAVE_CYCLE:
+    case ParamID::WAVE_DRIFT:  case ParamID::SPREAD_DIR: case ParamID::ANCHOR_ON:
+    case ParamID::MOVEMENT_ON: case ParamID::RETRIG:     case ParamID::SYNC_TO_SONG:
+    case ParamID::MTS_ENABLE:  case ParamID::REROLL_PER_LOOP: case ParamID::APPEARANCE:
+    case ParamID::WAVE_OCTAVE: case ParamID::WAVE_ROOT:
+      return true;
+    default: return false;
   }
 }
 
@@ -325,4 +337,4 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
   return number(1.0, 0.0, nullptr);
 }
 
-} // namespace Arpeggio
+} // namespace Swell

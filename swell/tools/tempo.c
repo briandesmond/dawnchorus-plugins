@@ -119,7 +119,7 @@ int main(int argc, char** argv){
     hz_run_blocks(600);
     double mean; int n;
     double after = phaseSpread(R, mark, &mean, &n);
-    hz_checkf(before < 0.02, "the pattern holds a steady phase before the change",
+    hz_checkf(before < 0.02, "the sequence holds a steady phase before the change",
               "phase wandered %.4f beats", before);
     hz_checkf(n > 20, "notes kept coming after the change", "%d notes", n);
     hz_checkf(after < 0.02, "and holds a steady phase after it",
@@ -142,7 +142,7 @@ int main(int argc, char** argv){
     double mean; int n;
     double worst = phaseSpread(R, mark, &mean, &n);
     hz_checkf(n > 20, "a ramp does not stop the sequencer", "%d notes", n);
-    hz_checkf(worst < 0.05, "a tempo ramp does not walk the pattern off the beat",
+    hz_checkf(worst < 0.05, "a tempo ramp does not walk the sequence off the beat",
               "wandered %.4f beats (%.1f%% of a step), mean offset %.4f",
               worst, 100.0 * worst / BPS, mean);
   }

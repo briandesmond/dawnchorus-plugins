@@ -6,7 +6,7 @@
 #include "libMTSClient.h"
 #endif
 
-namespace Arpeggio {
+namespace Swell {
 
 // Client-side wrapper around MTS-ESP. Degrades to 12-TET when no master is present.
 class MTSESPClient {
@@ -28,4 +28,4 @@ private:
   bool enabled;
 };
 
-} // namespace Arpeggio
+} // namespace Swell

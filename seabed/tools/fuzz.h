@@ -29,6 +29,9 @@ static int fuzz_main(const char* path, int (*hook)(long block, int* held, int ma
                      const char* const* skipNames){
   /* FUZZ_SEED=n tries another run; the default is the one CI pins. */
   if (getenv("FUZZ_SEED")) fz_lcg = (unsigned)strtoul(getenv("FUZZ_SEED"), NULL, 10);
+  /* CI passes its run number, so each run covers new ground; a failure says
+     how to replay it. */
+  printf("  seed %u: FUZZ_SEED=%u replays this run\n", fz_lcg, fz_lcg);
   hz_frames = 256;
   hz_boot(path);
   const clap_plugin_params_t* p = (const clap_plugin_params_t*)

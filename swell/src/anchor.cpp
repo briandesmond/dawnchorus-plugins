@@ -3,7 +3,7 @@
 #include <cmath>
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 namespace {
 
 // The bank, as data.
@@ -107,4 +107,4 @@ const AnchorPattern& AnchorEngine::getPattern(int idx) const {
   return patterns[static_cast<size_t>(idx)];
 }
 
-} // namespace Arpeggio
+} // namespace Swell

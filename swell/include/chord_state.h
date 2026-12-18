@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 // The keys Swell plays from: the ones held down, plus the ones the sustain
 // pedal is holding.
@@ -49,4 +49,4 @@ private:
   void updateActiveNotes();
 };
 
-} // namespace Arpeggio
+} // namespace Swell

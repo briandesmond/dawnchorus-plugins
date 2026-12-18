@@ -1,7 +1,7 @@
 #include "chord_state.h"
 #include <algorithm>
 
-namespace Arpeggio {
+namespace Swell {
 
 ChordState::ChordState() {
   heldKeys.fill(false);
@@ -57,4 +57,4 @@ void ChordState::updateActiveNotes() {
     if (heldKeys[i] || sustainedKeys[i]) activeNotes.push_back(static_cast<uint8_t>(i));
 }
 
-} // namespace Arpeggio
+} // namespace Swell

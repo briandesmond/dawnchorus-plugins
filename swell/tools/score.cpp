@@ -26,7 +26,7 @@
 #include "anchor.h"
 #include "movement.h"
 
-using namespace Arpeggio;
+using namespace Swell;
 
 // ---------------------------------------------------------------------------
 namespace {

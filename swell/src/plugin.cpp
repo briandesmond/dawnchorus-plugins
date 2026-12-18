@@ -12,7 +12,7 @@
 #include <cstring>
 #include <string>
 
-namespace Arpeggio {
+namespace Swell {
 
 SwellPlugin::SwellPlugin(const clap_host* h)
   : host(h), arpeggiator(44100.0), sampleRate(44100.0), maxFrameCount(0) {
@@ -438,6 +438,9 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   if (pinfo.isStepped) {
     info->flags |= CLAP_PARAM_IS_STEPPED;
   }
+  // Choices, not amounts: a host shows these as a menu of their names rather
+  // than a knob (CLAP_PARAM_IS_ENUM; every value has its own text).
+  if (ParameterManager::isEnum(paramIndex)) info->flags |= CLAP_PARAM_IS_ENUM;
 
   // Appearance is neither automatable nor modulatable. It is still a parameter,
   // because it has to be saved with the project and restored with it -- but
@@ -1338,4 +1341,4 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   return true;
 }
 
-} // namespace Arpeggio
+} // namespace Swell

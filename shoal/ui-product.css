@@ -54,10 +54,7 @@
     display:flex;padding:0 5px 0 6px}           /* 6 = the lsig border + 5 */
   #rulerrow .gh-r i{font-style:normal;text-align:center;flex:1 1 0}   /* Speed, Shift */
   #ruler{height:24px;position:relative;margin:0 var(--gutter)}
-  .tick{position:absolute;top:12px;font-family:var(--mono);
-    font-size:var(--label);color:var(--ink-dim-text);padding-left:3px;
-    border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
+  /* .tick: seabed/ui/core.css */
 
   /* The Length handle, straight from Swell: a gripped tab on the ruler and
      a hairline dropping the full height of the lane stack, marking the edge

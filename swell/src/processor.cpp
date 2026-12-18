@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 
-namespace Arpeggio {
+namespace Swell {
 
 // Allocated once and never destroyed, on purpose. A host that tears down
 // properly empties it through destroy() and entry_deinit(). One that exits
@@ -766,7 +766,7 @@ const void* entry_get_factory(const char* factory_id) {
   return nullptr;
 }
 
-} // namespace Arpeggio
+} // namespace Swell
 
 // clap_entry itself is in entry.cpp: the clap-first build links this file into
 // a static library shared by every format, and each bundle exports the entry.

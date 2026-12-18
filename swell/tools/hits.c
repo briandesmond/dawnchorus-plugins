@@ -232,7 +232,7 @@ int main(int argc, char** argv){
     hz_checkf(memcmp(a[0], a[1], sizeof a[0]) == 0, "Waves Shift leaves the Anchor where it was", "");
     int moved = 1;
     for (int c = 0; c < COLS; c++) if (a[2][c] != a[0][((c - 3) % COLS + COLS) % COLS]) moved = 0;
-    hz_checkf(moved, "Anchor Shift slides the Anchor's pattern", "");
+    hz_checkf(moved, "Anchor Shift slides the Anchor", "");
   }
 
   /* ---- 7. one row at a time --------------------------------------------- */

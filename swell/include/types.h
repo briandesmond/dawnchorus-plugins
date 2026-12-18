@@ -4,7 +4,7 @@
 #include <cmath>
 #include "seabed/weyl.h"
 
-namespace Arpeggio {
+namespace Swell {
 constexpr int MAX_VOICES = 128;
 constexpr int PATTERN_LENGTH_MAX = 32;
 // Both banks are GENERATED at 64 and then pruned to the 48 that are kept.
@@ -130,4 +130,4 @@ using seabed::weyl01;
 inline double midiNoteToFrequency(uint8_t midiNote, double a4Hz = NOTE_FREQ_A4) {
   return a4Hz * std::pow(2.0, (midiNote - MIDI_NOTE_A4) / 12.0);
 }
-} // namespace Arpeggio
+} // namespace Swell
