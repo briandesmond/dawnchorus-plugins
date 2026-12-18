@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace Arpeggio {
+namespace Swell {
 
 std::array<ParamInfo, ParameterManager::TOTAL_PARAMS> ParameterManager::paramInfos;
 
@@ -20,11 +20,12 @@ static const char* CYCLE_NAMES[]       = {"1/4 loop", "1/2 loop", "1 loop",
 static const char* DRIFT_NAMES[]       = {"Back", "Off", "Forward"};   // value + 1
 static const char* APPEARANCE_NAMES[]  = {"System", "Light", "Dark"};
 static const char* SPREAD_DIR_NAMES[]  = {"Up", "Up + Down"};
-// The seven rates the window offers. The parameter is continuous to a host
-// (changing that would move what its saved automation means), so every value
-// that reaches the engine or a readout snaps to the nearest of these, in
-// octaves: automation and modulation can no longer play 1/3 or 1/11.
+// The seven rates, by index: the parameter is the index, 0 = 1/1 .. 6 = 1/64,
+// stepped, as Shoal's Rate is (audit, 2026-12-18). It was a continuous note
+// fraction, so half a host's automation lane was 1/2 and 1/1 and 1/64..1/16
+// shared the bottom 5%. fromVersion2 converts an older state.
 static const double RATE_STEPS[]       = {1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625};
+static const char* RATE_NAMES[]        = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"};
 
 const ParamInfo& ParameterManager::getInfo(uint32_t id) {
   static bool initialized = false;
@@ -51,7 +52,9 @@ void ParameterManager::initializeParams() {
 
   set(ParamID::MOVEMENT_SHAPE,        "movement.shape",       "Wave",          "Waves",     0.0,  0.0,  47.0, true);
   set(ParamID::MOVEMENT_ON,           "movement.on",          "Waves On",      "Waves",     1.0,  0.0,   1.0, true);
-  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",     1.0,  1.0 / 32, 1.0, false);   // 1 of 32 up (Brian, 2026-12-10; was 0.1, 3 hits)
+  // A count, 1..32, stepped as Shoal's Hits is (audit, 2026-12-18). It was a
+  // continuous share of 32 that read "16 of 32".
+  set(ParamID::MOVEMENT_STEPS,        "wave.hits",            "Hits",          "Steps",    32.0,  1.0,  32.0, true);   // 1 up (Brian, 2026-12-10)
   set(ParamID::WAVE_DRIFT,            "movement.drift",       "Rotate",        "Motion",    0.0, -1.0,   1.0, true);
   // Eight, not sixty-four. This stopped being a seed when the chance controls
   // stopped being scatterings: it is a ROTATION now, and 64 of those was both
@@ -59,34 +62,36 @@ void ParameterManager::initializeParams() {
   // half the old travel repeated for it. Eight variants, five steps apart, are
   // far enough from each other to tell apart and few enough to remember which
   // one you liked.
-  set(ParamID::SEED,                  "global.seed",          "Seed",          "Probs",0.0, 0.0,   7.0, true);
+  set(ParamID::SEED,                  "global.seed",          "Seed",          "Settings",0.0, 0.0,   7.0, true);
   set(ParamID::WAVE_OCTAVE,           "movement.octave",      "Wave Octave",   "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::WAVE_ROOT,             "movement.root",        "Wave Root",     "Waves",     0.0,  0.0,   1.0, true);
   set(ParamID::SHIFT_HIGH,            "movement.shiftHigh",   "High Shift",    "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_MID,             "movement.shiftMid",    "Mid Shift",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_LOW,             "movement.shiftLow",    "Low Shift",     "Waves",     0.0, -16.0, 16.0, true);
   set(ParamID::SHIFT_ANCHOR,          "anchor.shift",         "Anchor Shift",  "Anchor",    0.0, -16.0, 16.0, true);
-  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    3.0,  0.0,   4.0, true);
+  set(ParamID::WAVE_CYCLE,            "movement.cycle",       "Cycle",         "Motion",    2.0,  0.0,   4.0, true);   // 1 loop, as Shoal (Brian, 2026-12-18; was 2 loops)
 
   set(ParamID::NOTE_LENGTH,           "note.length",          "Note Length",   "Notes",    1.0,  0.25,  4.0, false);
-  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0,   1.0, false);
+  // Percent knobs read and store 0..100, as Shoal's do (audit, 2026-12-18; they
+  // were 0..1). The count-style ones (Mutes, Jumps) run 0..50: half the hits.
+  set(ParamID::RAND_LENGTH,           "note.lengthRandom",    "Length Random", "Notes",      0.0,  0.0, 100.0, false);
   set(ParamID::VELOCITY,              "note.velocity",        "Velocity",      "Notes",    100.0,   1.0, 127.0, true);
-  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0,   1.0, false);
+  set(ParamID::RAND_VELOCITY,         "note.velocityRandom",  "Velocity Random","Notes",     0.0,  0.0, 100.0, false);
 
   set(ParamID::SPREAD,                "var.range",            "Octaves",       "Range", 0.0,  0.0,   2.0, true);
-  set(ParamID::RAND_OCTAVE,           "var.spread",           "Jumps",         "Range", 0.0,  0.0,   1.0, false);
+  set(ParamID::RAND_OCTAVE,           "var.spread",           "Jumps",         "Range", 0.0,  0.0,  50.0, false);   // share of the notes thrown
   set(ParamID::SPREAD_DIR,            "var.spreadDir",        "Jump Direction", "Range", 0.0, 0.0,  1.0, true);
 
-  set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0,   1.0, false);
-  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,   0.5, false);   // 0..50% of the hits (seabed::shareOf)
+  set(ParamID::HUMANIZE,              "time.humanize",        "Humanize",      "Feel",      0.0,  0.0, 100.0, false);
+  set(ParamID::MUTES,                 "wave.mutes",           "Mutes",         "Steps",     0.0,  0.0,  50.0, true);    // 0..50% of the hits (seabed::shareOf), stepped as Shoal
 
-  set(ParamID::RATE,                  "global.rate",          "Rate",          "Clock",       0.125, 0.015625, 1.0, false);
+  set(ParamID::RATE,                  "global.rate",          "Rate",          "Clock",       3.0,  0.0,   6.0, true);    // 1/8
   set(ParamID::DIVISION,              "global.division",      "Division",      "Clock",        0.0,  0.0,   2.0, true);
   set(ParamID::STEPS,                 "global.steps",         "Sequence Length","Clock",    16.0,  4.0,  32.0, true);
   // Swing, 0..100%, the same as Shoal's: full delays every second step by half
   // a step. Was "global.shuffle", 0.5..0.75 (a quarter step at most), shown as
   // 0.50..0.75; old states are converted on load (Brian, 2026-12-10).
-  set(ParamID::SHUFFLE,               "global.swing",         "Swing",         "Feel",     0.0,  0.0,  1.0,  false);
+  set(ParamID::SHUFFLE,               "global.swing",         "Swing",         "Feel",     0.0,  0.0, 100.0, false);
   set(ParamID::RETRIG,                "global.retrig",        "Retrigger",     "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::SYNC_TO_SONG,          "global.syncSong",      "Sync to Song",  "Settings",  1.0,  0.0,   1.0, true);
   set(ParamID::MTS_ENABLE,            "global.mtsEsp",        "MTS-ESP",       "Settings",  1.0,  0.0,   1.0, true);
@@ -110,10 +115,39 @@ void ParameterManager::initializeParams() {
   set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17), off by default
 }
 
-double ParameterManager::snapRate(double value) {
-  if (!(value > 0.0)) return RATE_STEPS[0];
-  const double oct = std::clamp(std::round(-std::log2(value)), 0.0, 6.0);
-  return RATE_STEPS[static_cast<int>(oct)];
+double ParameterManager::rateBeats(double index) {
+  return RATE_STEPS[std::clamp(static_cast<int>(std::lround(index)), 0, 6)];
+}
+
+// State version 2 and older, and preset files version 1: Rate was the note
+// fraction (0.125 = 1/8), Hits a share of 32, the percent knobs 0..1 (Mutes
+// 0..0.5, Jumps 0..1 for 0..50%). Everything else kept its scale.
+double ParameterManager::fromVersion2(uint32_t paramId, double v) {
+  switch (static_cast<ParamID>(paramId)) {
+    case ParamID::RATE: {
+      if (!(v > 0.0)) return 0.0;
+      return std::clamp(std::round(-std::log2(v)), 0.0, 6.0);   // the nearest of the seven
+    }
+    case ParamID::MOVEMENT_STEPS: return std::round(v * PATTERN_LENGTH_MAX);
+    case ParamID::RAND_OCTAVE:    return v * 50.0;
+    case ParamID::MUTES:          return std::round(v * 100.0);
+    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
+    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
+      return v * 100.0;
+    default: return v;
+  }
+}
+
+bool ParameterManager::isEnum(uint32_t paramId) {
+  switch (static_cast<ParamID>(paramId)) {
+    case ParamID::RATE:        case ParamID::DIVISION:   case ParamID::WAVE_CYCLE:
+    case ParamID::WAVE_DRIFT:  case ParamID::SPREAD_DIR: case ParamID::ANCHOR_ON:
+    case ParamID::MOVEMENT_ON: case ParamID::RETRIG:     case ParamID::SYNC_TO_SONG:
+    case ParamID::MTS_ENABLE:  case ParamID::REROLL_PER_LOOP: case ParamID::APPEARANCE:
+    case ParamID::WAVE_OCTAVE: case ParamID::WAVE_ROOT:
+      return true;
+    default: return false;
+  }
 }
 
 double ParameterManager::normalize(uint32_t paramId, double value) {
@@ -150,12 +184,6 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       // The parser below subtracts the same 1: displaying 1-based and reading
       // back 0-based meant typing a value in gave you the next one along.
       snprintf(out, outSize, "%d", static_cast<int>(value + 0.5) + 1);
-      return;
-    case ParamID::MOVEMENT_STEPS:
-      // k of n, because that is what Euclidean density is -- k hits placed as
-      // evenly as n steps allow. A percentage hides the mechanism.
-      snprintf(out, outSize, "%d of %d",
-               static_cast<int>(value * PATTERN_LENGTH_MAX + 0.5), PATTERN_LENGTH_MAX);
       return;
     case ParamID::ANCHOR_PATTERN:
     case ParamID::MOVEMENT_SHAPE:
@@ -205,18 +233,16 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     case ParamID::WAVE_ROOT:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
-    // Spread reads as the share of the notes thrown: full is half of them.
+    // Jumps reads as the share of the notes thrown, Mutes as the share of the
+    // hits; both stop at 50%. The rest are 0..100%.
     case ParamID::RAND_OCTAVE:
-      snprintf(out, outSize, "%.0f%%", value * 50.0);
-      return;
     case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
     case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
-    // Mutes: the percent of the hits, 0..50%, the same in the editor.
     case ParamID::MUTES:
-      snprintf(out, outSize, "%.0f%%", value * 100.0);
+      snprintf(out, outSize, "%.0f%%", value);
       return;
     case ParamID::RATE:
-      snprintf(out, outSize, "1/%.0f", 1.0 / snapRate(value));
+      snprintf(out, outSize, "%s", RATE_NAMES[std::clamp(static_cast<int>(std::lround(value)), 0, 6)]);
       return;
     case ParamID::SPREAD_DIR:
       snprintf(out, outSize, "%s", SPREAD_DIR_NAMES[value > 0.5 ? 1 : 0]);
@@ -278,36 +304,25 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
     // Drift reads Back/Off/Forward across -1..1, so Off is 0 -- NOT the minimum
     // the generic on/off branch below would have given it.
     case ParamID::WAVE_DRIFT:  if (matchList(DRIFT_NAMES, 3, -1.0)) return true; break;
-    // "1/8" is a rate of 0.125: the number after the slash is a divisor.
+    // "1/8": the number after the slash is a divisor, and the index is its
+    // octave below a whole note.
     case ParamID::RATE: {
       const char* slash = strchr(str, '/');
       if (slash) {
         char* end = nullptr;
         const double d = strtod(slash + 1, &end);
         if (end != slash + 1 && d > 0.0) {
-          outValue = snapRate(std::clamp(1.0 / d, info.minValue, info.maxValue));
+          outValue = std::clamp(std::round(std::log2(d)), info.minValue, info.maxValue);
           return true;
         }
       }
       break;
     }
-    // "16 of 32" -- the first number, as a fraction of the whole grid.
-    case ParamID::MOVEMENT_STEPS:
-      if (number(1.0 / PATTERN_LENGTH_MAX, 0.0, nullptr)) return true;
-      break;
     // Displayed one-based, stored zero-based.
     case ParamID::ANCHOR_PATTERN:
     case ParamID::MOVEMENT_SHAPE:
     case ParamID::SEED:
       if (number(1.0, -1.0, nullptr)) return true;
-      break;
-    case ParamID::RAND_OCTAVE:
-      if (number(0.02, 0.0, nullptr)) return true;
-      break;
-    case ParamID::RAND_LENGTH:  case ParamID::RAND_VELOCITY:
-    case ParamID::HUMANIZE:     case ParamID::SHUFFLE:
-    case ParamID::MUTES:
-      if (number(0.01, 0.0, nullptr)) return true;
       break;
     default: break;
   }
@@ -322,4 +337,4 @@ bool ParameterManager::stringToValue(uint32_t paramId, const char* str, double& 
   return number(1.0, 0.0, nullptr);
 }
 
-} // namespace Arpeggio
+} // namespace Swell

@@ -221,6 +221,40 @@ int main(int argc, char** argv){
     }
   }
 
+  /* Note names. The host caches them, so a moved Note must tell it: nothing
+     did until 2026-12-18, and the names a host showed were the ones it read
+     at load. A lane on its MIDI Preset note is named for its drum; moved off
+     it, it is named by number. */
+  {
+    const clap_plugin_note_name_t* nn = hz_plugin->get_extension(hz_plugin, CLAP_EXT_NOTE_NAME);
+    hz_check(nn != NULL, "declares note names", NULL);
+    if (nn){
+      static const char* ROLE[8] = { "Kick","Rim","Snare","Clap","Closed Hat","Low Tom","Open Hat","Ride" };
+      for (int L = 0; L < 8; L++) put(hz_lane(L, P_NOTE), (double)(36 + (int[]){0,1,2,3,6,9,10,15}[L]));
+      hz_main();
+      int roles = 0; clap_note_name_t name;
+      for (uint32_t i = 0; i < nn->count(hz_plugin); i++)
+        if (nn->get(hz_plugin, i, &name) && strcmp(name.name, ROLE[i]) == 0) roles++;
+      hz_checkf(roles == 8, "on General MIDI, every lane is named for its drum", "%d of 8", roles);
+      const int before = hz_note_names_changed;
+      put(hz_lane(0, P_NOTE), 50);
+      const int asked = hz_main();
+      hz_checkf(asked && hz_note_names_changed == before + 1,
+                "a Note moved by the host tells it the names changed",
+                "callback %s, changed() %d time(s)", asked ? "asked" : "never asked", hz_note_names_changed - before);
+      nn->get(hz_plugin, 0, &name);
+      hz_checkf(strcmp(name.name, "Lane 1") == 0 && name.key == 50,
+                "moved off its drum's note, a lane is named by number", "\"%s\" on %d", name.name, name.key);
+      put(hz_lane(1, P_NOTE), 50);
+      hz_main();
+      hz_checkf(!nn->get(hz_plugin, 1, &name), "two lanes on one key name it once", "");
+      put(hz_lane(0, P_NOTE), 36); put(hz_lane(1, P_NOTE), 37); hz_main();
+      const int quiet = hz_note_names_changed;
+      put(hz_lane(0, P_HITS), 5); hz_main();
+      hz_checkf(hz_note_names_changed == quiet, "other parameters leave the names alone", "");
+    }
+  }
+
   hz_shutdown();
   return hz_report();
 }

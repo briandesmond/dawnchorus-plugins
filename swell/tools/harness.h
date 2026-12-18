@@ -7,6 +7,37 @@
 #pragma once
 #define HZ_PLUGIN_ID "llc.dawnchorus.swell"
 #define HZ_HOST_NAME "swell-tests"
+
+/* The checks are written in musical units: Rate as the note (0.125 is 1/8),
+   Hits as a share of 32, the percent knobs as 0..1 (Mutes 0..0.5, Jumps 0..1
+   for 0..50%). The host units changed on 2026-12-18 (Rate an index, Hits a
+   count, percents 0..100; state version 3), and every hz_param goes through
+   this on its way in, so ~250 settings read as they did. A check that reads a
+   value back with get_value sees host units. Mirrors fromVersion2 in
+   src/parameters.cpp. */
+#include <math.h>
+static double hz_swell_units(unsigned id, double v){
+  switch (id){
+    case 13: return v > 0 ? fmin(6.0, fmax(0.0, round(-log2(v)))) : 0.0;   /* Rate */
+    case 4:  return round(v * 32.0);                                      /* Hits */
+    case 10: return v * 50.0;                                             /* Jumps */
+    case 12: return round(v * 100.0);                                     /* Mutes */
+    case 6: case 8: case 11: case 16: return v * 100.0;                   /* Random x2, Humanize, Swing */
+    default: return v;
+  }
+}
+#define HZ_PARAM_UNITS(id, v) hz_swell_units((id), (v))
+/* The other way: a host value as state version 2 wrote it, for checks that
+   build an old project by hand. */
+static double hz_swell_old_units(unsigned id, double v){
+  switch (id){
+    case 13: return pow(2.0, -v);
+    case 4:  return v / 32.0;
+    case 10: return v / 50.0;
+    case 12: case 6: case 8: case 11: case 16: return v / 100.0;
+    default: return v;
+  }
+}
 #include "../../seabed/tools/harness.h"
 
 /* Swell's parameter ids, mirroring src/parameters.cpp. */

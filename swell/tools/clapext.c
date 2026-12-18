@@ -33,7 +33,7 @@ static void modEvent(uint32_t slot, uint32_t id, double amount){
   e.header.size = sizeof e; e.header.type = CLAP_EVENT_PARAM_MOD;
   e.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
   e.param_id = id; e.port_index = -1; e.key = -1; e.channel = -1; e.note_id = -1;
-  e.amount = amount;
+  e.amount = amount * 32.0;   /* only Hits is modulated here: a share of 32, as hz_param takes it */
   memcpy(&hz_in[slot], &e, sizeof e);
 }
 
@@ -81,13 +81,13 @@ int main(int argc, char** argv){
   {
     fresh(path);
     hz_param(HZ_WAVE_STEPS, 0.5); hz_block();
-    const double before = getv(HZ_WAVE_STEPS);
+    const double before = getv(HZ_WAVE_STEPS);   /* host units from here: 16 hits */
     for (int b = 0; b < 8; b++){ modEvent(0, HZ_WAVE_STEPS, 0.1); hz_nin = 1; hz_block(); }
     const double during = getv(HZ_WAVE_STEPS);
     modEvent(0, HZ_WAVE_STEPS, 0.0); hz_nin = 1; hz_block();
     const double after = getv(HZ_WAVE_STEPS);
-    hz_checkf(fabs(before - 0.5) < 1e-9 && fabs(during - 0.5) < 1e-9
-              && fabs(after - 0.5) < 1e-9,
+    hz_checkf(fabs(before - 16) < 1e-9 && fabs(during - 16) < 1e-9
+              && fabs(after - 16) < 1e-9,
               "a steady modulator never moves the stored value",
               "%.4f before, %.4f during, %.4f after", before, during, after);
   }
@@ -260,7 +260,7 @@ int main(int argc, char** argv){
       hz_checkf(saved && loaded && fabs(seedAfter - seedBefore) > 0.5,
                 "duplicating a track gives the copy a different Seed",
                 "seed %.0f became %.0f", seedBefore, seedAfter);
-      hz_checkf(fabs(hits - 0.625) < 1e-9 && fabs(steps - 24) < 1e-9,
+      hz_checkf(fabs(hits - 20) < 1e-9 && fabs(steps - 24) < 1e-9,
                 "and carries everything else over untouched",
                 "Hits %.3f, Steps %.0f", hits, steps);
 

@@ -20,27 +20,27 @@ const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
   {id:1, name:"Anchor On",    def:1,   min:0,        max:1,   step:true},
   {id:2, name:"Wave",         def:0,   min:0,        max:47,  step:true},
-  {id:3, name:"Movement On",  def:1,   min:0,        max:1,   step:true},
-  {id:4, name:"Hits",         def:1,   min:0.03125,  max:1,   step:false},   /* 1 of 32 up */
-  {id:5, name:"Length",       def:1,   min:0.25,     max:4,   step:false, q:0.25},
-  {id:6, name:"Random",       def:0,   min:0,        max:1,   step:false},
+  {id:3, name:"Waves On",     def:1,   min:0,        max:1,   step:true},
+  {id:4, name:"Hits",         def:32,  min:1,        max:32,  step:true},    /* a count, 1 up */
+  {id:5, name:"Note Length",  def:1,   min:0.25,     max:4,   step:false, q:0.25},
+  {id:6, name:"Length Random",def:0,   min:0,        max:100, step:false},
   {id:7, name:"Velocity",     def:100, min:1,        max:127, step:true},
-  {id:8, name:"Random",       def:0,   min:0,        max:1,   step:false},
-  {id:9, name:"Range",        def:0,   min:0,        max:2,   step:true},
-  {id:10,name:"Jumps",        def:0,   min:0,        max:1,   step:false},
-  {id:11,name:"Humanize",     def:0,   min:0,        max:1,   step:false},
-  {id:12,name:"Mutes",        def:0,   min:0,        max:0.5, step:false},
-  {id:13,name:"Rate",         def:0.125,min:0.015625,max:1,   step:false},
+  {id:8, name:"Velocity Random",def:0, min:0,        max:100, step:false},
+  {id:9, name:"Octaves",      def:0,   min:0,        max:2,   step:true},
+  {id:10,name:"Jumps",        def:0,   min:0,        max:50,  step:false},
+  {id:11,name:"Humanize",     def:0,   min:0,        max:100, step:false},
+  {id:12,name:"Mutes",        def:0,   min:0,        max:50,  step:true},
+  {id:13,name:"Rate",         def:3,   min:0,        max:6,   step:true},    /* 1/1 .. 1/64 */
   {id:14,name:"Division",     def:0,   min:0,        max:2,   step:true},
   {id:15,name:"Sequence Length",def:16, min:4,       max:32,  step:true},
-  {id:16,name:"Swing",        def:0,   min:0,        max:1,   step:false},
+  {id:16,name:"Swing",        def:0,   min:0,        max:100, step:false},
   {id:17,name:"Retrigger",    def:1,   min:0,        max:1,   step:true},
   {id:18,name:"Sync to Song", def:1,   min:0,        max:1,   step:true},
   {id:19,name:"MTS-ESP",      def:1,   min:0,        max:1,   step:true},
   {id:20,name:"Rotate",       def:0,   min:-1,       max:1,   step:true},
-  {id:21,name:"Cycle",        def:3,   min:0,        max:4,   step:true},
-  {id:22,name:"Random Seed",  def:0,   min:0,        max:7,   step:true},
-  {id:23,name:"Change Each Loop",def:0,min:0,        max:1,   step:true},
+  {id:21,name:"Cycle",        def:2,   min:0,        max:4,   step:true},    /* 1 loop */
+  {id:22,name:"Seed",         def:0,   min:0,        max:7,   step:true},
+  {id:23,name:"Randoms",      def:0,   min:0,        max:1,   step:true},
   {id:24,name:"Appearance",   def:2,   min:0,        max:2,   step:true},
   {id:25,name:"Wave Octave",  def:0,   min:0,        max:1,   step:true},
   {id:26,name:"Wave Root",    def:0,   min:0,        max:1,   step:true},
@@ -56,10 +56,9 @@ const PARAMS = [
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
 const DIV_NAMES   = ["Straight","Triplet","Dotted"];
-const RATE_STEPS  = [1,.5,.25,.125,.0625,.03125,.015625];
 const RATE_LABELS = ["1/1","1/2","1/4","1/8","1/16","1/32","1/64"];
 const PCT = new Set([P.RAND_LENGTH, P.RAND_VELOCITY,
-  P.HUMANIZE, P.SHUFFLE]);
+  P.HUMANIZE, P.SHUFFLE, P.MUTES, P.RAND_OCTAVE]);
 // Velocity is an absolute MIDI value now, so nothing here reads as signed.
 const SIGNED = new Set();
 const COLS = 32;                       // the grid never rescales
@@ -100,6 +99,19 @@ function effective(id){
   return Math.max(PARAMS[id].min,
          Math.min(PARAMS[id].max, state[id] + (modAmount.get(id) || 0)));
 }
+/* The same, in the engine's units, as SwellPlugin::syncAllParameters hands
+   them over: Hits a share of 32, Mutes 0..0.5, Jumps and the percent knobs
+   0..1. The host's units are counts and 0..100 (state version 3). */
+function engineValue(id){
+  const v = effective(id);
+  switch (id){
+    case P.MOVEMENT_STEPS: return v / COLS;
+    case P.RAND_OCTAVE: return v / 50;
+    case P.MUTES: case P.RAND_LENGTH: case P.RAND_VELOCITY:
+    case P.HUMANIZE: case P.SHUFFLE: return v / 100;
+    default: return v;
+  }
+}
 
 /* The host's mapping and automation indications are accepted and ignored. They
    were drawn as a dot in the middle of each claimed knob and it earned nothing:
@@ -126,29 +138,17 @@ function tuningStatus(){
 window.Swell = Swell;
 
 /* ===== State ===== */
-const state = {}; PARAMS.forEach(p => state[p.id] = p.def);
-const subs = [];
-const onChange = (id, fn) => subs.push({id, fn});
-function setValue(id, v, opt){
-  const p = PARAMS[id];
-  v = Math.min(p.max, Math.max(p.min, v));
-  if (p.step) v = Math.round(v);
-  else if (p.q) v = Math.round(v / p.q) * p.q;   // quantised, e.g. Length's 1/4 steps
-  if (state[id] === v) return;
-  state[id] = v;
-  if (!(opt && opt.silent)) Swell.send({type:"param", id, value:v});
-  subs.forEach(s => { if (s.id === id) s.fn(v); });
-  renderSequence();
-}
-function gesture(id, fn){
-  Swell.send({type:"gestureBegin", id}); fn(); Swell.send({type:"gestureEnd", id});
-}
+// The store and the controls are seabed's (core.js), shared with Shoal.
+const send = m => Swell.send(m);
+const store = Seabed.store(PARAMS, send, () => renderSequence());
+const { state, subs, onChange } = store;
+const setValue = (id, v, opt) => store.set(id, v, opt);
+const gesture = (id, fn) => Seabed.gesture(send, id, fn);
 
 /* ===== Formatting — mirrors ParameterManager::valueToString ===== */
 function fmt(id, v){
-  if (PCT.has(id))    return Math.round(v * 100) + "%";
-  // Spread: the share of the notes thrown; full is half of them.
-  if (id === P.RAND_OCTAVE) return Math.round(v * 50) + "%";
+  // Percent knobs store the percent; Jumps and Mutes stop at 50%.
+  if (PCT.has(id))    return Math.round(v) + "%";
   if (id === P.SPREAD_DIR) return v > 0.5 ? "Up + Down" : "Up";
   if (SIGNED.has(id)) { const i = Math.round(v); return (i > 0 ? "+" : "") + i; }
   switch (id){
@@ -156,18 +156,15 @@ function fmt(id, v){
     case P.SPREAD:     return String(Math.round(v));   // octaves, bare
     // "k of n", like Hits and Mutes: one of a known number of variants.
     case P.SEED:       return (Math.round(v) + 1) + " of 8";
-    // "12 of 32" rather than a percentage: Euclidean is k hits placed in n
-    // steps, and showing k and n says that without naming the algorithm.
-    case P.MOVEMENT_STEPS: return Math.round(v * COLS) + " of " + COLS;
-    // Mutes reads the percent you set, 0..50% of the hits, as in Shoal.
-    case P.MUTES: return Math.round(v * 100) + "%";
+    // "12 of 32", as Shoal: Euclidean is k hits placed in 32 steps.
+    case P.MOVEMENT_STEPS: return Math.round(v) + " of " + COLS;
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
     // the Length handle's business and must not change what Cycle means.
     case P.WAVE_CYCLE: return ["1/4 loop", "1/2 loop", "1 loop",
       "2 loops", "4 loops"][Math.round(v)];
-    case P.RATE:       return "1/" + Math.round(1 / v);
+    case P.RATE:       return RATE_LABELS[Math.round(v)] || RATE_LABELS[3];
     case P.APPEARANCE: return ["System","Light","Dark"][Math.round(v)] || "System";
     case P.WAVE_OCTAVE: return v > .5 ? "+1 oct" : "0 oct";
     case P.RETRIG: case P.SYNC_TO_SONG: case P.MTS_ENABLE:
@@ -228,7 +225,7 @@ const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf 
 function buildSequence(){
   const pat = ANCHOR[effective(P.ANCHOR_PATTERN)];
   const shp = SHAPES[effective(P.MOVEMENT_SHAPE)];
-  const steps = effective(P.STEPS), dens = effective(P.MOVEMENT_STEPS);
+  const steps = effective(P.STEPS), dens = engineValue(P.MOVEMENT_STEPS);
   // Rotate's walk moves the Waves; each row's Shift moves that row on from
   // there. renderSequence() re-runs whenever the loop counter changes, so the
   // picture walks along with what you are hearing.
@@ -252,17 +249,17 @@ function buildSequence(){
   const variant = Math.round(state[P.SEED])
                 + (state[P.REROLL_PER_LOOP] > 0.5 ? Math.max(0, playLoop) % 4096 : 0);
   const phase = variant * 5;
-  const mutes = effective(P.MUTES);
+  const mutes = engineValue(P.MUTES);
   const rRat = 0;   // Divide retired: every step fires exactly once
-  const rOct = effective(P.RAND_OCTAVE), oRange = Math.round(effective(P.SPREAD));
+  const rOct = engineValue(P.RAND_OCTAVE), oRange = Math.round(effective(P.SPREAD));
   const bothWays = effective(P.SPREAD_DIR) > 0.5;   // Spread Direction: Up + Down
   const ev = [];
 
   // Mirrors the per-note chance in Arpeggiator::stepSequencer, using the same
   // Weyl streams, so the picture is a true sample of what sounds.
   const baseVel = Math.max(1, Math.min(127, effective(P.VELOCITY)));
-  const rVel = effective(P.RAND_VELOCITY), rLen = effective(P.RAND_LENGTH);
-  const rTim = effective(P.HUMANIZE), swing = effective(P.SHUFFLE) * 0.5;   // 100% = half a step, as Shoal
+  const rVel = engineValue(P.RAND_VELOCITY), rLen = engineValue(P.RAND_LENGTH);
+  const rTim = engineValue(P.HUMANIZE), swing = engineValue(P.SHUFFLE) * 0.5;   // 100% = half a step, as Shoal
 
 
   // Run the full 32 columns: the steps past the length are the loop
@@ -529,7 +526,7 @@ function shiftReadout(id, label){
   const sg = document.createElement("div"); sg.className = "lsig";
   const el = document.createElement("span");
   el.className = "q q-rot drag sb-scrub";
-  el.setAttribute("aria-label", label + " shift");
+  el.setAttribute("aria-label", p.name);   // the host name: "High Shift", "Anchor Shift"
   el.setAttribute("spellcheck", "false");
   el.tabIndex = 0;
   el.setAttribute("role", "slider");
@@ -787,7 +784,7 @@ function renderSequence(){
   });
 
   drawPlayhead();
-  tracks.forEach(t => {                      // grey the unused tail
+  if (steps < COLS) tracks.forEach(t => {   // grey the unused tail
     const d = document.createElement("div");
     d.className = "inactive"; d.style.left = (steps * w) + "%";
     t.appendChild(d);
@@ -798,26 +795,17 @@ function renderSequence(){
 /* The ruler is built once and only updated in place. Rebuilding it on every
    value change tore the handle out of the DOM mid-drag, which dropped pointer
    capture -- that is what made dragging Steps feel like it was catching. */
-let ticks = [];
 function buildRuler(){
-  const ruler = document.getElementById("ruler"), w = 100 / COLS;
+  const ruler = document.getElementById("ruler");
   ruler.appendChild(handle);
-  // Counted 1 2 3 4 ..., the same as Shoal (Seabed.rulerLabel). It used to
-  // read bar.beat from Rate and Division, which moved the ticks and renamed
-  // them whenever the rate changed; a plain count stays put.
-  for (let s = 0; s < COLS; s += Seabed.RULER_EVERY){
-    const t = document.createElement("div");
-    t.className = "tick"; t.style.left = (s * w) + "%";
-    t.dataset.step = s;
-    t.textContent = Seabed.rulerLabel(s);
-    ruler.insertBefore(t, handle);
-    ticks.push(t);
-  }
+  // Counted 1 2 3 4 ..., the same ticks as Shoal's (Seabed.rulerTicks). It
+  // used to read bar.beat from Rate and Division, which moved the ticks and
+  // renamed them whenever the rate changed; a plain count stays put.
+  Seabed.rulerTicks(ruler, COLS, handle);
   updateRuler();
 }
 function updateRuler(){
   const steps = state[P.STEPS], w = 100 / COLS;
-  ticks.forEach(t => t.classList.toggle("dim", +t.dataset.step >= steps));
   handle.style.left = (steps * w) + "%";
   // Kept in step with the position, so the value a screen reader reports is the
   // one on screen rather than whatever it was when the handle was built.
@@ -829,7 +817,7 @@ function updateRuler(){
 const handle = document.createElement("div");
 handle.id = "handle"; handle.tabIndex = 0;
 handle.setAttribute("role", "slider");
-handle.setAttribute("aria-label", "Length");
+handle.setAttribute("aria-label", "Sequence Length");
 // The same range the knobs declare. This one is built by hand rather than by
 // makeKnob, which is why it was the only slider left without it.
 handle.setAttribute("aria-valuemin", PARAMS[P.STEPS].min);
@@ -872,145 +860,11 @@ handle.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
 })();
 
 /* ===== Knob ===== */
-const NS = "http://www.w3.org/2000/svg";
-const { arcPath } = Seabed;
 function makeKnob(host, id, label, tint){
-  const p = PARAMS[id], A0 = Math.PI*0.75, A1 = Math.PI*2.25;
-  const wrap = document.createElement("div"); wrap.className = "ctl";
-  wrap.dataset.param = id;          // so a host indication can find this control
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const val = document.createElement("div"); val.className = "cval";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "0 0 40 40"); svg.setAttribute("class", "knob");
-  svg.setAttribute("tabindex", "0"); svg.setAttribute("role", "slider");
-  svg.setAttribute("aria-label", label);
-  // The range, so assistive software can say WHERE in it you are rather than
-  // only what the number is. Metadata only -- nothing here is rendered.
-  svg.setAttribute("aria-valuemin", p.min);
-  svg.setAttribute("aria-valuemax", p.max);
-  const trk = document.createElementNS(NS, "path");
-  trk.setAttribute("class", "trk"); trk.setAttribute("d", arcPath(20,20,15,A0,A1));
-  const arc = document.createElementNS(NS, "path");
-  arc.setAttribute("class", "arc"); arc.setAttribute("stroke", tint);
-  const ind = document.createElementNS(NS, "line");
-  ind.setAttribute("class", "ind"); ind.setAttribute("stroke", tint);
-  // A modulation arc, drawn from the base value to where the host has pushed
-  // it. Separate from `arc` so the knob itself never moves under modulation --
-  // grabbing a knob that had drifted would otherwise start the drag from the
-  // modulated position rather than from the value you set.
-  const marc = document.createElementNS(NS, "path");
-  marc.setAttribute("class", "marc");
-  svg.append(trk, arc, marc, ind);
-  wrap.append(lab, svg, val); host.appendChild(wrap);
-
-  const bipolar = p.min < 0 && p.max > 0;
-  const widest = [fmt(id, p.min), fmt(id, p.max)].sort((a, b) => b.length - a.length)[0];
-  function draw(v){
-    const n = (v - p.min) / (p.max - p.min), a = A0 + n * (A1 - A0);
-    if (bipolar){
-      const mid = A0 + 0.5 * (A1 - A0);
-      arc.setAttribute("d", a >= mid ? arcPath(20,20,15,mid,Math.max(a,mid+.001))
-                                     : arcPath(20,20,15,Math.min(a,mid-.001),mid));
-    } else arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
-    ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
-    ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    Seabed.showValue(val, fmt(id, v), widest);
-    svg.setAttribute("aria-valuenow", v); svg.setAttribute("aria-valuetext", fmt(id, v));
-    drawMod(v);
-  }
-  function drawMod(v){
-    const m = modAmount.get(id) || 0;
-    if (!m){ marc.setAttribute("d", ""); return; }
-    const to = Math.max(p.min, Math.min(p.max, v + m));
-    const na = (v  - p.min) / (p.max - p.min), a  = A0 + na * (A1 - A0);
-    const nb = (to - p.min) / (p.max - p.min), b  = A0 + nb * (A1 - A0);
-    // Radius 15 -- the value ring's own radius, not outside it.
-    marc.setAttribute("d", arcPath(20, 20, 15,
-                                   Math.min(a, b), Math.max(a, b) + 0.001));
-  }
-  modRedraw.set(id, () => drawMod(state[id]));
-  draw(state[id]); onChange(id, draw);
-
-  let dragging = false, y0 = 0, v0 = 0;
-  svg.addEventListener("pointerdown", e => {
-    dragging = true; y0 = e.clientY; v0 = state[id];
-    svg.setPointerCapture(e.pointerId);
-    Swell.send({type:"gestureBegin", id}); e.preventDefault();
-  });
-  svg.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    setValue(id, v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min));
-  });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { svg.releasePointerCapture(e.pointerId); } catch(_){}
-    Swell.send({type:"gestureEnd", id});
-  };
-  svg.addEventListener("pointerup", end);
-  svg.addEventListener("pointercancel", end);
-  svg.addEventListener("dblclick", () => gesture(id, () => setValue(id, p.def)));
-  // Right-click asks the HOST to show its own menu for this parameter -- where
-  // assigning a modulator or mapping a controller lives. The page only reports
-  // where it happened; the plugin decides whether the host can oblige.
-  hostMenu(svg, id);
-  svg.addEventListener("keydown", e => {
-    const inc = p.step ? 1 : (p.max - p.min) / 100;
-    const d = (e.key === "ArrowUp" || e.key === "ArrowRight") ? inc
-            : (e.key === "ArrowDown" || e.key === "ArrowLeft") ? -inc : 0;
-    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
-  });
-}
-
-/* ===== Mini horizontal slider (Movement header) ===== */
-function makeMini(host, id, label){
-  const p = PARAMS[id];
-  const wrap = document.createElement("div"); wrap.className = "mini";
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const track = document.createElement("div"); track.className = "mtrack";
-  track.tabIndex = 0; track.setAttribute("role","slider"); track.setAttribute("aria-label",label);
-  const fill = document.createElement("div"); fill.className = "mfill";
-  const thumb = document.createElement("div"); thumb.className = "mthumb";
-  const val = document.createElement("div"); val.className = "cval";
-  track.append(fill, thumb); wrap.append(lab, track, val); host.appendChild(wrap);
-
-  const bipolar = p.min < 0 && p.max > 0;
-  function draw(v){
-    const n = (v - p.min) / (p.max - p.min);
-    thumb.style.left = (n * 100) + "%";
-    if (bipolar){
-      const lo = Math.min(n, .5), hi = Math.max(n, .5);
-      fill.style.left = (lo * 100) + "%"; fill.style.width = ((hi - lo) * 100) + "%";
-    } else { fill.style.left = "0%"; fill.style.width = (n * 100) + "%"; }
-    Seabed.showValue(val, fmt(id, v), fmt(id, p.max));
-    track.setAttribute("aria-valuetext", fmt(id, v));
-  }
-  draw(state[id]); onChange(id, draw);
-
-  let dragging = false;
-  const fromX = x => {
-    const r = track.getBoundingClientRect();
-    return p.min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (p.max - p.min);
-  };
-  track.addEventListener("pointerdown", e => {
-    dragging = true; track.setPointerCapture(e.pointerId);
-    Swell.send({type:"gestureBegin", id}); setValue(id, fromX(e.clientX)); e.preventDefault();
-  });
-  track.addEventListener("pointermove", e => { if (dragging) setValue(id, fromX(e.clientX)); });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { track.releasePointerCapture(e.pointerId); } catch(_){}
-    Swell.send({type:"gestureEnd", id});
-  };
-  track.addEventListener("pointerup", end);
-  track.addEventListener("pointercancel", end);
-  track.addEventListener("dblclick", () => gesture(id, () => setValue(id, p.def)));
-  track.addEventListener("keydown", e => {
-    const inc = p.step ? 1 : (p.max - p.min) / 50;
-    const d = e.key === "ArrowRight" ? inc : e.key === "ArrowLeft" ? -inc : 0;
-    if (d){ gesture(id, () => setValue(id, state[id] + d)); e.preventDefault(); }
-  });
+  const k = Seabed.knob(host, { id, label, tint, params: PARAMS, state, fmt,
+    mod: i => modAmount.get(i) || 0, set: setValue, send });
+  modRedraw.set(id, k.draw);
+  k.draw(); onChange(id, k.draw);
 }
 
 /* ===== Segmented ===== */
@@ -1024,39 +878,13 @@ function makeMini(host, id, label){
 function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Swell.send(m)); }
 
 function makeSeg(host, id, labels, values){
-  const box = document.createElement("div"); box.className = "seg";
-  box.setAttribute("role","group");
-  hostMenu(box, id);            // the gaps between the buttons count too
-  const btns = labels.map((L, i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = L;
-    b.addEventListener("click", () => gesture(id, () => setValue(id, values[i])));
-    hostMenu(b, id);
-    box.appendChild(b); return b;
-  });
-  function draw(v){
-    let best = 0, bd = Infinity;
-    values.forEach((x, i) => { const d = Math.abs(x - v); if (d < bd){ bd = d; best = i; } });
-    btns.forEach((b, i) => b.setAttribute("aria-pressed", i === best ? "true" : "false"));
-  }
-  draw(state[id]); onChange(id, draw); host.appendChild(box);
+  Seabed.seg(host, { id, labels, values, state, set: setValue, onChange, send });
 }
 
 /* ===== Power ===== */
 function makePower(host, id, panelId){
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "power";
-  b.setAttribute("aria-label", PARAMS[id].name);
-  b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-    + 'stroke-width="1.6" stroke-linecap="round"><path d="M8 2.6v5"/>'
-    + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
-  b.addEventListener("click", () => gesture(id, () => setValue(id, state[id] > .5 ? 0 : 1)));
-  host.appendChild(b);
-  const draw = v => {
-    b.setAttribute("aria-pressed", v > .5 ? "true" : "false");
-    document.getElementById(panelId).classList.toggle("off", !(v > .5));
-  };
-  draw(state[id]); onChange(id, draw);
+  Seabed.power(host, { id, name: PARAMS[id].name, state, set: setValue, onChange, send,
+    onDraw: on => document.getElementById(panelId).classList.toggle("off", !on) });
 }
 
 /* ===== Pattern + shape thumbnails =====
@@ -1252,10 +1080,12 @@ function fit(){
     if (gr && sg && k > 0){
       gr.style.transform = "";
       const dx = (sg.getBoundingClientRect().right - gr.getBoundingClientRect().right) / k;
-      // Down with the ruler, which fillLaneRows may have moved: the caption
-      // sits a pixel above the ruler's numbers, as Shoal's does.
-      const lab = document.querySelector("#ruler *");
-      const dy = lab ? (lab.getBoundingClientRect().bottom - gr.querySelector("i").getBoundingClientRect().bottom) / k - 1 : 0;
+      // Down with the ruler, which fillLaneRows may have moved: the caption's
+      // top on the numbers' top, exactly where Shoal's sits (both are top:12px
+      // in a 24px row there). Lining up the bottoms instead left Swell's
+      // caption 0.6px lower than Shoal's (2026-12-18).
+      const lab = document.querySelector("#ruler .tick");
+      const dy = lab ? (lab.getBoundingClientRect().top - gr.querySelector("i").getBoundingClientRect().top) / k : 0;
       gr.style.transform = "translate(" + dx.toFixed(5) + "px," + dy.toFixed(5) + "px)";
     }
   }
@@ -1366,28 +1196,10 @@ function fit(){
    handle's own start are both laid out, so the one number that joins them has
    to be measured. Snapped to whole device pixels like every other rule here. */
 function sizeHandleLine(k){
-  const handle = document.getElementById("handle");
-  const lanes  = document.querySelectorAll(".lane");
-  if (!handle || !lanes.length || !(k > 0)) return;
-  const track = lanes[lanes.length - 1].querySelector(".ltrack");
-  if (!track) return;
-  const dpr  = window.devicePixelRatio || 1;
-  const unit = dpr * k;
-  // Where the line begins, below the grip: read from the CSS, so moving the
-  // grip can't leave the line running past the grid again (it was a constant
-  // 15 after the line moved to 21, and overshot by 6px).
-  const START = parseFloat(getComputedStyle(handle, "::before").top) || 21;
-  // Stop at the INSIDE of the grid's closing border, not its outer edge. Ending
-  // on the outer edge ran the vertical line through the horizontal one and out
-  // the other side, which is what reads as going too low -- the two rules should
-  // meet in a corner, not cross.
-  const bb = parseFloat(getComputedStyle(track).borderBottomWidth) || 0;
-  // Rects are post-transform; divide by k to get back to CSS pixels.
-  const spanCss = (track.getBoundingClientRect().bottom
-                 - handle.getBoundingClientRect().top) / k - START - bb;
-  if (spanCss <= 0) return;
-  const snapped = Math.round(spanCss * unit) / unit;
-  handle.style.setProperty("--handle-line", snapped.toFixed(4) + "px");
+  const lanes = document.querySelectorAll(".lane");
+  if (lanes.length)
+    Seabed.sizeHandleLine(document.getElementById("handle"),
+                          lanes[lanes.length - 1].querySelector(".ltrack"), k);
 }
 
 // The web view's own right-click menu is suppressed for the whole page in
@@ -1443,7 +1255,9 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
   const ICONS = ['<path d="M6 1.6 8.8 5.2H3.2zM6 10.4 8.8 6.8H3.2z"/>',
                  '<path d="M6 3.6 8.8 7.8H3.2z"/>'];
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
-    const label = btn.dataset.label;
+    // The words makeSeg wrote, read before the icon replaces them. This read
+    // btn.dataset.label, which nothing sets, so both halves said "undefined".
+    const label = btn.textContent;
     btn.title = label; btn.setAttribute("aria-label", label);
     btn.innerHTML = '<svg viewBox="0 0 12 12" fill="currentColor" '
       + 'aria-hidden="true">' + ICONS[i] + '</svg>';
@@ -1479,7 +1293,7 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
 
 makeKnob(document.getElementById("k-prob"),   P.MUTES,        "Mutes",    "var(--move)");
 
-makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_STEPS);
+makeSeg (document.getElementById("s-rate"),   P.RATE,     RATE_LABELS, RATE_LABELS.map((_, i) => i));
 makeSeg (document.getElementById("s-div"),    P.DIVISION, DIV_NAMES,   [0,1,2]);
 makeKnob(document.getElementById("k-hum"), P.HUMANIZE, "Humanize", "var(--both)");
 
@@ -1570,15 +1384,15 @@ const RAND_GROUPS = [["Anchor", 0], ["Waves", 1], ["Steps", 2], ["Notes", 3],
 const RAND_DIMS = [
   { id: P.ANCHOR_PATTERN, group: "Anchor", lo: 0,    hi: 47,  int: true, vary: false },
   { id: P.MOVEMENT_SHAPE, group: "Waves",  lo: 0,    hi: 47,  int: true, vary: false },
-  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 0.4,  hi: 1 },     // Hits, 40..100% of Length
-  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 0.25 },
+  { id: P.MOVEMENT_STEPS, group: "Steps",  lo: 12.8, hi: 32, int: true },   // Hits, 40..100% of 32
+  { id: P.MUTES,          group: "Steps",  lo: 0,    hi: 25,  int: true },
   { id: P.VELOCITY,       group: "Notes",  lo: 70,   hi: 105, int: true },
-  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.RAND_VELOCITY,  group: "Notes",  lo: 0,    hi: 40 },
   { id: P.NOTE_LENGTH,    group: "Notes",  lo: 0.5,  hi: 2 },
-  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 0.4 },
+  { id: P.RAND_LENGTH,    group: "Notes",  lo: 0,    hi: 40 },
   { id: P.SPREAD,         group: "Range",  weights: [[0, 2], [1, 2], [2, 1]] },  // Octaves
-  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 1 },       // Spread, reads 0..50%
-  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 0.12 },   // capped at 12% (Brian, 2026-12-15: subtler)
+  { id: P.RAND_OCTAVE,    group: "Range",  lo: 0,    hi: 50 },      // Jumps, 0..50%
+  { id: P.HUMANIZE,       group: "Feel",   lo: 0,    hi: 12 },   // capped at 12% (Brian, 2026-12-15: subtler)
   // Added 2026-12-15 (Brian): Shift and Swing, sparingly. Shift stays put
   // about 9 presses in 10 and only ever moves a step or two; Swing picks
   // from four feels that are known to work (see RAND_SWING).
@@ -1586,7 +1400,7 @@ const RAND_DIMS = [
   { id: P.SHIFT_HIGH,     group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_MID,      group: "Waves",  weights: RAND_SHIFT },
   { id: P.SHIFT_LOW,      group: "Waves",  weights: RAND_SHIFT },
-  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING.map(([v, w]) => [v / 100, w]) },
+  { id: P.SHUFFLE,        group: "Feel",   weights: RAND_SWING },
   // Motion (Brian, 2026-12-17), with the dice and Randomize Waves.
   // Appended, so the walk above is unchanged.
   { id: P.WAVE_DRIFT,     group: "Motion", weights: Seabed.RAND_ROTATE },
@@ -1604,9 +1418,7 @@ const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.sen
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],
-  apply: vals => Object.keys(vals).forEach(k => {
-    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
-  }),
+  apply: vals => store.many(vals),
 });
 
 Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
@@ -1618,8 +1430,8 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
     tip: "The dice for Anchor only: which Anchor, and its Shift, as Include allows. Undo is in the dice menu" },
   "-",
-  { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
-      gesture(id, () => setValue(id, PARAMS[id].def))),
+  { title: "Reset", pick: () => store.many(Object.fromEntries(
+      groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).map(id => [id, PARAMS[id].def]))),
     tip: "Every voice back to its defaults: Anchor, Wave, Shifts, Steps, Range and Motion" },
 ]);
 
@@ -1687,21 +1499,7 @@ function applyAppearance(){
    window has grown into but the page has not painted yet -- transparent there
    means a flash of whatever the host has behind us. Resolved from the token
    rather than hardcoded, so it follows the theme and any later change to it. */
-function reportGround(){
-  const v = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
-  let r = 11, g = 11, b = 14;
-  const hex = v.match(/^#([0-9a-f]{6})$/i);
-  const rgb = v.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  if (hex){
-    const n = parseInt(hex[1], 16);
-    r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255;
-  } else if (rgb){
-    r = Math.round(+rgb[1]); g = Math.round(+rgb[2]); b = Math.round(+rgb[3]);
-  } else {
-    return;                       // an unparsed colour is worse than the default
-  }
-  Swell.send({type:"ground", r, g, b});
-}
+function reportGround(){ Seabed.reportGround(send); }
 
 applyAppearance();
 

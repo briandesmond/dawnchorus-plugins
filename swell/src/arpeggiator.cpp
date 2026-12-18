@@ -4,7 +4,7 @@
 #include <cmath>
 #include <random>
 
-namespace Arpeggio {
+namespace Swell {
 
 Arpeggiator::Arpeggiator(double sr)
   : sampleRate(sr), tempo(120.0), samplesPerStep(0.0), sampleCounter(0.0),
@@ -131,6 +131,18 @@ void Arpeggiator::setTransportInfo(double posBeats, bool isPlaying, bool valid,
 
 void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) {
   outputNotes.clear();
+  processSpan(outputNotes, sampleCount, 0);
+}
+
+void Arpeggiator::processSpan(std::vector<Note>& outputNotes, uint32_t sampleCount,
+                              uint32_t offset) {
+  const size_t first = outputNotes.size();
+  // Everything below emits at offsets inside this span; move them to the
+  // block's own clock on the way out, whichever return is taken.
+  struct Shift {
+    std::vector<Note>& v; size_t from; int32_t by;
+    ~Shift() { for (size_t i = from; i < v.size(); i++) v[i].sampleOffset += by; }
+  } shift{outputNotes, first, static_cast<int32_t>(offset)};
 
   // A voice that has just been switched off closes out whatever it is holding.
   // Letting the note play out its length instead meant powering a voice down
@@ -229,8 +241,10 @@ void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) 
     }
   }
 
+  // Only this span's notes: the ones before it are already in order and all
+  // earlier, and the shift above moves these by the same amount.
   seabed::insertionSortStable(  // never allocates; see rtsort.h
-      outputNotes.begin(), outputNotes.end(),
+      outputNotes.begin() + static_cast<std::ptrdiff_t>(first), outputNotes.end(),
                    [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
 }
 
@@ -1016,4 +1030,4 @@ void Arpeggiator::updateRandomParams(float len, float vel, float humanize,
   spreadBothWays = bothWays;
 }
 
-} // namespace Arpeggio
+} // namespace Swell

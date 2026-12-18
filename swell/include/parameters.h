@@ -4,7 +4,7 @@
 #include <array>
 #include <cstddef>
 
-namespace Arpeggio {
+namespace Swell {
 
 struct ParamInfo {
   const char* id;
@@ -22,8 +22,14 @@ public:
 
   static const ParamInfo& getInfo(uint32_t id);
   static uint32_t getCount() { return TOTAL_PARAMS; }
-  // Rate, snapped to the nearest of the seven the window offers (1/1..1/64).
-  static double snapRate(double value);
+  // Rate index (0 = 1/1 .. 6 = 1/64) as the step length of a whole note.
+  static double rateBeats(double index);
+  // A value saved by state version 2 or older (or preset file version 1),
+  // in the scale this parameter has now.
+  static double fromVersion2(uint32_t paramId, double v);
+  // A choice with a name for every value (Rate, Division, Cycle, Rotate, Jump
+  // Direction, the switches): CLAP_PARAM_IS_ENUM.
+  static bool isEnum(uint32_t paramId);
 
   static double normalize(uint32_t paramId, double value);
   static double denormalize(uint32_t paramId, double normalized);
@@ -36,4 +42,4 @@ private:
   static void initializeParams();
 };
 
-} // namespace Arpeggio
+} // namespace Swell

@@ -54,7 +54,7 @@ int main(int argc, char** argv){
       if (ph < 0) { worst = 99; at = off; break; }
       if (ph > worst){ worst = ph; at = off; }
     }
-    hz_checkf(worst < 0.002, "however late you press, the pattern lands on the grid",
+    hz_checkf(worst < 0.002, "however late you press, the sequence lands on the grid",
               "worst %.4f beats off, pressing %.2f of a step late", worst, at);
   }
 

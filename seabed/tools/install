@@ -57,6 +57,17 @@ for pair in clap:CLAP vst3:VST3 component:Components; do
   echo "    ui.html matches, $N factory presets, $(lipo -archs "$DEST/$B/Contents/MacOS/$NAME")"
 done
 
+# A copy in /Library (the notarized installer puts one there) loads alongside
+# this one, and a host then shows two plugins of the same name, one of them
+# old. Say so rather than remove it: it may be the build being tested.
+for pair in clap:CLAP vst3:VST3 component:Components; do
+  SYS="/Library/Audio/Plug-Ins/${pair##*:}/$NAME.${pair%%:*}"
+  if [ -d "$SYS" ]; then
+    echo "WARNING: $SYS is also installed; hosts will see two $NAME plugins."
+    echo "         Remove it (sudo rm -rf \"$SYS\") unless you are testing the installer."
+  fi
+done
+
 # macOS caches Audio Unit registrations. Restarting the registrar makes a
 # rebuilt AU show up without logging out.
 killall -9 AudioComponentRegistrar 2>/dev/null || true

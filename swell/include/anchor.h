@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 struct AnchorPattern {
   static constexpr int STEPS = 16;
@@ -43,4 +43,4 @@ private:
   void createPattern(int idx, const std::array<int8_t, 16>& noteIndices);
 };
 
-} // namespace Arpeggio
+} // namespace Swell

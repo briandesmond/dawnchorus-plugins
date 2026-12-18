@@ -1,25 +1,20 @@
 #!/bin/bash
-# Build and run every Swell check against the installed bundle.
-B=~/Library/Audio/Plug-Ins/CLAP/Swell.clap/Contents/MacOS/Swell
-# Renamed with the product, 2026-09-02: seq-lab-clap -> swell-clap; and to
-# Swell.clap on 2026-12-04, when the clap-first build named it after the product.
-# The repo this script sits in, wherever it is checked out.
+# Build and run every Swell check against the installed bundle. The runner is
+# seabed's (../../seabed/tools/run-tests.sh), shared with Shoal; this file is
+# the list and how to build the checks that link Swell's own source.
+PRODUCT=swell; NAME=Swell; PEER=shoal
 R="$(cd "$(dirname "$0")/.." && pwd)"
-# The harnesses live next to this script; running it from the repo root used to
+# The checks live next to this script; running it from the repo root used to
 # find none of them and report a clean sweep of nothing.
 cd "$(dirname "$0")" || exit 1
-# A new Swell picks a random seed; every harness was written against seed 0.
+# A new Swell picks a random seed; every check was written against seed 0.
 export SWELL_TEST_SEED=0
-INC=$R/../seabed/vendor/clap/include
-# Shared source lives outside the product repo -- see ../seabed. Every harness
-# that compiles Swell's own .cpp files needs it on the include path too, or
-# they fail to build and the suite reports a stale binary as a failure.
-SEABED=$R/../seabed/include
+
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
 add rtsafe  "the audio thread never allocates"
 add load    "loads, declares its parameters, picks its own seed"
-add voicing "Wave Octave and Wave Root place the Waves over the Anchor"
+add voicing "the Waves play in the octave held, over the Anchor (hidden Wave Octave and Root still work)"
 add params  "what a host shows, and what typing into it does"
 add clapext "modulation, remote pages, indications, presets"
 add discover "preset discovery, walked the way a host walks it"
@@ -27,17 +22,18 @@ add presetstate "a preset survives a save and a reload into a fresh instance"
 add theme   "every colour is a token; one theme, dark"
 add size    "the window keeps its shape, and takes the size it is given"
 add zoom    "the Size menu asks the host, and takes no for an answer"
-add flush   "an edit made while the engine is idle still reaches the host"
+add flush   "an edit made while idle, or in a burst, still reaches the host"
+add pagetable "the page's parameter table is the plugin's; every control has a real name"
 add hostlog "failures reach the host log, and thread breaches are named"
 add double  "one attack per step, and equal loops, while the wave rotates"
 add menu    "the context menu answers safely for any target"
 add notes   "sounds a chord, closes every note, stays duophonic"
-add timing  "grid, swing, humanise, song sync, Length stability"
-add tempo   "a tempo change or ramp keeps the pattern on the beat"
+add timing  "grid, swing, humanize, song sync, Sequence Length stability"
+add tempo   "a tempo change or ramp keeps the sequence on the beat"
 add rates   "other sample rates, and a host handing over nonsense"
-add sync    "the pattern belongs to the bar, not to your fingers"
+add sync    "the sequence belongs to the bar, not to your fingers"
 add voices  "all 48 anchors: on-chord, on-root, once per step"
-add wave    "Steps, Note Length, the Randoms, octave Range"
+add wave    "Steps, Note Length, the Randoms, Octaves"
 add rlen    "Random Length is live across its whole travel"
 add hits    "Hits places the notes; the shape decides what they are"
 add mutes   "Steps and Mutes: even, downbeat-safe, wave-only"
@@ -45,9 +41,10 @@ add even    "Jumps is cumulative; Velocity and Length spread evenly"
 add motion  "Rotate slides by exactly one step per Cycle"
 add state   "saves, reloads, and never reports failure to the host"
 add off     "a switched-off voice closes out its notes"
-add perloop "Re-roll throws the randoms, never Mutes"
+add perloop "Randoms Evolve moves the randoms, never Mutes"
 add regress "every problem you reported, still fixed"
 add golden  "factory presets play what they did; old files load right"
+add bufsize "the host's block size never changes what plays"
 add graph   "the graph draws what the engine plays (headless Chrome)"
 add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
 add fuzz    "ten minutes of random knobs and transport: no hung notes"
@@ -59,86 +56,23 @@ add snap    "the editor looks as approved (ask before accepting new pictures)"
 add banks   "preset banks are distinct and downbeat-anchored"
 add blk     "no event is scheduled past its buffer"
 add loop    "chance is re-drawn each pass"
-# Retired with the Divide control: rolls no longer exist, so "rolls sound
-# separately" and "rolls hold their pitch" have nothing left to check.
-pass=0; fail=0; failed=""
-# The two audits: what the interface promises, and what the format expects.
-# They run first because they are the cheap ones, and because a UI that has
-# drifted from the other product is worth knowing before anything else.
-AUDIT=0
-python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../shoal" || AUDIT=1
-python3 "$R/../seabed/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
-"$R/../seabed/tools/parity" || AUDIT=1
-# Randomize's walk: repeatable, in range, never two near-identical presses.
-if command -v node >/dev/null 2>&1; then
-  if node "$R/../seabed/tools/randomize.js" > out.randomize 2>&1; then
-    echo "  OK    Randomize: repeatable, in range, every knob moves, evenly spread"
-  else echo "  FAIL  Randomize's walk (see out.randomize)"; AUDIT=1; fi
-fi
-# The shared queue every count control uses: nested, even, downbeat-safe.
-if c++ -std=c++17 -O1 -o queue "$R/../seabed/tools/queue.cpp" -I"$R/../seabed/include" 2>/dev/null; then
-  ./queue > out.queue; q=$?
-  if [ $q = 0 ]; then echo "  OK    the shared queue: nested, even, downbeat-safe for 2..32 hits"
-  else cat out.queue; AUDIT=1; fi
-else echo "  FAIL  the shared queue check did not build"; AUDIT=1; fi
-# Every note on its grid line, at five window sizes, 1x and 2x (headless Chrome).
-python3 "$R/../seabed/tools/align.py" "$R" || AUDIT=1
-cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
-echo
 
-printf "%-8s %-52s %s\n" "TEST" "WHAT IT CHECKS" "RESULT"
-printf '%.0s-' {1..76}; echo
-for i in "${!NAMES[@]}"; do
-  t="${NAMES[$i]}"
-  # Which source this harness is built from, so a failed compile can be told
-  # apart from a stale binary left over from the last run.
-  src="$t.c"; [ -f "$t.cpp" ] && src="$t.cpp"; [ -f "$t.py" ] && src="$t.py"
-  [ -f "$t.py" ] || rm -f "$t"
-  if [ "$t" = "flush" ] || [ "$t" = "zoom" ] || [ "$t" = "hostlog" ]; then
-    c++ -std=c++17 -O1 -o "$t" "$t.cpp" "$R/src/plugin.cpp" "$R/src/parameters.cpp" \
-        "$R/src/arpeggiator.cpp" "$R/src/anchor.cpp" "$R/src/movement.cpp" \
-        "$R/src/modifiers.cpp" "$R/src/chord_state.cpp" "$R/src/presets.cpp" \
-        "$R/src/mts_esp_client.cpp" -I"$R/include" -I"$SEABED" \
-        -I"$R/../seabed/vendor/clap/include" 2>/dev/null
-  elif [ "$t" = "rtsafe" ]; then
-    # Links the engine in directly: a global operator new here cannot see a
-    # separately dlopened bundle's allocations under a two-level namespace.
-    c++ -std=c++17 -O2 -o "$t" "$t.cpp" "$R/src/arpeggiator.cpp" "$R/src/anchor.cpp" \
-        "$R/src/movement.cpp" "$R/src/modifiers.cpp" "$R/src/chord_state.cpp" \
-        -I"$R/include" -I"$SEABED" 2>/dev/null
-  elif [ -f "$t.cpp" ]; then
-    c++ -std=c++17 -O1 -o "$t" "$t.cpp" "$R/src/anchor.cpp" "$R/src/movement.cpp" \
-        -I"$R/include" -I"$SEABED" 2>/dev/null
-  elif [ -f "$t.py" ]; then
-    :                              # nothing to build
-  elif [ -f "$t.c" ]; then
-    cc -o "$t" "$t.c" -I"$INC" 2>/dev/null
-  else
-    # Silently skipping a missing harness once let the suite report "0 passed,
-    # 0 failed" and look like a clean run. Say so instead.
-    printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "MISSING"; fail=$((fail+1))
-    failed="$failed $t"; continue
-  fi
-  if [ -f "$t.py" ]; then
-    ( python3 "$t.py" >"out.$t" 2>&1; echo $? >"rc.$t" )
-    rc=$(cat "rc.$t")
-    if [ "$rc" = "0" ]; then printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "pass"; pass=$((pass+1))
-    else printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "FAIL ($rc)"; fail=$((fail+1)); failed="$failed $t"; fi
-    continue
-  fi
-  [ "$t" -nt "$src" ] || { printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "BUILD FAIL"; fail=$((fail+1)); failed="$failed $t"; continue; }
-  [ -x "$t" ] || { printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "BUILD FAIL"; fail=$((fail+1)); failed="$failed $t"; continue; }
-  ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" ) & Q=$!
-  for n in $(seq 1 60); do kill -0 $Q 2>/dev/null || break; sleep 1; done
-  kill -9 $Q 2>/dev/null
-  rc=$(cat "rc.$t" 2>/dev/null || echo TIMEOUT)
-  if [ "$rc" = "0" ]; then printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "pass"; pass=$((pass+1))
-  else printf "%-8s %-52s %s\n" "$t" "${DESCS[$i]}" "FAIL ($rc)"; fail=$((fail+1)); failed="$failed $t"; fi
-done
-# What a failed harness said, so CI's log shows why and not just that.
-for t in $failed; do [ -f "out.$t" ] && { echo; echo "== $t"; grep -v "^  ok " "out.$t" | head -40; }; done
-printf '%.0s-' {1..76}; echo
-echo "$pass passed, $fail failed${failed:+ :$failed}"
-# Exit non-zero on any failure, audits included, so CI can tell. It used to
-# print the tally and exit 0 whatever it said.
-[ "$fail" -eq 0 ] && [ "$AUDIT" -eq 0 ]
+# The .cpp checks link Swell's source in directly: rtsafe so a global operator
+# new sees the audio path's allocations (it cannot see into a dlopened bundle
+# under a two-level namespace), flush/zoom/hostlog to reach the plugin object.
+product_build(){
+  local t=$1 S="$R/src" I=(-I"$R/include" -I"$R/../seabed/include" -I"$R/../seabed/vendor/clap/include")
+  case "$t" in
+    flush|zoom|hostlog)
+      c++ -std=c++17 -O1 $ARCHF -o "$t" "$t.cpp" "$S/plugin.cpp" "$S/parameters.cpp" \
+          "$S/arpeggiator.cpp" "$S/anchor.cpp" "$S/movement.cpp" "$S/modifiers.cpp" \
+          "$S/chord_state.cpp" "$S/presets.cpp" "$S/mts_esp_client.cpp" "${I[@]}" $LIBS 2>"out.$t" ;;
+    rtsafe)
+      c++ -std=c++17 -O2 $ARCHF -o "$t" "$t.cpp" "$S/arpeggiator.cpp" "$S/anchor.cpp" \
+          "$S/movement.cpp" "$S/modifiers.cpp" "$S/chord_state.cpp" "${I[@]}" $LIBS 2>"out.$t" ;;
+    *)
+      c++ -std=c++17 -O1 $ARCHF -o "$t" "$t.cpp" "$S/anchor.cpp" "$S/movement.cpp" \
+          "${I[@]}" $LIBS 2>"out.$t" ;;
+  esac
+}
+source "$R/../seabed/tools/run-tests.sh"

@@ -61,6 +61,11 @@ constexpr uint32_t laneParamId(int lane, LaneParam p) {
        + static_cast<uint32_t>(p);
 }
 constexpr uint32_t globalId(Global g) { return static_cast<uint32_t>(g); }
+// Whether an index is one of the eight lane Note parameters.
+constexpr bool isNoteParam(uint32_t index) {
+  return index >= GLOBAL_COUNT &&
+         (index - GLOBAL_COUNT) % LANE_PARAMS == static_cast<uint32_t>(LaneParam::NOTE);
+}
 
 // ---- The id the HOST sees is not the index -----------------------------
 //
@@ -111,6 +116,13 @@ constexpr int NOTE_MAP_COUNT = 2;
 constexpr uint8_t NOTE_MAPS[NOTE_MAP_COUNT][LANES] = {
   { 36, 37, 38, 39, 42, 45, 46, 51 },
   { 36, 37, 38, 39, 40, 41, 42, 43 },
+};
+// What each lane is for in every map above. A host that shows note names
+// (CLAP note-name) shows these while a lane plays its map's note, and
+// "Lane N" once it has been moved off it, since then we no longer know what
+// sound it plays. Mirrored in ui-product.js (LANE_NAME, short forms).
+constexpr const char* LANE_ROLE[LANES] = {
+  "Kick", "Rim", "Snare", "Clap", "Closed Hat", "Low Tom", "Open Hat", "Ride",
 };
 
 struct ParamInfo {

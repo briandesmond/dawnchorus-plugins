@@ -67,6 +67,17 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   info->flags = (appearance ? CLAP_PARAM_IS_READONLY
                             : (CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE))
               | (p.isStepped ? CLAP_PARAM_IS_STEPPED : 0);
+  // Choices, not amounts: a host shows these as a menu of their names rather
+  // than a knob (CLAP_PARAM_IS_ENUM; every value has its own text). As Swell.
+  {
+    const bool lane = index >= GLOBAL_COUNT;
+    const auto lp = static_cast<LaneParam>(lane ? (index - GLOBAL_COUNT) % LANE_PARAMS : 0);
+    if ((!lane && (index == globalId(Global::RATE) || index == globalId(Global::DIVISION) ||
+                   index == globalId(Global::APPEARANCE))) ||
+        (lane && (lp == LaneParam::MUTE || lp == LaneParam::SOLO || lp == LaneParam::SPEED ||
+                  lp == LaneParam::DRIFT || lp == LaneParam::CYCLE)))
+      info->flags |= CLAP_PARAM_IS_ENUM;
+  }
   // A lane's Note is a kit mapping, set by hand or by the MIDI Preset menu, not
   // a performance move: a bumped encoder or a stray automation lane would
   // re-map a drum mid-song. Still a parameter, still saved; a host can still
@@ -170,20 +181,7 @@ const clap_plugin_audio_ports_t AUDIO_PORTS_EXT = { audio_ports_count, audio_por
 uint32_t note_name_count(const clap_plugin*) { return LANES; }
 
 bool note_name_get(const clap_plugin* plugin, uint32_t index, clap_note_name_t* nn) {
-  if (index >= LANES) return false;
-  memset(nn, 0, sizeof *nn);
-  const int lane = static_cast<int>(index);
-  const auto key = static_cast<int16_t>(self(plugin)->paramValue(laneParamId(lane, LaneParam::NOTE)));
-  // Two lanes on one note is legal; naming the same key twice is not (Bitwig:
-  // "Plugin defined twice the same note name"). The lowest lane names it.
-  for (int L = 0; L < lane; L++)
-    if (static_cast<int16_t>(self(plugin)->paramValue(laneParamId(L, LaneParam::NOTE))) == key) return false;
-  nn->port = 0;
-  nn->channel = -1;
-  nn->key = key;
-  snprintf(nn->name, sizeof nn->name, "%s",
-           ParameterManager::getInfo(laneParamId(lane, LaneParam::NOTE)).moduleName);
-  return true;
+  return self(plugin)->noteNameGet(index, nn);
 }
 const clap_plugin_note_name_t NOTE_NAME_EXT = { note_name_count, note_name_get };
 
@@ -354,7 +352,7 @@ const void* plugin_get_extension(const clap_plugin*, const char* id) {
       strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT) == 0)      return &PRESET_LOAD_EXT;
   return nullptr;
 }
-void plugin_on_main_thread(const clap_plugin*) {}
+void plugin_on_main_thread(const clap_plugin* plugin) { self(plugin)->mainThreadCallback(); }
 
 const clap_plugin* create_plugin(const clap_host* host) {
   auto* impl = new (std::nothrow) ShoalPlugin(host);
@@ -450,10 +448,10 @@ static void describe(const clap_preset_discovery_metadata_receiver_t* r, const c
   if (r->set_flags)       r->set_flags(r, CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
   if (r->set_description) r->set_description(r, desc);
   if (r->add_creator)     r->add_creator(r, "Shoal");
-  if (r->add_feature) {   // the same features the plugin declares, so a preset shows in the same filters
-    r->add_feature(r, CLAP_PLUGIN_FEATURE_NOTE_EFFECT);
-    r->add_feature(r, CLAP_PLUGIN_FEATURE_UTILITY);
-  }
+  // The features the plugin declares, read from its list, so a preset shows in
+  // the same filters and the two cannot drift apart.
+  if (r->add_feature)
+    for (const char* const* f = FEATURES; *f; f++) r->add_feature(r, *f);
 }
 
 static bool preset_provider_get_metadata(const clap_preset_discovery_provider*, uint32_t location_kind,

@@ -75,12 +75,13 @@ int main(int argc, char** argv){
      dot is a parameter that fell through to the default case. Anchor, Wave,
      Velocity, Seed and Sequence Length are plain numbers by design -- they
      name a slot or a MIDI value -- and Length is genuinely numeric. Octaves
-     reads 0, 1, 2 by request (Brian, 2026-12-10). */
+     reads 0, 1, 2 by request (Brian, 2026-12-10), and Hits is a count, as in
+     Shoal (2026-12-18). */
   {
     int bare = 0; char who[128] = "";
     for (uint32_t i = 0; i < n; i++){
       clap_param_info_t inf; PP->get_info(hz_plugin, i, &inf);
-      if (inf.id == 0  || inf.id == 2  || inf.id == 5 || inf.id == 7 ||
+      if (inf.id == 0  || inf.id == 2  || inf.id == 4 || inf.id == 5 || inf.id == 7 ||
           inf.id == 9  || inf.id == 15 || inf.id == 16 || inf.id == 22 ||
           inf.id == HZ_RAND_SEED || inf.id == HZ_RAND_COUNT || inf.id == HZ_RAND_INCLUDE)
         continue;                                  /* numeric on purpose */
@@ -145,7 +146,7 @@ int main(int argc, char** argv){
       {  6, "25%",      "25%"      },   /* Length Random */
       { 13, "1/8",      "1/8"      },   /* Rate       */
       { 13, "1/16",     "1/16"     },
-      {  4, "16 of 32", "16 of 32" },   /* Hits       */
+      {  4, "16",       "16"       },   /* Hits       */
       { 12, "40%",      "40%"      },   /* Mutes      */
       { 20, "Off",      "Off"      },   /* Rotate: 0, not the minimum */
       { 20, "Back",     "Back"     },
@@ -203,14 +204,19 @@ int main(int argc, char** argv){
               "%d missing%s%s", wrongOn, first[0] ? ": " : "", first);
   }
 
-  /* ---- 6. Rate lands on the seven rates the window offers --------------- */
-  /* Continuous to the host so old automation keeps its meaning, but a value
-     between two rates reads, and plays, as the nearer one (2026-12-16). */
+  /* ---- 6. Rate is the seven rates the window offers ----------------------- */
+  /* A stepped index, 0 = 1/1 .. 6 = 1/64, the same as Shoal's (2026-12-18).
+     It was a continuous note value that snapped, so most of a host's lane was
+     1/2 and 1/1. */
   {
     struct { double v; const char* want; } r[] = {
-      { 0.3, "1/4" }, { 0.09, "1/8" }, { 0.2, "1/4" }, { 0.02, "1/64" }, { 0.8, "1/1" } };
+      { 0, "1/1" }, { 1, "1/2" }, { 2, "1/4" }, { 3, "1/8" }, { 4, "1/16" }, { 5, "1/32" }, { 6, "1/64" } };
+    clap_param_info_t inf;
+    hz_check(infoFor(HZ_RATE, &inf) && (inf.flags & CLAP_PARAM_IS_STEPPED) &&
+             inf.min_value == 0 && inf.max_value == 6 && inf.default_value == 3,
+             "Rate is stepped, 1/1 to 1/64, default 1/8", "");
     int wrong = 0; char first[96] = "";
-    for (int k = 0; k < 5; k++){
+    for (int k = 0; k < 7; k++){
       char txt[CLAP_NAME_SIZE] = "";
       PP->value_to_text(hz_plugin, HZ_RATE, r[k].v, txt, sizeof txt);
       if (strcmp(txt, r[k].want) != 0){

@@ -29,6 +29,9 @@ static int fuzz_main(const char* path, int (*hook)(long block, int* held, int ma
                      const char* const* skipNames){
   /* FUZZ_SEED=n tries another run; the default is the one CI pins. */
   if (getenv("FUZZ_SEED")) fz_lcg = (unsigned)strtoul(getenv("FUZZ_SEED"), NULL, 10);
+  /* CI passes its run number, so each run covers new ground; a failure says
+     how to replay it. */
+  printf("  seed %u: FUZZ_SEED=%u replays this run\n", fz_lcg, fz_lcg);
   hz_frames = 256;
   hz_boot(path);
   const clap_plugin_params_t* p = (const clap_plugin_params_t*)
@@ -57,7 +60,7 @@ static int fuzz_main(const char* path, int (*hook)(long block, int* held, int ma
       const FzParam* q = &ps[fz_next() % (unsigned)np];
       double v = q->lo + fz_01() * (q->hi - q->lo);
       if (q->stepped) v = floor(v + 0.5);
-      hz_param(q->id, v);
+      hz_param_raw(q->id, v);   /* host units: the range came from get_info */
     }
     if (fz_next() % 2000 == 0) hz_tempo = 60.0 + fz_01() * 180.0;
     if (fz_next() % 3000 == 0) hz_playing = !hz_playing;

@@ -142,6 +142,18 @@
   .pbody{flex:1;min-height:0;padding:var(--gap) var(--pad);
     display:flex;flex-direction:column;position:relative}
   .spacer{flex:1}
+  /* The ruler's step numbers, the same in every product. Digits are not
+     tracked: Shoal's inherited its row's caps letter-spacing (0.84px) and
+     Swell's had none, so the same numbers sat differently (audit, 2026-12-18). */
+  /* A tick is one column wide (rulerTicks sets the width) and its number is
+     centred in the room right of the tick line, as the steps below are
+     centred right of the grid line. Set 3px in from the line, a number sat
+     a pixel from the Length handle's grip whenever the handle stood on its
+     column (Brian, 2026-12-18). */
+  .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
+    letter-spacing:normal;color:var(--ink-dim-text);padding:0;box-sizing:border-box;
+    text-align:center;white-space:nowrap;border-left:1px solid var(--line)}
+  .tick.dim{opacity:.35;border-left-color:var(--line-soft);color:var(--ink-faint)}
 
   /* ---------- what the pointer says a thing does ----------------------
      One rule for both products, because it is a promise about behaviour and
@@ -188,8 +200,8 @@
     box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
       0 0 10px var(--tone-glow,transparent);
     opacity:0;pointer-events:none}
-  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
 
   /* ---- A thrown note: an octave (or two) away from its row ----
      It keeps its row (its place in the contour) and says how far in a digit
@@ -211,8 +223,8 @@
     opacity:0;pointer-events:none}
   .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
   .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
-  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
   /* Anyone who has asked not to see motion keeps a flat highlight. */
   @media (prefers-reduced-motion:reduce){
     .note.lit::after,.note.lit-a::after,.note.lit-b::after,

@@ -52,13 +52,10 @@ const LANE_SPEC = [        /* one line each, in LaneParam order */
 ];
 if (LANE_SPEC.length !== LANE_PARAMS)
   throw new Error("LANE_SPEC has " + LANE_SPEC.length + " rows but LANE_PARAMS is " + LANE_PARAMS);
-const GLOBAL_SPEC2 = null;
-if (LANE_SPEC.length !== LANE_PARAMS)
-  console.error("LANE_SPEC has " + LANE_SPEC.length + ", LANE_PARAMS is " + LANE_PARAMS);
 const GLOBAL_SPEC = [
   {def:4,  lo:0, hi:6 },   /* 0 rate: 1/1 .. 1/64, default 1/16 */
   {def:0,  lo:0, hi:2 },   /* 1 division */
-  {def:32, lo:2, hi:32},   /* 2 length: two steps is the shortest sequence */
+  {def:32, lo:4, hi:32},   /* 2 length: four steps is the shortest sequence, as Swell */
   {def:0,  lo:0, hi:4 },   /* 3 realign  */
   {def:2,  lo:0, hi:2 },   /* 4 appearance -- Dark, as Swell */
   {def:0,  lo:0, hi:16777215},   /* 5 randomize seed (0 = not picked yet) */
@@ -109,7 +106,22 @@ const Shoal = {
 function lightNote(lane, pos){
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   if (!tr) return;
-  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
+  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane, pos);
+}
+/* After a repaint: light again what was lit, as far into its fade as it had
+   got, on the new notes (which may sit in another column if Motion turned). */
+function relight(){
+  const now = performance.now();
+  lastFlare.forEach((f, lane) => {
+    if (!f || now - f.at >= f.ms) return;
+    const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
+    if (!tr) return;
+    tr.querySelectorAll('.note[data-p="' + f.pos + '"]').forEach(n => {
+      n.style.setProperty("--fade", Math.round(f.ms) + "ms");
+      n.style.setProperty("--flare-at", -Math.round(now - f.at) + "ms");
+      n.classList.add("lit-a");
+    });
+  });
 }
 /* The flare fades over the hit's GATE, half the lane's step (engine.cpp), as
    a Swell note fades over its length: a Shoal step and a Swell note at
@@ -117,10 +129,17 @@ function lightNote(lane, pos){
    (260ms, Shoal's old flash, which Brian liked better). The step is measured from the
    lane marker, so it follows tempo, Rate and Speed. */
 const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
-function flare(list, lane){
+/* The last flare per lane, so a repaint can carry it over. A repaint rebuilds
+   every note, and one comes on every loop turn (and every Motion turn): the
+   hit that fires on that same step lit the old note and was thrown away with
+   it, so a downbeat never lit (Brian, 2026-12-18). */
+const lastFlare = new Array(8).fill(null);
+function flare(list, lane, pos){
   const ms = Math.max(Seabed.FADE_MIN, Math.min(1500, 0.5 * (laneStepMs[lane] || 250)));
+  if (pos !== undefined) lastFlare[lane] = { pos, at: performance.now(), ms };
   list.forEach(n => {
     n.style.setProperty("--fade", Math.round(ms) + "ms");
+    n.style.removeProperty("--flare-at");
     // Restart the animation by ALTERNATING between two identical ones, rather
     // than removing the class and reading offsetWidth to force a reflow.
     //
@@ -155,23 +174,12 @@ function setLaneStep(lane, col){
 window.Shoal = Shoal;
 
 /* ===== State ===== */
-const state = PARAMS.map(p => p.def);
-const subs = [];
-const onChange = (id, fn) => subs.push({id, fn});
-
-function setValue(id, v, silent){
-  const p = PARAMS[id];
-  if (!p) return;
-  v = Math.max(p.min, Math.min(p.max, v));
-  if (state[id] === v && silent) return;
-  state[id] = v;
-  if (!silent) Shoal.send({type:"param", id, value:v});
-  subs.forEach(s => { if (s.id === id) s.fn(v); });
-  scheduleRender();
-}
-function gesture(id, fn){
-  Shoal.send({type:"gestureBegin", id}); fn(); Shoal.send({type:"gestureEnd", id});
-}
+// The store and the controls are seabed's (core.js), shared with Swell.
+const send = m => Shoal.send(m);
+const store = Seabed.store(PARAMS, send, () => scheduleRender());
+const { state, subs, onChange } = store;
+const setValue = (id, v, silent) => store.set(id, v, { silent });
+const gesture = (id, fn) => Seabed.gesture(send, id, fn);
 
 /* A render is queued rather than run per change: dragging Hits fires a value
    every pointermove, and rebuilding eight lanes on each one is the difference
@@ -279,9 +287,14 @@ function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m)); }
 let rnd = null, laneClip = null;
 const PATTERN = Object.values(LP).filter(w => w !== LP.NOTE && w !== LP.MUTE && w !== LP.SOLO);
 const patternOf = li => PATTERN.map(w => state[lp(li, w)]);
-function setPattern(li, vals){
-  PATTERN.forEach((w, j) => { const id = lp(li, w); gesture(id, () => setValue(id, vals[j])); });
+/* A lane's settings as { id: value }, so a menu choice that moves several
+   lanes still goes to the plugin as one hand-over (store.many). */
+function patternSets(li, vals){
+  const out = {};
+  PATTERN.forEach((w, j) => { out[lp(li, w)] = vals[j]; });
+  return out;
 }
+function setPattern(li, vals){ store.many(patternSets(li, vals)); }
 function laneMenu(li){
   const n = "Lane " + (li + 1);
   const others = [...Array(LANES).keys()].filter(i => i !== li);
@@ -297,12 +310,14 @@ function laneMenu(li){
     // Copies too, so Paste Lane afterwards does what the name says.
     // Named by Brian, 2026-12-17.
     { title: "Use Across All Lanes", pick: () => {
-        const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
+        const v = patternOf(li); laneClip = v;
+        store.many(Object.assign({}, ...others.map(i => patternSets(i, v)))); },
       tip: "Give every lane this lane's settings. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
     // a drum name too, if rows get named; Brian, 2026-12-17).
     { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1) + " (" + Math.round(state[lp(i, LP.NOTE)]) + ")", pick: () => {
-        const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
+        const a = patternOf(li), b = patternOf(i);
+        store.many(Object.assign(patternSets(li, b), patternSets(i, a))); } })) },
     "-",
     { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
       tip: n + " back to its default settings. Its note stays" },
@@ -310,18 +325,7 @@ function laneMenu(li){
 }
 
 function makeSeg(host, id, opts){
-  const seg = document.createElement("div"); seg.className = "seg";
-  opts.forEach((o, k) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = o;
-    b.addEventListener("click", () => gesture(id, () => setValue(id, k)));
-    seg.appendChild(b);
-  });
-  hostMenu(seg, id);            // the gaps between the buttons count too
-  host.appendChild(seg);
-  const paint = v => [...seg.children].forEach((c, j) =>
-      c.setAttribute("aria-pressed", String(j === Math.round(v))));
-  paint(state[id]); onChange(id, paint);
+  Seabed.seg(host, { id, labels: opts, values: opts.map((_, i) => i), state, set: setValue, onChange, send });
 }
 
 /* Declared up here because applyAppearance() calls fit() during setup, before
@@ -337,8 +341,6 @@ let sizeCtl = null;
    shown clamped -- "100 of 4" was a host pushing a value onto the wrong id,
    but "32 of 11" was this display letting a knob say more than it could do. */
 
-const NS = "http://www.w3.org/2000/svg";
-const { A0, A1, arcPath } = Seabed;
 
 /* A knob is bound to a LANE-RELATIVE parameter and re-points when the selected
    lane changes, rather than there being eight sets of knobs. */
@@ -371,88 +373,23 @@ function knobSet(which, id, v){
     for (let i = 0; i < LANES; i++) if (i !== sel) setValue(lp(i, which.lane), val);
   }
 }
+/* Every parameter a knob moves: its own, plus the other seven lanes' when
+   Link all lanes is on. Each gets a gesture, so a host writing automation
+   records all eight as one move; bracketing only the selected lane left the
+   other seven as bare jumps. */
+function knobIds(which, id){
+  if (!(which.link && locked[which.link] && which.lane !== undefined)) return [id];
+  const ids = [id];
+  for (let i = 0; i < LANES; i++) if (i !== sel) ids.push(lp(i, which.lane));
+  return ids;
+}
+const gestureAll = (ids, fn) => Seabed.gesture(send, ids, fn);
 function makeKnob(host, label, which, tint, fmt, inert){
-  const wrap = document.createElement("div"); wrap.className = "ctl";
-  const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
-  const val = document.createElement("div"); val.className = "cval";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox","0 0 40 40"); svg.setAttribute("class","knob");
-  svg.setAttribute("tabindex","0"); svg.setAttribute("role","slider");
-  svg.setAttribute("aria-label", label);
-  const trk = document.createElementNS(NS,"path");
-  trk.setAttribute("class","trk"); trk.setAttribute("d", arcPath(20,20,15,A0,A1));
-  const arc = document.createElementNS(NS,"path");
-  arc.setAttribute("class","arc"); arc.setAttribute("stroke", tint);
-  const ind = document.createElementNS(NS,"line");
-  ind.setAttribute("class","ind"); ind.setAttribute("stroke", tint);
-  /* Where the host has pushed this control. Its own path, so the knob itself
-     never moves under modulation -- grabbing a knob that had drifted would
-     otherwise start the drag from the modulated position rather than from the
-     value you set. */
-  const marc = document.createElementNS(NS,"path");
-  marc.setAttribute("class","marc");
-  svg.append(trk, arc, marc, ind);
-  wrap.append(lab, svg, val); host.appendChild(wrap);
-
-  const pid = () => (which.global !== undefined ? which.global : lp(sel, which.lane));
-  const K = {};
-  K.draw = () => {
-    const id = pid(), p = PARAMS[id], v = state[id];
-    // The parameter behind a knob CHANGES with the selected lane, so this is
-    // written on every draw rather than once at construction.
-    wrap.dataset.param = id;
-    const n = p.max === p.min ? 0 : (v - p.min) / (p.max - p.min);
-    const a = A0 + Math.max(0, Math.min(1, n)) * (A1 - A0);
-    arc.setAttribute("d", arcPath(20,20,15,A0,Math.max(a,A0+.001)));
-    // The modulation arc, drawn from the set value to where the host has taken
-    // it. On the value ring itself, at the same radius and weight, so it
-    // overwrites that stretch rather than orbiting outside as a second ring.
-    const m = modAmount.get(id) || 0;
-    if (!m) marc.setAttribute("d", "");
-    else {
-      const to = Math.max(p.min, Math.min(p.max, v + m));
-      const nb = (to - p.min) / (p.max - p.min), b = A0 + nb * (A1 - A0);
-      marc.setAttribute("d", arcPath(20,20,15, Math.min(a,b), Math.max(a,b) + 0.001));
-    }
-    ind.setAttribute("x1", 20+7*Math.cos(a));  ind.setAttribute("y1", 20+7*Math.sin(a));
-    ind.setAttribute("x2", 20+14*Math.cos(a)); ind.setAttribute("y2", 20+14*Math.sin(a));
-    { const a = fmt(p.min), b = fmt(p.max);
-      Seabed.showValue(val, fmt(v), a.length > b.length ? a : b); }
-    wrap.classList.toggle("inert", inert ? inert() : false);
-    svg.setAttribute("aria-valuemin", p.min);
-    svg.setAttribute("aria-valuemax", p.max);
-    svg.setAttribute("aria-valuenow", v);
-    svg.setAttribute("aria-valuetext", fmt(v));
-  };
-
-  let dragging = false, y0 = 0, v0 = 0;
-  // Double-click puts the knob back to its default, as one undo step.
-  hostMenu(svg, pid);
-  svg.addEventListener("dblclick", e => {
-    const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
-  });
-  svg.addEventListener("pointerdown", e => {
-    dragging = true; y0 = e.clientY; v0 = state[pid()];
-    svg.setPointerCapture(e.pointerId);
-    Shoal.send({type:"gestureBegin", id:pid()}); e.preventDefault();
-  });
-  svg.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    const id = pid(), p = PARAMS[id];
-    knobSet(which, id, Math.round(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) * (p.max - p.min)));
-  });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    try { svg.releasePointerCapture(e.pointerId); } catch(_){}
-    Shoal.send({type:"gestureEnd", id:pid()});
-  };
-  svg.addEventListener("pointerup", end);
-  svg.addEventListener("pointercancel", end);
-  svg.addEventListener("keydown", e => {
-    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-    if (d){ const id = pid(); gesture(id, () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
-  });
+  const K = Seabed.knob(host, { label, tint, params: PARAMS, state, send, inert,
+    id: () => (which.global !== undefined ? which.global : lp(sel, which.lane)),
+    fmt: (id, v) => fmt(v), mod: id => modAmount.get(id) || 0,
+    set: (id, v) => knobSet(which, id, v), ids: id => knobIds(which, id),
+    round: true });                // every Shoal knob moves in whole units
   knobs.push(K); return K;
 }
 const drawKnobs = () => knobs.forEach(k => k.draw());
@@ -479,7 +416,7 @@ const noteMapCtl = (() => {
     NOTE_MAPS[i].notes.forEach((n, L) => { PARAMS[noteIds[L]].def = n; });
   }
   function choose(i){
-    noteIds.forEach((id, L) => gesture(id, () => setValue(id, NOTE_MAPS[i].notes[L])));
+    store.many(Object.fromEntries(noteIds.map((id, L) => [id, NOTE_MAPS[i].notes[L]])));
     useAsDefault(i);
     Shoal.send({type:"noteMap", map:i});
   }
@@ -651,14 +588,7 @@ function applyAppearance(){
 /* Tell the plugin what colour the interface sits on, so the view is painted
    the same underneath the page -- it shows during a resize, in the strip the
    window has grown into but the page has not painted yet. */
-function reportGround(){
-  const v = getComputedStyle(document.documentElement)
-              .getPropertyValue("--ground").trim();
-  const hex = v.match(/^#([0-9a-f]{6})$/i);
-  if (!hex) return;
-  const n = parseInt(hex[1], 16);
-  Shoal.send({type:"ground", r:(n >> 16) & 255, g:(n >> 8) & 255, b:n & 255});
-}
+function reportGround(){ Seabed.reportGround(send); }
 
 /* ===== Settings ===== */
 /* Size asks the HOST for a window; the host owns the window and may say no.
@@ -679,8 +609,12 @@ sizeCtl = Seabed.Size.build(scale => Shoal.send({type:"resize", scale}),
    every setting. Shift, Speed and Swing were left out at first and added
    sparingly (2026-12-15, below).
 
-   Hits is a share of Length by what the lane usually plays, so a roll does
-   not hand out a 16th-note kick or a single hi-hat. Velocity sits at 70..90:
+   Hits is a share of the 32-step figure by what the lane usually plays, so a
+   roll does not hand out a 16th-note kick or a single hi-hat. Of the FIGURE,
+   not of Length: Length only truncates the figure, so the share of the loop
+   that plays is the same share. Taking it of Length gave a 4-step sequence
+   one or two hits spread over all 32 steps, nearly none of them in the four
+   that play (Brian, 2026-12-18). Velocity sits at 70..90:
    an accent adds 30 (100..120, short of 127 with Random's swing), a ghost is
    35% (25..32, quiet but there), and Random (0..30%, up to +/-13) never
    swings a plain hit as far as a ghost. */
@@ -692,7 +626,7 @@ const RAND_HITS = [[0.12, 0.30], [0.06, 0.30], [0.06, 0.25], [0.06, 0.25],
 const RAND_DIMS = [];
 for (let L = 0; L < LANES; L++){
   const [lo, hi] = RAND_HITS[L];
-  const len = st => Math.max(1, Math.round(st[G.LENGTH]));
+  const len = () => COLS;   /* the figure, at any Length (see above) */
   RAND_DIMS.push(
     { id: lp(L, LP.HITS), group: "Steps", lo, hi,
       map: (u, st) => Math.min(len(st), Math.max(1, Math.round((lo + u * (hi - lo)) * len(st)))),
@@ -753,9 +687,7 @@ rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), 
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
-  apply: vals => Object.keys(vals).forEach(k => {
-    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
-  }),
+  apply: vals => store.many(vals),
 });
 
 /* The settings menu: the same shape as Swell's, from the same helper. */
@@ -767,17 +699,11 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
 /* ===== Ruler and the Length handle ===== */
 (function(){
   const host = document.getElementById("ruler");
-  for (let i = 0; i < COLS; i++){
-    const t = document.createElement("div");
-    t.className = "tick" + (i % Seabed.RULER_EVERY ? " dim" : "");
-    t.style.left = (i / COLS * 100) + "%";
-    t.textContent = Seabed.rulerLabel(i);
-    host.appendChild(t);
-  }
+  Seabed.rulerTicks(host, COLS);
   const h = document.createElement("div"); h.id = "handle";
   h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   h.tabIndex = 0; h.setAttribute("role","slider");
-  h.setAttribute("aria-label","Sequence length");
+  h.setAttribute("aria-label","Sequence Length");
   hostMenu(h, G.LENGTH);
   host.appendChild(h);
 
@@ -887,8 +813,8 @@ function buildLanes(){
       hostMenu(el, lp(li, which));
       return el;
     };
-    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "shift");
-    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "speed");
+    const sRot  = mkDrag("q q-rot drag",   LP.ROTATE,10,  "Shift");
+    const sRate = mkDrag("q q-rate drag",  LP.SPEED, 22,  "Speed");
     sg.append(sRate, sRot);   /* Shift outermost, where Swell puts it */
 
     lane.append(nm, tr, sg);
@@ -1097,10 +1023,42 @@ function paint(){
   }
 
   const frac = LEN / COLS;
-  document.getElementById("inactive").style.width =
-    "calc((100% - 180px) * " + (1 - frac) + ")";
+  placeInactive(frac);
   document.getElementById("handle").style.left = (frac * 100) + "%";
+  relight();
   drawKnobs();
+}
+
+/* The grey over the steps past the handle, placed on the track itself.
+   It was a width worked out from the design gutters, (100% - 180px), but
+   snapColumns gives the track whole-pixel columns and moves the leftover
+   into the gutters, so the cover started up to a third of a column before
+   the handle and greyed part of the last step that plays (Brian,
+   2026-12-18). Layout units (offsetLeft), so the window's zoom doesn't
+   matter. */
+function placeInactive(frac){
+  const cover = document.getElementById("inactive"), tr = document.querySelector(".ltrack");
+  if (!cover) return;
+  if (frac === undefined) frac = Math.round(played[G.LENGTH]) / COLS;
+  // Shown before it is measured: a hidden cover has no offsetParent.
+  cover.style.display = frac >= 1 ? "none" : "";
+  if (frac >= 1) return;
+  if (!tr || tr.offsetParent !== cover.offsetParent){
+    cover.style.left = ""; cover.style.right = "";
+    cover.style.width = "calc((100% - 180px) * " + (1 - frac) + ")";
+    return;
+  }
+  // From rects, not offsetLeft/clientWidth: those are whole CSS pixels, and
+  // under the plugin's zoom a fraction of a pixel lands on the grid lines.
+  // The cover reaches one hairline past the track, over the line between the
+  // grid and the right gutter, so that line dims with the steps it closes, as
+  // Swell's does (Brian, 2026-12-18). At full length there is no cover.
+  const k = Seabed.k || 1, pr = cover.offsetParent.getBoundingClientRect(),
+        r = tr.getBoundingClientRect();
+  const hair = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hair")) || 1;
+  cover.style.width = "auto";
+  cover.style.left = ((r.left - pr.left) / k + (r.width / k) * frac).toFixed(5) + "px";
+  cover.style.right = ((pr.right - r.right) / k - hair).toFixed(5) + "px";
 }
 
 function render(){ if (!rows.length) buildLanes(); paint(); }
@@ -1234,6 +1192,7 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: 90, centre: Seabed.STEP
   });
+  placeInactive();
   // The ruler's captions follow the gutters snapColumns just moved, so Speed
   // and Shift stay over their values (they drifted up to 16px at 960x480).
   {
@@ -1287,19 +1246,7 @@ function fit(){
   // The Length handle's line runs from just above the grid to the bottom of the
   // last lane. Measured, not computed from --cell: the cell snaps to whole
   // device pixels, so eight of them is not the height eight rows take.
-  {
-    const lanesEl = document.getElementById("lanes"), rulerEl = document.getElementById("ruler");
-    if (lanesEl && rulerEl){
-      const lb = lanesEl.getBoundingClientRect(), rb = rulerEl.getBoundingClientRect();
-      const top = 21;                                   // where the line starts, inside the ruler
-      // getBoundingClientRect returns SCALED pixels; the variable is read in
-      // design pixels, under the same scale. Without the divide the line was
-      // right at 100% and ran k times too far at any other zoom -- past the
-      // grid and down through the panels at a large window.
-      document.documentElement.style.setProperty(
-        "--handle-line", Math.max(0, (lb.bottom - rb.top) / k - top) + "px");
-    }
-  }
+  Seabed.sizeHandleLine(document.getElementById("handle"), document.getElementById("lanes"), k);
   // The control row's panels.
   Seabed.snapFlexRow(k, document.getElementById("bottom"));
 }

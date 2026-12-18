@@ -64,7 +64,7 @@ int main(int argc, char** argv){
     after[i] = getv(WATCH[i]);
     if (fabs(after[i] - def[i]) > 1e-9) moved++;
   }
-  hz_checkf(moved > 0, "and it actually changes the patch",
+  hz_checkf(moved > 0, "and it actually changes the sequence",
             "%d of %d watched parameters moved", moved, N);
 
   /* Save, exactly as a host does when duplicating. */

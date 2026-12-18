@@ -137,9 +137,7 @@
      tokens pass AA. Shoal and Swell share this rule. */
   .lsig .q{color:var(--ink)}
   .lsig .q.zero{color:var(--ink-dim-text)}
-  .tick{position:absolute;top:12px;font-family:var(--mono);font-size:var(--label);
-    color:var(--ink-dim-text);padding-left:3px;border-left:1px solid var(--line)}
-  .tick.dim{opacity:.35;color:var(--ink-faint)}
+  /* .tick: seabed/ui/core.css */
   /* The Steps handle. The grip cap is the affordance -- something to take hold
      of, since a bare line reads as a divider. The line itself is a hairline and
      runs the full height of the graph, marking the edge of the pattern all the
@@ -243,9 +241,12 @@
      started below the border, so shortening the pattern dimmed the vertical
      lines and left the horizontal ones at full strength. The last row closes
      its bottom edge the same way. */
-  /* Back to the track's own edge: the boundary line sits outside it now, so
-     the cover cannot dim it however short the pattern gets. */
-  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;right:0;
+  /* One hairline past the track's right edge, so the line between the grid
+     and the Shift gutter dims with the steps it closes, as Shoal's does. Left
+     bright, it set the gutter apart from the grid whenever the sequence was
+     shortened (Brian, 2026-12-18). At full length there is no cover. */
+  .inactive{position:absolute;top:calc(-1 * var(--hair,1px));bottom:0;
+    right:calc(-1 * var(--hair,1px));
     background:var(--ground);opacity:.62;pointer-events:none}
   /* The first and last rows have no border of their own -- the ring around the
      block is their edge -- so the cover stops at them rather than reaching a

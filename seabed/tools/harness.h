@@ -107,6 +107,34 @@ static clap_event_transport_t  hz_tr;
 static clap_process_t          hz_pr;
 static clap_host_t             hz_host;
 
+/* ---- what the host offers back ---------------------------------------------
+   Only what a check needs to watch: note-name changed() and request_callback.
+   Every other extension answers NULL, so a plugin that does not check the
+   answer is caught here rather than in a host. */
+static int hz_note_names_changed = 0;   /* note_name.changed() calls */
+static int hz_callback_wanted    = 0;   /* request_callback() since last hz_main() */
+static void hz_host_note_names_changed(const clap_host_t* h){ (void)h; hz_note_names_changed++; }
+static const clap_host_note_name_t hz_host_note_name = { hz_host_note_names_changed };
+static const void* hz_host_get_extension(const clap_host_t* h, const char* id){
+  (void)h;
+  if (strcmp(id, CLAP_EXT_NOTE_NAME) == 0) return &hz_host_note_name;
+  return NULL;
+}
+static void hz_host_request_callback(const clap_host_t* h){ (void)h; hz_callback_wanted++; }
+/* The host's main-thread turn: answer a request_callback, as a host's event
+   loop would. Returns whether one was waiting. */
+static int hz_main(void){
+  if (!hz_callback_wanted) return 0;
+  hz_callback_wanted = 0;
+  hz_plugin->on_main_thread(hz_plugin);
+  return 1;
+}
+
+/* The sample time, within the next block, that queued events carry. 0 unless
+   a check sets it; hz_block() puts it back to 0. Events must be queued in time
+   order, as a host delivers them. */
+static uint32_t hz_at = 0;
+
 /* ---- assertions ----------------------------------------------------------- */
 static int hz_fails = 0, hz_checks = 0;
 static void hz_check(int ok, const char* what, const char* detail){
@@ -138,6 +166,8 @@ static const clap_plugin_t* hz_create(const char* path){
   hz_host.clap_version = (clap_version_t)CLAP_VERSION_INIT;
   hz_host.name = HZ_HOST_NAME; hz_host.vendor = "t";
   hz_host.url = "t"; hz_host.version = "1";
+  hz_host.get_extension = hz_host_get_extension;
+  hz_host.request_callback = hz_host_request_callback;
   const clap_plugin_t* P = hz_factory->create_plugin(hz_factory, &hz_host, HZ_PLUGIN_ID);
   if (!P){ printf("create_plugin failed\n"); exit(2); }
   return P;
@@ -200,14 +230,23 @@ static void hz_shutdown(void){
 }
 
 /* ---- feeding the plugin --------------------------------------------------- */
-static void hz_param(uint32_t id, double value){
+/* A value in the host's own units, as a host sends it. */
+static void hz_param_raw(uint32_t id, double value){
   if (hz_nin >= HZ_MAX_IN) return;
   clap_event_param_value_t e; memset(&e, 0, sizeof e);
   e.header.size = sizeof e; e.header.type = CLAP_EVENT_PARAM_VALUE;
   e.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
   e.param_id = id; e.port_index = -1; e.key = -1; e.channel = -1; e.note_id = -1;
   e.value = value;
+  e.header.time = hz_at;
   memcpy(&hz_in[hz_nin++], &e, sizeof e);
+}
+/* A value in the product's check units (HZ_PARAM_UNITS, if it has any). */
+static void hz_param(uint32_t id, double value){
+#ifdef HZ_PARAM_UNITS
+  value = HZ_PARAM_UNITS(id, value);
+#endif
+  hz_param_raw(id, value);
 }
 static void hz_note(int key, int on){
   if (hz_nin >= HZ_MAX_IN) return;
@@ -217,13 +256,14 @@ static void hz_note(int key, int on){
   x.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
   x.note_id = -1; x.port_index = 0; x.channel = 0; x.key = key;
   x.velocity = on ? 0.8 : 0.0;
+  x.header.time = hz_at;
   memcpy(&hz_in[hz_nin++], &x, sizeof x);
 }
 static void hz_note_on(int key){ hz_note(key, 1); }
 static void hz_note_off(int key){ hz_note(key, 0); }
 
-/* One process block. Queued events go in at time 0 and the queue is emptied,
-   so a param set before hz_run applies from this block on. */
+/* One process block. Queued events go in at hz_at (0 unless set) and the
+   queue is emptied, so a param set before hz_run applies from this block on. */
 static void hz_block(void){
   if (hz_beats){
     hz_tr.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE
@@ -241,8 +281,9 @@ static void hz_block(void){
     hz_tr.loop_start_beats = hz_tr.loop_end_beats = 0;
   }
   hz_tr.tempo = hz_tempo;
+  hz_pr.frames_count = hz_frames;
   hz_plugin->process(hz_plugin, &hz_pr);
-  hz_nin = 0;
+  hz_nin = 0; hz_at = 0;
   hz_clock   += (long)hz_frames;
   hz_beatpos += (hz_frames / hz_sr) * (hz_tempo / 60.0);
   if (hz_loop_hi > hz_loop_lo && hz_beatpos >= hz_loop_hi)
@@ -303,4 +344,32 @@ static int hz_distinct_keys(int* out, int cap){
     if (out[b] < out[a]){ int t = out[a]; out[a] = out[b]; out[b] = t; }
   return n;
 }
+
+/* A preset is filed under the plugin's own features (audit, 2026-12-18:
+   Swell's presets said "arpeggiator" while the plugin said "utility", so a
+   host's browser filed them apart). Every feature a preset reports is one the
+   descriptor declares, and it reports them all. */
+static char hz_pf[16][64]; static int hz_npf = 0;
+static void hz_pf_add(const struct clap_preset_discovery_metadata_receiver* r, const char* f){
+  (void)r; if (f && hz_npf < 16) snprintf(hz_pf[hz_npf++], 64, "%s", f);
+}
+static void hz_check_preset_features(const clap_plugin_entry_t* entry){
+  const clap_plugin_factory_t* pf = (const clap_plugin_factory_t*)entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
+  const clap_plugin_descriptor_t* pd = pf ? pf->get_plugin_descriptor(pf, 0) : NULL;
+  int nd = 0, missing = 0, extra = 0;
+  if (pd && pd->features) for (const char* const* f = pd->features; *f; f++){
+    nd++;
+    int seen = 0; for (int i = 0; i < hz_npf; i++) if (!strcmp(hz_pf[i], *f)) seen = 1;
+    if (!seen) missing++;
+  }
+  for (int i = 0; i < hz_npf; i++){
+    int ok = 0;
+    if (pd && pd->features) for (const char* const* f = pd->features; *f; f++) if (!strcmp(hz_pf[i], *f)) ok = 1;
+    if (!ok) extra++;
+  }
+  hz_checkf(pd && nd > 0 && missing == 0 && extra == 0,
+            "a preset is filed under the plugin's own features",
+            "%d declared, preset reports %d (%d missing, %d not declared)", nd, hz_npf, missing, extra);
+}
+
 #endif /* SEABED_HARNESS_H */

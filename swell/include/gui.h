@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <seabed/window.h>
 
-namespace Arpeggio {
+namespace Swell {
 
 class SwellPlugin;
 
@@ -28,21 +28,9 @@ constexpr uint32_t HEIGHT = 479;
 constexpr uint32_t OPEN_WIDTH  = seabed::openSize(WIDTH);
 constexpr uint32_t OPEN_HEIGHT = seabed::openSize(HEIGHT);
 
-Gui* create(SwellPlugin* owner);
-void destroy(Gui* g);
-// Closing the window parks the editor rather than destroying it, so reopening
-// does not build a new web view. resume() brings a parked one back.
-void park(Gui* g);
-void resume(Gui* g);
-
-// parent is the host's NSView*, from clap_window.cocoa.
-bool setParent(Gui* g, void* parent);
-void setSize(Gui* g, uint32_t w, uint32_t h);
-// The colour WebKit paints behind the page, so a window growing faster than the
-// page repaints shows the interface's ground rather than the host's.
-void setGround(Gui* g, int r, int gr, int b);
-void show(Gui* g);
-void hide(Gui* g);
+#define SEABED_GUI_OWNER SwellPlugin
+#include <seabed/gui_api.inc>
+#undef SEABED_GUI_OWNER
 
 } // namespace gui
-} // namespace Arpeggio
+} // namespace Swell

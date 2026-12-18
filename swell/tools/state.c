@@ -71,15 +71,15 @@ int main(int argc, char** argv){
 
   blobLen = 0;
   clap_ostream_t os = { NULL, st_write };
-  hz_check(state()->save(hz_plugin, &os), "the patch saves", "");
-  hz_checkf(blobLen > 0, "the saved patch has content", "%u bytes", blobLen);
+  hz_check(state()->save(hz_plugin, &os), "the sequence saves", "");
+  hz_checkf(blobLen > 0, "the saved state has content", "%u bytes", blobLen);
 
   /* ---- reload into a brand new instance --------------------------------- */
   hz_shutdown();
   hz_boot(path);
   blobRead = 0;
   clap_istream_t is = { NULL, st_read };
-  hz_check(state()->load(hz_plugin, &is), "a saved patch loads", "");
+  hz_check(state()->load(hz_plugin, &is), "a saved state loads", "");
 
   {
     int wrong = 0, firstWrong = -1;
@@ -131,7 +131,7 @@ int main(int argc, char** argv){
       long s = (long)(hz_ev[i].at / sps);
       if (s >= 0 && s < 40 && a[s] < 0) a[s] = (signed char)hz_ev[i].key;
     }
-    hz_check(memcmp(a, b, 40) == 0, "a reloaded patch plays what it played before", "");
+    hz_check(memcmp(a, b, 40) == 0, "a reloaded sequence plays what it played before", "");
   }
 
   /* ---- an unreadable state falls back to defaults, and SUCCEEDS -----------
@@ -175,8 +175,10 @@ int main(int argc, char** argv){
     for (int i = 0; i < N; i++) if (ids[i] < c) legacy[ids[i]] = before[i];
     for (uint32_t i = 0; i < c; i++)
       if (legacy[i] == -1e9) legacy[i] = getp(i);        /* untouched: default */
-    /* SQL4 kept Swing as "global.shuffle", 0.5..0.75; it is 0..1 now and
-       converted on load, so write it the way SQL4 did. */
+    /* SQL4 wrote the old units (state version 2: Rate a note value, Hits a
+       share, percents 0..1), and Swing as "global.shuffle", 0.5..0.75. Both
+       are converted on load, so write them the way SQL4 did. */
+    for (uint32_t i = 0; i < c; i++) legacy[i] = hz_swell_old_units(i, legacy[i]);
     legacy[HZ_SWING] = 0.5 + legacy[HZ_SWING] / 2.0;
     memcpy(blob, &SQL4, 4); memcpy(blob + 4, &c, 4); blobLen = 8;
     memcpy(blob + 8, legacy, sizeof legacy); blobLen += sizeof legacy;

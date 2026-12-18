@@ -5,7 +5,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
-using namespace Arpeggio;
+using namespace Swell;
 static std::string canon(const std::string& s){
   std::string b=s;
   for(size_t r=1;r<s.size();r++){ std::string t=s.substr(r)+s.substr(0,r); if(t<b) b=t; }

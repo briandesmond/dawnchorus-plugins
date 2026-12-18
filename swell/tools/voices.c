@@ -46,8 +46,8 @@ int main(int argc, char** argv){
         }
       }
     }
-    hz_checkf(patterns == 48, "all 48 anchor patterns were exercised", "%d", patterns);
-    hz_checkf(silent == 0, "no anchor pattern is silent", "%d silent", silent);
+    hz_checkf(patterns == 48, "all 48 anchors were exercised", "%d", patterns);
+    hz_checkf(silent == 0, "no anchor is silent", "%d silent", silent);
     hz_checkf(offChord == 0, "the Anchor never plays a note off the chord", "%d notes", offChord);
     hz_checkf(wandered == 0, "the Anchor never relocates the root by an octave",
               "%d notes", wandered);

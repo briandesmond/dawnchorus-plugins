@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 
-namespace Arpeggio {
+namespace Swell {
 
 // Allocated once and never destroyed, on purpose. A host that tears down
 // properly empties it through destroy() and entry_deinit(). One that exits
@@ -676,10 +676,10 @@ static bool preset_provider_get_metadata(
                                        CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
     if (receiver->set_description) receiver->set_description(receiver, desc);
     if (receiver->add_creator)     receiver->add_creator(receiver, "Swell");
-    if (receiver->add_feature) {
-      receiver->add_feature(receiver, CLAP_PLUGIN_FEATURE_NOTE_EFFECT);
-      receiver->add_feature(receiver, "arpeggiator");
-    }
+    // The descriptor's own list, read rather than retyped: the retyped pair
+    // said "arpeggiator" where the plugin says "utility".
+    if (receiver->add_feature)
+      for (const char* const* f = PLUGIN_FEATURES; *f; f++) receiver->add_feature(receiver, *f);
     return true;
   }
 
@@ -702,10 +702,10 @@ static bool preset_provider_get_metadata(
         receiver->add_creator(receiver, "Swell");
     // The same features the plugin declares, so a preset turns up in the same
     // filters the plugin does.
-    if (receiver->add_feature) {
-      receiver->add_feature(receiver, CLAP_PLUGIN_FEATURE_NOTE_EFFECT);
-      receiver->add_feature(receiver, "arpeggiator");
-    }
+    // The descriptor's own list, read rather than retyped: the retyped pair
+    // said "arpeggiator" where the plugin says "utility".
+    if (receiver->add_feature)
+      for (const char* const* f = PLUGIN_FEATURES; *f; f++) receiver->add_feature(receiver, *f);
   }
   return true;
 }
@@ -766,7 +766,7 @@ const void* entry_get_factory(const char* factory_id) {
   return nullptr;
 }
 
-} // namespace Arpeggio
+} // namespace Swell
 
 // clap_entry itself is in entry.cpp: the clap-first build links this file into
 // a static library shared by every format, and each bundle exports the entry.

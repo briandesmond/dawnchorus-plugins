@@ -7,7 +7,7 @@
 #include "modifiers.h"
 #include <vector>
 
-namespace Arpeggio {
+namespace Swell {
 
 class Arpeggiator {
 public:
@@ -18,6 +18,11 @@ public:
 
   // Generates note events for one process block.
   void process(std::vector<Note>& outputNotes, uint32_t sampleCount);
+  // One stretch of a host block: `sampleCount` samples starting `offset` into
+  // it. APPENDS to outputNotes, with offsets counted from the block's start, so
+  // the plugin can run a block in pieces and change the chord or a parameter
+  // between them, at the sample the host put the event on.
+  void processSpan(std::vector<Note>& outputNotes, uint32_t sampleCount, uint32_t offset);
 
   void updateAnchorParams(int pattern, bool enabled, float noteLength,
                           uint8_t velocity, int8_t octave);
@@ -200,4 +205,4 @@ public:
 private:
 };
 
-} // namespace Arpeggio
+} // namespace Swell

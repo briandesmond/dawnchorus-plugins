@@ -4,7 +4,7 @@
 #include <cmath>
 #include "seabed/weyl.h"
 
-namespace Arpeggio {
+namespace Swell {
 constexpr int MAX_VOICES = 128;
 constexpr int PATTERN_LENGTH_MAX = 32;
 // Both banks are GENERATED at 64 and then pruned to the 48 that are kept.
@@ -50,8 +50,6 @@ struct ActiveNote {
   uint8_t lane = 0;
 };
 
-enum class HoldMode : uint8_t { HOLD_ALL = 0, LATCH = 1, CHORD = 2, TOGGLE = 3 };
-enum class PlaybackStyle : uint8_t { REPEAT = 0, ARPEGGIATE = 1 };
 // Note Length / Velocity / Velocity Mode are shared by both voices. The two
 // octave controls collapse into SPREAD: Anchor sits at 0 and SPREAD is how
 // many octaves Movement rides above (or below) it.
@@ -132,4 +130,4 @@ using seabed::weyl01;
 inline double midiNoteToFrequency(uint8_t midiNote, double a4Hz = NOTE_FREQ_A4) {
   return a4Hz * std::pow(2.0, (midiNote - MIDI_NOTE_A4) / 12.0);
 }
-} // namespace Arpeggio
+} // namespace Swell

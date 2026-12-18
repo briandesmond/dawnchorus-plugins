@@ -29,7 +29,7 @@ int main(int c_,char**v){
   tr.header.space_id=CLAP_CORE_EVENT_SPACE_ID;
   tr.flags=CLAP_TRANSPORT_HAS_TEMPO|CLAP_TRANSPORT_IS_PLAYING;tr.tempo=120.0;
   static clap_process_t PR; PR.frames_count=24000;PR.transport=&tr;PR.in_events=&in;PR.out_events=&out;
-  setp(0,15,0.5); setp(1,4,1.0); setp(2,16,0.25); setp(3,18,16); g_inN=4;
+  setp(0,15,0.5); setp(1,4,32); setp(2,16,25); setp(3,18,16); g_inN=4;
   P->process(P,&PR); g_inN=0;
   non(0,60);non(1,64);non(2,67); g_inN=3;
   int counts[8], varies=0;

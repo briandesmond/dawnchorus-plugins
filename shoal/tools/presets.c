@@ -51,12 +51,12 @@ int main(int argc, char** argv){
   const clap_plugin_preset_load_t* pl = hz_plugin->get_extension(hz_plugin, CLAP_EXT_PRESET_LOAD);
   hz_check(pl != NULL, "preset-load extension", "missing");
   static const char* NAMES[] = { "Slack Water", "Ebb", "Flood", "Breaker", "Backwash", "Chop", "Eddy", "Spume" };
-  clap_preset_discovery_metadata_receiver_t rc; memset(&rc, 0, sizeof rc); rc.begin_preset = begin_preset;
+  clap_preset_discovery_metadata_receiver_t rc; memset(&rc, 0, sizeof rc); rc.begin_preset = begin_preset; rc.add_feature = hz_pf_add;
   int loaded = 0, changed = 0;
   for (int i = 0; i < 8; i++){
     char path[1200]; snprintf(path, sizeof path, "%s/%s.shoal", dir, NAMES[i]);
     struct stat st; if (stat(path, &st) != 0){ hz_check(0, "preset file exists", path); continue; }
-    g_begun = 0; g_key_null = -1;
+    g_begun = 0; g_key_null = -1; hz_npf = 0;
     hz_check(prov->get_metadata(prov, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path, &rc), "get_metadata(file)", NAMES[i]);
     hz_checkf(g_begun == 1 && strcmp(g_name, NAMES[i]) == 0, "reports its name", "%s -> '%s' (%d begun)", NAMES[i], g_name, g_begun);
     hz_check(g_key_null == 1, "load_key is NULL for a file", NAMES[i]);
@@ -71,6 +71,7 @@ int main(int argc, char** argv){
     }
   }
   hz_checkf(loaded == 8, "all eight load", "%d", loaded);
+  if (g_begun) hz_check_preset_features(entry);
   hz_checkf(changed >= 7, "presets differ from each other", "%d of 8 changed something", changed);
   /* the theme is the user's, never the preset's */
   if (pr){ clap_param_info_t a; uint32_t n = pr->count(hz_plugin); int found = 0;

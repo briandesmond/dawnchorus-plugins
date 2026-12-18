@@ -76,11 +76,21 @@ int main(int argc, char** argv){
   /* Swing was "global.shuffle", 0.5..0.75, until 2026-12-10. Mutes went to
      0..50% the same day; a saved 80% is 50% now. */
   int ok = loadText("Swell State 2\nglobal.shuffle 0.58\nwave.mutes 0.8\n");
-  hz_checkf(ok && fabs(getp(HZ_SWING) - 0.16) < 1e-6,
+  hz_checkf(ok && fabs(getp(HZ_SWING) - 16) < 1e-6,
             "an old project's Swing (0.5..0.75) loads as 0..100%",
-            "0.58 -> %.4f (want 0.16)", getp(HZ_SWING));
-  hz_checkf(fabs(getp(HZ_MUTES) - 0.5) < 1e-6,
+            "0.58 -> %.4f (want 16)", getp(HZ_SWING));
+  hz_checkf(fabs(getp(HZ_MUTES) - 50) < 1e-6,
             "and Mutes past the 50% top loads as 50%", "0.8 -> %.4f", getp(HZ_MUTES));
+  /* State 3 (2026-12-18): Rate an index, Hits a count, percents 0..100. */
+  hz_shutdown(); hz_boot(path);
+  ok = loadText("Swell State 2\nglobal.rate 0.0625\nwave.hits 0.375\ntime.humanize 0.25\nvar.spread 0.5\n");
+  hz_checkf(ok && getp(HZ_RATE) == 4 && getp(HZ_WAVE_STEPS) == 12 &&
+            fabs(getp(HZ_HUMANIZE) - 25) < 1e-6 && fabs(getp(HZ_SPREAD) - 25) < 1e-6,
+            "a State 2 project's Rate, Hits and percents load in the new units",
+            "rate %.0f hits %.0f humanize %.1f jumps %.1f", getp(HZ_RATE), getp(HZ_WAVE_STEPS),
+            getp(HZ_HUMANIZE), getp(HZ_SPREAD));
+  ok = loadText("Swell State 2\nglobal.steps 12\n");
+  hz_checkf(ok && getp(HZ_CYCLE) == 3, "and one that never set Cycle keeps its old 2 loops", "cycle %.0f", getp(HZ_CYCLE));
 
   hz_shutdown();
   return hz_report();

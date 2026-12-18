@@ -5,7 +5,7 @@
 
 extern "C" CLAP_EXPORT const clap_plugin_entry clap_entry = {
   CLAP_VERSION_INIT,
-  Arpeggio::entry_init,
-  Arpeggio::entry_deinit,
-  Arpeggio::entry_get_factory
+  Swell::entry_init,
+  Swell::entry_deinit,
+  Swell::entry_get_factory
 };

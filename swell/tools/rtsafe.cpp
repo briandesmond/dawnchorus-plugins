@@ -33,7 +33,7 @@ void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
-using namespace Arpeggio;
+using namespace Swell;
 
 int main(){
   const double SR = 48000.0;

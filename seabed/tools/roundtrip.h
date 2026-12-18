@@ -85,7 +85,7 @@ static void rt_randomize(void){
     if (!p->get_info(hz_plugin, (uint32_t)i, &inf)) continue;
     double v = inf.min_value + rt_rand01() * (inf.max_value - inf.min_value);
     if (inf.flags & CLAP_PARAM_IS_STEPPED) v = floor(v + 0.5);
-    hz_param(inf.id, v);
+    hz_param_raw(inf.id, v);   /* host units: the range came from get_info */
     if (hz_nin >= HZ_MAX_IN - 1) hz_block();
   }
   hz_block();
@@ -102,6 +102,10 @@ static int rt_read_file(const char* path){
 
 static int rt_cmp_names(const void* a, const void* b){ return strcmp(*(char* const*)a, *(char* const*)b); }
 
+/* A product whose host units changed after a release defines
+   RT_EXPECTED_UNITS(release, id, v): the value pinned for that release, in
+   today's units. An old project must load to exactly that, so this checks
+   the conversion as well as the load. */
 static int roundtrip_main(int argc, char** argv, const char* const* presetKeys,
                           const char* const* releases, const char* const* skip){
   rt_skip = skip;
@@ -179,7 +183,11 @@ static int roundtrip_main(int argc, char** argv, const char* const* presetKeys,
       /* expected.txt: "file id value" per line, in this order. */
       for (int j = 0; j < n; j++){
         char fn[256]; unsigned id; double v;
-        if (!in || fscanf(in, "%255s %u %lf", fn, &id, &v) != 3 || strcmp(fn, names[i]) != 0
+        const int got = in ? fscanf(in, "%255s %u %lf", fn, &id, &v) : 0;
+#ifdef RT_EXPECTED_UNITS
+        if (got == 3) v = RT_EXPECTED_UNITS(releases[rel], id, v);
+#endif
+        if (got != 3 || strcmp(fn, names[i]) != 0
             || id != (unsigned)after[j].id || !rt_same(v, after[j].v)){
           if (!differ) snprintf(firstDiff, sizeof firstDiff, "%s %s: now %.10g", names[i], after[j].name, after[j].v);
           differ++;

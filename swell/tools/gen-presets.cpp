@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include "presets.h"
-using namespace Arpeggio;
+using namespace Swell;
 int main(int argc, char** argv){
   if (argc < 2){ fprintf(stderr, "usage: gen-presets <dir>\n"); return 2; }
   int written = 0;

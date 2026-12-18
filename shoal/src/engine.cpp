@@ -57,7 +57,7 @@ void Engine::readParams(const double* v) {
   const int d = std::clamp(iv(globalId(Global::DIVISION)), 0, 2);
   divisionF = (d == 0) ? 1.0f : (d == 1) ? (2.0f / 3.0f) : 1.5f;
 
-  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 2, STEPS_MAX);   // two steps is the shortest sequence
+  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 4, STEPS_MAX);   // four steps is the shortest sequence, as Swell
   // Dragging the handle changes where every lane is IN its loop, so every lane
   // would find a new step index and fire -- a burst of drum hits under the
   // mouse. Resync silently instead: adopt the new indices without playing them.
@@ -499,7 +499,13 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       }
     }
 
-    const long long g = static_cast<long long>(std::floor(beats / gridBeats));
+    // EDGE: a step that starts within a hair of this sample starts ON it. Grid
+    // lines fall exactly on samples at common tempos, and without this the
+    // last bit of rounding in the host's song position -- which differs with
+    // where the host cut its blocks -- decided which of two samples a step
+    // fell on. bufsize.c measured it: one sample apart at 32 and 512 frames.
+    constexpr double EDGE = 1e-7;
+    const long long g = static_cast<long long>(std::floor(beats / gridBeats + EDGE));
     if (g != gridStep) {
       gridStep = g;
       uiStep = static_cast<int>(((g % seqLength) + seqLength) % seqLength);
@@ -514,7 +520,7 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       const double laneBeats = gridBeats * lanes[L].rate;
       // Swing pushes every other lane step later. Per lane, because a lane at
       // x2 has twice as many offbeats to swing.
-      const double idxF = beats / laneBeats;
+      const double idxF = beats / laneBeats + EDGE;
       long long idx = static_cast<long long>(std::floor(idxF));
       const double sw = lanes[L].swing / 100.0;
       if (sw > 0.0 && (idx & 1) == 1) {
