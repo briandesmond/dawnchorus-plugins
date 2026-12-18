@@ -206,8 +206,8 @@
     box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
       0 0 10px var(--tone-glow,transparent);
     opacity:0;pointer-events:none}
-  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
 
   /* ---- A thrown note: an octave (or two) away from its row ----
      It keeps its row (its place in the contour) and says how far in a digit
@@ -229,8 +229,8 @@
     opacity:0;pointer-events:none}
   .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
   .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
-  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
   /* Anyone who has asked not to see motion keeps a flat highlight. */
   @media (prefers-reduced-motion:reduce){
     .note.lit::after,.note.lit-a::after,.note.lit-b::after,
@@ -2153,13 +2153,27 @@ const Seabed = (() => {
      one scheme here keeps the two from drifting apart again. */
   const RULER_EVERY = 4;
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
+  /* The ruler's ticks, the same in every product: one per step, a number
+     every RULER_EVERY, the rest dim. They stay as they are past the
+     Sequence Length handle (Brian, 2026-12-18): Swell greyed the numbers
+     there and Shoal did not, so shortening the sequence hid Swell's ruler.
+     The grid behind the handle is greyed; the ruler is the scale. */
+  function rulerTicks(host, cols, before){
+    for (let i = 0; i < cols; i++){
+      const t = document.createElement("div");
+      t.className = "tick" + (i % RULER_EVERY ? " dim" : "");
+      t.style.left = (i / cols * 100) + "%";
+      t.textContent = rulerLabel(i);
+      host.insertBefore(t, before || null);
+    }
+  }
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
-           RULER_EVERY, rulerLabel, store, gesture, knob, seg, power, reportGround });
+           RULER_EVERY, rulerLabel, rulerTicks, store, gesture, knob, seg, power, reportGround });
   return api;
 })();
 
@@ -2374,8 +2388,8 @@ function fmt(id, v){
     case P.SPREAD:     return String(Math.round(v));   // octaves, bare
     // "k of n", like Hits and Mutes: one of a known number of variants.
     case P.SEED:       return (Math.round(v) + 1) + " of 8";
-    // A count, as Shoal's Hits.
-    case P.MOVEMENT_STEPS: return String(Math.round(v));
+    // "12 of 32", as Shoal: Euclidean is k hits placed in 32 steps.
+    case P.MOVEMENT_STEPS: return Math.round(v) + " of " + COLS;
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
@@ -3013,26 +3027,17 @@ function renderSequence(){
 /* The ruler is built once and only updated in place. Rebuilding it on every
    value change tore the handle out of the DOM mid-drag, which dropped pointer
    capture -- that is what made dragging Steps feel like it was catching. */
-let ticks = [];
 function buildRuler(){
-  const ruler = document.getElementById("ruler"), w = 100 / COLS;
+  const ruler = document.getElementById("ruler");
   ruler.appendChild(handle);
-  // Counted 1 2 3 4 ..., the same as Shoal (Seabed.rulerLabel). It used to
-  // read bar.beat from Rate and Division, which moved the ticks and renamed
-  // them whenever the rate changed; a plain count stays put.
-  for (let s = 0; s < COLS; s += Seabed.RULER_EVERY){
-    const t = document.createElement("div");
-    t.className = "tick"; t.style.left = (s * w) + "%";
-    t.dataset.step = s;
-    t.textContent = Seabed.rulerLabel(s);
-    ruler.insertBefore(t, handle);
-    ticks.push(t);
-  }
+  // Counted 1 2 3 4 ..., the same ticks as Shoal's (Seabed.rulerTicks). It
+  // used to read bar.beat from Rate and Division, which moved the ticks and
+  // renamed them whenever the rate changed; a plain count stays put.
+  Seabed.rulerTicks(ruler, COLS, handle);
   updateRuler();
 }
 function updateRuler(){
   const steps = state[P.STEPS], w = 100 / COLS;
-  ticks.forEach(t => t.classList.toggle("dim", +t.dataset.step >= steps));
   handle.style.left = (steps * w) + "%";
   // Kept in step with the position, so the value a screen reader reports is the
   // one on screen rather than whatever it was when the handle was built.

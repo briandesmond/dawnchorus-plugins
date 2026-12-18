@@ -83,7 +83,7 @@ struct Config {
   NSString* logName;      // "Swell": the prefix of every line in the system log
   NSString* handler;      // "swell": window.webkit.messageHandlers.<handler>
   const char* jsName;     // "Swell": the page's global, Swell.onParam(...)
-  const char* version;    // "Swell 0.11.0", shown in the settings menu
+  const char* version;    // "Swell 0.12.0", shown in the settings menu
   uint32_t designW, designH;   // the frame the view is born with
   uint32_t openW, openH;       // the size get_size answers before the host asks
 };

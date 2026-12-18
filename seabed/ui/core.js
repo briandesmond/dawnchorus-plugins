@@ -1218,12 +1218,26 @@ const Seabed = (() => {
      one scheme here keeps the two from drifting apart again. */
   const RULER_EVERY = 4;
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
+  /* The ruler's ticks, the same in every product: one per step, a number
+     every RULER_EVERY, the rest dim. They stay as they are past the
+     Sequence Length handle (Brian, 2026-12-18): Swell greyed the numbers
+     there and Shoal did not, so shortening the sequence hid Swell's ruler.
+     The grid behind the handle is greyed; the ruler is the scale. */
+  function rulerTicks(host, cols, before){
+    for (let i = 0; i < cols; i++){
+      const t = document.createElement("div");
+      t.className = "tick" + (i % RULER_EVERY ? " dim" : "");
+      t.style.left = (i / cols * 100) + "%";
+      t.textContent = rulerLabel(i);
+      host.insertBefore(t, before || null);
+    }
+  }
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
-           RULER_EVERY, rulerLabel, store, gesture, knob, seg, power, reportGround });
+           RULER_EVERY, rulerLabel, rulerTicks, store, gesture, knob, seg, power, reportGround });
   return api;
 })();

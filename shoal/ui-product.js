@@ -106,7 +106,22 @@ const Shoal = {
 function lightNote(lane, pos){
   const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
   if (!tr) return;
-  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane);
+  flare(tr.querySelectorAll('.note[data-p="' + pos + '"]'), lane, pos);
+}
+/* After a repaint: light again what was lit, as far into its fade as it had
+   got, on the new notes (which may sit in another column if Motion turned). */
+function relight(){
+  const now = performance.now();
+  lastFlare.forEach((f, lane) => {
+    if (!f || now - f.at >= f.ms) return;
+    const tr = lanesHost && lanesHost.querySelector('.ltrack[data-lane="' + lane + '"]');
+    if (!tr) return;
+    tr.querySelectorAll('.note[data-p="' + f.pos + '"]').forEach(n => {
+      n.style.setProperty("--fade", Math.round(f.ms) + "ms");
+      n.style.setProperty("--flare-at", -Math.round(now - f.at) + "ms");
+      n.classList.add("lit-a");
+    });
+  });
 }
 /* The flare fades over the hit's GATE, half the lane's step (engine.cpp), as
    a Swell note fades over its length: a Shoal step and a Swell note at
@@ -114,10 +129,17 @@ function lightNote(lane, pos){
    (260ms, Shoal's old flash, which Brian liked better). The step is measured from the
    lane marker, so it follows tempo, Rate and Speed. */
 const laneStepAt = new Array(8).fill(0), laneStepMs = new Array(8).fill(0);
-function flare(list, lane){
+/* The last flare per lane, so a repaint can carry it over. A repaint rebuilds
+   every note, and one comes on every loop turn (and every Motion turn): the
+   hit that fires on that same step lit the old note and was thrown away with
+   it, so a downbeat never lit (Brian, 2026-12-18). */
+const lastFlare = new Array(8).fill(null);
+function flare(list, lane, pos){
   const ms = Math.max(Seabed.FADE_MIN, Math.min(1500, 0.5 * (laneStepMs[lane] || 250)));
+  if (pos !== undefined) lastFlare[lane] = { pos, at: performance.now(), ms };
   list.forEach(n => {
     n.style.setProperty("--fade", Math.round(ms) + "ms");
+    n.style.removeProperty("--flare-at");
     // Restart the animation by ALTERNATING between two identical ones, rather
     // than removing the class and reading offsetWidth to force a reflow.
     //
@@ -673,13 +695,7 @@ Seabed.settingsMenu(document.getElementById("gear"), m => Shoal.send(m), () => [
 /* ===== Ruler and the Length handle ===== */
 (function(){
   const host = document.getElementById("ruler");
-  for (let i = 0; i < COLS; i++){
-    const t = document.createElement("div");
-    t.className = "tick" + (i % Seabed.RULER_EVERY ? " dim" : "");
-    t.style.left = (i / COLS * 100) + "%";
-    t.textContent = Seabed.rulerLabel(i);
-    host.appendChild(t);
-  }
+  Seabed.rulerTicks(host, COLS);
   const h = document.createElement("div"); h.id = "handle";
   h.innerHTML = '<div id="grip"><i></i><i></i><i></i></div>';
   h.tabIndex = 0; h.setAttribute("role","slider");
@@ -1003,10 +1019,32 @@ function paint(){
   }
 
   const frac = LEN / COLS;
-  document.getElementById("inactive").style.width =
-    "calc((100% - 180px) * " + (1 - frac) + ")";
+  placeInactive(frac);
   document.getElementById("handle").style.left = (frac * 100) + "%";
+  relight();
   drawKnobs();
+}
+
+/* The grey over the steps past the handle, placed on the track itself.
+   It was a width worked out from the design gutters, (100% - 180px), but
+   snapColumns gives the track whole-pixel columns and moves the leftover
+   into the gutters, so the cover started up to a third of a column before
+   the handle and greyed part of the last step that plays (Brian,
+   2026-12-18). Layout units (offsetLeft), so the window's zoom doesn't
+   matter. */
+function placeInactive(frac){
+  const cover = document.getElementById("inactive"), tr = document.querySelector(".ltrack");
+  if (!cover) return;
+  if (frac === undefined) frac = Math.round(played[G.LENGTH]) / COLS;
+  if (!tr || tr.offsetParent !== cover.offsetParent){
+    cover.style.left = ""; cover.style.right = "";
+    cover.style.width = "calc((100% - 180px) * " + (1 - frac) + ")";
+    return;
+  }
+  const left = tr.offsetLeft, w = tr.clientWidth;
+  cover.style.width = "auto";
+  cover.style.left = (left + w * frac) + "px";
+  cover.style.right = (cover.offsetParent.clientWidth - left - w) + "px";
 }
 
 function render(){ if (!rows.length) buildLanes(); paint(); }
@@ -1140,6 +1178,7 @@ function fit(){
     lanes:  [...document.querySelectorAll(".lane")],
     cols: COLS, gutter: 90, centre: Seabed.STEP
   });
+  placeInactive();
   // The ruler's captions follow the gutters snapColumns just moved, so Speed
   // and Shift stay over their values (they drifted up to 16px at 960x480).
   {

@@ -195,8 +195,8 @@
     box-shadow:var(--flare-bar,0 0 0 transparent), 0 0 2px var(--tone-glow,transparent),
       0 0 10px var(--tone-glow,transparent);
     opacity:0;pointer-events:none}
-  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit::after,.note.lit-a::after{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b::after{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
 
   /* ---- A thrown note: an octave (or two) away from its row ----
      It keeps its row (its place in the contour) and says how far in a digit
@@ -218,8 +218,8 @@
     opacity:0;pointer-events:none}
   .note.jup[data-label]::before,.note.jup2[data-label]::before{padding-top:2px}
   .note.jdn[data-label]::before,.note.jdn2[data-label]::before{padding-bottom:2px}
-  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out forwards}
-  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out forwards}
+  .note.lit[data-label]::before,.note.lit-a[data-label]::before{animation:sb-flare-a var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
+  .note.lit-b[data-label]::before{animation:sb-flare-b var(--fade,260ms) ease-out var(--flare-at,0ms) forwards}
   /* Anyone who has asked not to see motion keeps a flat highlight. */
   @media (prefers-reduced-motion:reduce){
     .note.lit::after,.note.lit-a::after,.note.lit-b::after,

@@ -156,8 +156,8 @@ function fmt(id, v){
     case P.SPREAD:     return String(Math.round(v));   // octaves, bare
     // "k of n", like Hits and Mutes: one of a known number of variants.
     case P.SEED:       return (Math.round(v) + 1) + " of 8";
-    // A count, as Shoal's Hits.
-    case P.MOVEMENT_STEPS: return String(Math.round(v));
+    // "12 of 32", as Shoal: Euclidean is k hits placed in 32 steps.
+    case P.MOVEMENT_STEPS: return Math.round(v) + " of " + COLS;
     case P.WAVE_DRIFT: { const i = Math.round(v);
       return i > 0 ? "Forward" : (i < 0 ? "Back" : "Off"); }
     // A fraction of the 32-step grid, not of the loop -- the loop's length is
@@ -795,26 +795,17 @@ function renderSequence(){
 /* The ruler is built once and only updated in place. Rebuilding it on every
    value change tore the handle out of the DOM mid-drag, which dropped pointer
    capture -- that is what made dragging Steps feel like it was catching. */
-let ticks = [];
 function buildRuler(){
-  const ruler = document.getElementById("ruler"), w = 100 / COLS;
+  const ruler = document.getElementById("ruler");
   ruler.appendChild(handle);
-  // Counted 1 2 3 4 ..., the same as Shoal (Seabed.rulerLabel). It used to
-  // read bar.beat from Rate and Division, which moved the ticks and renamed
-  // them whenever the rate changed; a plain count stays put.
-  for (let s = 0; s < COLS; s += Seabed.RULER_EVERY){
-    const t = document.createElement("div");
-    t.className = "tick"; t.style.left = (s * w) + "%";
-    t.dataset.step = s;
-    t.textContent = Seabed.rulerLabel(s);
-    ruler.insertBefore(t, handle);
-    ticks.push(t);
-  }
+  // Counted 1 2 3 4 ..., the same ticks as Shoal's (Seabed.rulerTicks). It
+  // used to read bar.beat from Rate and Division, which moved the ticks and
+  // renamed them whenever the rate changed; a plain count stays put.
+  Seabed.rulerTicks(ruler, COLS, handle);
   updateRuler();
 }
 function updateRuler(){
   const steps = state[P.STEPS], w = 100 / COLS;
-  ticks.forEach(t => t.classList.toggle("dim", +t.dataset.step >= steps));
   handle.style.left = (steps * w) + "%";
   // Kept in step with the position, so the value a screen reader reports is the
   // one on screen rather than whatever it was when the handle was built.
