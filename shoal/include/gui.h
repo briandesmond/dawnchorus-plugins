@@ -26,17 +26,9 @@ constexpr uint32_t HEIGHT = 421;
 constexpr uint32_t OPEN_WIDTH  = seabed::openSize(WIDTH);
 constexpr uint32_t OPEN_HEIGHT = seabed::openSize(HEIGHT);
 
-Gui* create(ShoalPlugin* owner);
-void destroy(Gui* g);
-// Closing the window parks the editor rather than destroying it, so reopening
-// does not build a new web view. resume() brings a parked one back.
-void park(Gui* g);
-void resume(Gui* g);
-bool setParent(Gui* g, void* parent);
-void setSize(Gui* g, uint32_t w, uint32_t h);
-void setGround(Gui* g, int r, int gr, int b);
-void show(Gui* g);
-void hide(Gui* g);
+#define SEABED_GUI_OWNER ShoalPlugin
+#include <seabed/gui_api.inc>
+#undef SEABED_GUI_OWNER
 
 } // namespace gui
 } // namespace Shoal
