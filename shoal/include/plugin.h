@@ -54,6 +54,12 @@ public:
   // it keeps the old one and clamps to it -- which is a control that silently
   // stops working, with nothing wrong on this side of the boundary.
   void notifyHostParamInfo();
+  // Note names (CLAP note-name). noteNameGet answers the host; checkNoteNames
+  // tells it the names moved when any lane's note has changed since it last
+  // asked. Main thread. onMainThread is the host's request_callback answer.
+  bool noteNameGet(uint32_t index, clap_note_name_t* nn) const;
+  void checkNoteNames();
+  void mainThreadCallback();
   // Host log and thread check: the two are only worth having together. A
   // main-thread call arriving on the wrong thread is reported to the host's
   // log as HOST_MISBEHAVING rather than silently corrupting parameter state.
@@ -161,6 +167,11 @@ private:
   std::atomic<uint32_t> uiHead{0}, uiTail{0};
   // The queue was full: once it is drained, take every value from the mirror.
   std::atomic<bool> uiOverflow{false};
+  // Note names (CLAP note-name). The keys the host was last told about, main
+  // thread only; the audio thread sets noteNamesStale when a Note parameter
+  // arrives from the host and asks for a main-thread callback.
+  std::array<int, LANES> namedKeys{};
+  std::atomic<bool> noteNamesStale{false};
   // A gesture begin that did not fit, so its end is not sent alone. Main thread.
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
   bool pushUiEvent(const UiEvent& e);

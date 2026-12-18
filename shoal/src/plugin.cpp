@@ -38,6 +38,8 @@ bool ShoalPlugin::init() {
       engineValues[id] = NOTE_MAPS[m][L];
     }
   }
+  for (int L = 0; L < LANES; L++)
+    namedKeys[L] = static_cast<int>(engineValues[laneParamId(L, LaneParam::NOTE)]);
   notes.reserve(1024);          // the audio thread must never allocate
   // Before the host trusts anything it remembers about us. This sat after the
   // return, so it never ran.
@@ -54,6 +56,12 @@ void ShoalPlugin::activate(double sr) {
 void ShoalPlugin::deactivate() {
   active = false;
   takePending();          // handed over just before deactivation: still ours
+  // Nothing can be emitted from here, so this only forgets what was sounding:
+  // the host ends those notes itself. Without it, the next activation sent
+  // note-offs for notes from the last one, and a lane mid-flam carried on as
+  // if no time had passed (Swell does the same, Arpeggiator::panic()).
+  engine.reset();
+  wasPlaying = false;
 }
 
 void ShoalPlugin::flush(const clap_input_events_t* in, const clap_output_events_t* out) {
@@ -105,6 +113,7 @@ void ShoalPlugin::applyFromMain(const Values& in) {
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
     mirror[i].store(next[i], std::memory_order_relaxed);
   requestHostFlush();
+  checkNoteNames();
 }
 
 // Ask the host for a process() or a params.flush(), whichever it can give.
@@ -149,6 +158,7 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
     notifyHostParamValues();
   }
   requestHostFlush();
+  checkNoteNames();
 }
 
 bool ShoalPlugin::pushUiEvent(const UiEvent& e) {
@@ -238,6 +248,10 @@ bool ShoalPlugin::handleParamEvent(const clap_event_header_t* h) {
     const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
     const uint32_t ix = indexOf(e->param_id);
     if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+      if (isNoteParam(ix) && std::lround(e->value) != std::lround(engineValues[ix]) &&
+          !noteNamesStale.exchange(true, std::memory_order_acq_rel) &&
+          host && host->request_callback)
+        host->request_callback(host);   // the names are told on the main thread
       mirror[ix].store(e->value, std::memory_order_relaxed);
       engineValues[ix] = e->value;
       return true;
@@ -705,6 +719,48 @@ void ShoalPlugin::notifyHostParamValues() {
   if (!host || !host->get_extension) return;
   const auto* hp = static_cast<const clap_host_params_t*>(host->get_extension(host, CLAP_EXT_PARAMS));
   if (hp && hp->rescan) hp->rescan(host, CLAP_PARAM_RESCAN_VALUES);
+}
+
+bool ShoalPlugin::noteNameGet(uint32_t index, clap_note_name_t* nn) const {
+  if (index >= static_cast<uint32_t>(LANES)) return false;
+  memset(nn, 0, sizeof *nn);
+  const int lane = static_cast<int>(index);
+  const auto key = [this](int L) {
+    return static_cast<int16_t>(std::lround(paramValue(laneParamId(L, LaneParam::NOTE))));
+  };
+  // Two lanes on one note is legal; naming the same key twice is not (Bitwig:
+  // "Plugin defined twice the same note name"). The lowest lane names it.
+  for (int L = 0; L < lane; L++)
+    if (key(L) == key(lane)) return false;
+  nn->port = 0;
+  nn->channel = -1;
+  nn->key = key(lane);
+  // The drum it is for while it plays that drum's note in a MIDI Preset;
+  // its lane number once it has been moved to a note we can't vouch for.
+  bool onMap = false;
+  for (int m = 0; m < NOTE_MAP_COUNT; m++) onMap = onMap || NOTE_MAPS[m][lane] == nn->key;
+  if (onMap) snprintf(nn->name, sizeof nn->name, "%s", LANE_ROLE[lane]);
+  else       snprintf(nn->name, sizeof nn->name, "Lane %d", lane + 1);
+  return true;
+}
+
+// The host caches note names, so it must be told when they move. Nothing told
+// it before: the names it showed were the ones it read at load.
+void ShoalPlugin::checkNoteNames() {
+  noteNamesStale.store(false, std::memory_order_release);
+  bool moved = false;
+  for (int L = 0; L < LANES; L++) {
+    const int k = static_cast<int>(std::lround(paramValue(laneParamId(L, LaneParam::NOTE))));
+    if (k != namedKeys[L]) { namedKeys[L] = k; moved = true; }
+  }
+  if (!moved || !host || !host->get_extension) return;
+  const auto* hn = static_cast<const clap_host_note_name_t*>(
+      host->get_extension(host, CLAP_EXT_NOTE_NAME));
+  if (hn && hn->changed) hn->changed(host);
+}
+
+void ShoalPlugin::mainThreadCallback() {
+  if (noteNamesStale.load(std::memory_order_acquire)) checkNoteNames();
 }
 
 void ShoalPlugin::notifyHostParamInfo() {

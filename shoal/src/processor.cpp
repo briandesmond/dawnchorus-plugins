@@ -170,20 +170,7 @@ const clap_plugin_audio_ports_t AUDIO_PORTS_EXT = { audio_ports_count, audio_por
 uint32_t note_name_count(const clap_plugin*) { return LANES; }
 
 bool note_name_get(const clap_plugin* plugin, uint32_t index, clap_note_name_t* nn) {
-  if (index >= LANES) return false;
-  memset(nn, 0, sizeof *nn);
-  const int lane = static_cast<int>(index);
-  const auto key = static_cast<int16_t>(self(plugin)->paramValue(laneParamId(lane, LaneParam::NOTE)));
-  // Two lanes on one note is legal; naming the same key twice is not (Bitwig:
-  // "Plugin defined twice the same note name"). The lowest lane names it.
-  for (int L = 0; L < lane; L++)
-    if (static_cast<int16_t>(self(plugin)->paramValue(laneParamId(L, LaneParam::NOTE))) == key) return false;
-  nn->port = 0;
-  nn->channel = -1;
-  nn->key = key;
-  snprintf(nn->name, sizeof nn->name, "%s",
-           ParameterManager::getInfo(laneParamId(lane, LaneParam::NOTE)).moduleName);
-  return true;
+  return self(plugin)->noteNameGet(index, nn);
 }
 const clap_plugin_note_name_t NOTE_NAME_EXT = { note_name_count, note_name_get };
 
@@ -354,7 +341,7 @@ const void* plugin_get_extension(const clap_plugin*, const char* id) {
       strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT) == 0)      return &PRESET_LOAD_EXT;
   return nullptr;
 }
-void plugin_on_main_thread(const clap_plugin*) {}
+void plugin_on_main_thread(const clap_plugin* plugin) { self(plugin)->mainThreadCallback(); }
 
 const clap_plugin* create_plugin(const clap_host* host) {
   auto* impl = new (std::nothrow) ShoalPlugin(host);
