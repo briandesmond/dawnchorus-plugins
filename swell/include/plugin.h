@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include <clap/clap.h>
+#include "seabed/notethru.h"
 #include "types.h"
 #include "arpeggiator.h"
 #include "parameters.h"
@@ -272,6 +273,11 @@ private:
   // every single callback -- cheap on an idle machine, and exactly the kind of
   // thing that turns into an occasional dropout under load.
   std::vector<Note> scratchNotes;
+
+  // Blend (hidden experiment, types.h) passes the held chord through: the
+  // keys really held, not the engine's latched chord. Audio thread only.
+  seabed::NoteThru thru;
+  void passThru(std::vector<Note>& out);
 
   // The notes Swell has sent and not yet released, with the tuning it last
   // gave each. An MTS-ESP master can change scale while notes are held, and

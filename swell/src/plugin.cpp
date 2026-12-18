@@ -2,6 +2,8 @@
 #include <cstdlib>
 #include <random>
 #include "plugin.h"
+#include "seabed/rtsort.h"
+#include "seabed/notethru.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include "dlog.h"
@@ -16,6 +18,7 @@ namespace Arpeggio {
 
 SwellPlugin::SwellPlugin(const clap_host* h)
   : host(h), arpeggiator(44100.0), sampleRate(44100.0), maxFrameCount(0) {
+  thru.reserve(256);
   memset(&plugin_info, 0, sizeof(plugin_info));
   // process() fills this every block; growing it there would allocate on the
   // audio thread. Far more than a block of a duophonic generator ever holds.
@@ -442,7 +445,10 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // out (Sync on, Retrigger off) and jumps the pattern's phase mid-bar.
   // MTS-ESP is a setup choice for the synth after Swell. All three still save
   // with the project and still work.
+  // Blend too (2026-12-18): an experiment Brian shelved the same day; the
+  // code stays for later (types.h).
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::BLEND ||
       static_cast<ParamID>(paramIndex) == ParamID::RETRIG ||
       static_cast<ParamID>(paramIndex) == ParamID::SYNC_TO_SONG ||
       static_cast<ParamID>(paramIndex) == ParamID::MTS_ENABLE ||
@@ -570,6 +576,10 @@ void SwellPlugin::syncAllParameters() {
   const auto movementBaseOctave = static_cast<int8_t>(
       std::lround(p(ParamID::WAVE_OCTAVE)));
 
+  // Blend (hidden experiment, types.h): on, Swell's notes play at half their
+  // velocity and the held chord at half of its own (passThru).
+  arpeggiator.setMixAmount(p(ParamID::BLEND) > 0.5 ? 50 : 100);
+
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
     p(ParamID::ANCHOR_ON) > 0.5,
@@ -663,6 +673,12 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
 
 void SwellPlugin::processInputNotes(const clap_input_events* events) {
   const uint32_t size = events->size(events);
+  // What came in, for Blend to pass on (passThru). Kept whether or not Blend
+  // is on, so switching it on mid-chord knows what is held.
+  auto heard = [&](uint8_t key, uint8_t vel, bool on, uint32_t time) {
+    thru.heard(key, vel, on, time);
+  };
+
   for (uint32_t i = 0; i < size; i++) {
     const clap_event_header* hdr = events->get(events, i);
     if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
@@ -672,15 +688,18 @@ void SwellPlugin::processInputNotes(const clap_input_events* events) {
         const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
         const auto vel = static_cast<uint8_t>(note->velocity * 127.0);
         arpeggiator.getChordState().noteOn(static_cast<uint8_t>(note->key), vel);
+        heard(static_cast<uint8_t>(note->key), vel, true, hdr->time);
         break;
       }
       case CLAP_EVENT_NOTE_OFF: {
         const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
         arpeggiator.getChordState().noteOff(static_cast<uint8_t>(note->key));
+        heard(static_cast<uint8_t>(note->key), 0, false, hdr->time);
         break;
       }
       case CLAP_EVENT_NOTE_CHOKE:
         arpeggiator.getChordState().allNotesOff();
+        thru.releaseAll(hdr->time);
         break;
       case CLAP_EVENT_MIDI: {
         const auto* midi = reinterpret_cast<const clap_event_midi*>(hdr);
@@ -689,8 +708,10 @@ void SwellPlugin::processInputNotes(const clap_input_events* events) {
         const uint8_t vel = midi->data[2] & 0x7Fu;
         if (status == 0x90 && vel > 0) {
           arpeggiator.getChordState().noteOn(key, vel);
+          heard(key, vel, true, hdr->time);
         } else if (status == 0x80 || (status == 0x90 && vel == 0)) {
           arpeggiator.getChordState().noteOff(key);
+          heard(key, 0, false, hdr->time);
         }
         break;
       }
@@ -972,9 +993,25 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
   }
 }
 
+// Blend (hidden experiment, types.h): the chord you hold comes through too,
+// at half its velocity, with Swell's notes at half of theirs. Switching it on
+// sends the keys already held; switching it off releases every key passed on.
+// Merged into this block's notes in time order, Swell's first on a tie, so a
+// note-off of Swell's never lands after a pass-through note-on of the same key.
+void SwellPlugin::passThru(std::vector<Note>& out) {
+  const bool blend = paramValues[static_cast<size_t>(ParamID::BLEND)] > 0.5;
+  if (thru.flush(blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+        const int v = on ? std::clamp(static_cast<int>(std::lround(vel * 0.5)), 1, 127) : 0;
+        out.emplace_back(key, static_cast<uint8_t>(v), -1, 0, at, on);
+      }))
+    seabed::insertionSortStable(out.begin(), out.end(),
+        [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });
+}
+
 void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
   std::vector<Note>& outputNotes = scratchNotes;
   arpeggiator.process(outputNotes, sampleCount);
+  passThru(outputNotes);
 
   const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
                   && mtsClient.isConnected();

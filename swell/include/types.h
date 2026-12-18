@@ -101,7 +101,14 @@ enum class ParamID : uint32_t {
   // plays as it did.
   SPREAD_DIR = 34,
 
-  PARAM_COUNT = 35
+  // Blend (experiment, Brian 2026-12-18, shelved the same day): On, Swell's
+  // notes play at half their velocity and the held chord passes through at
+  // half of its own. Kept in code for later, hidden from hosts and the UI
+  // (plugin.cpp getParamInfo). Not part of the sequence: never in presets,
+  // Copy Sequence or Randomize.
+  BLEND = 35,
+
+  PARAM_COUNT = 36
 };
 
 

@@ -67,6 +67,8 @@ int main(int argc, char** argv){
           /* Settings-menu choices, off hosts' lists since 2026-12-16. */
           || strcmp(inf.name, "Retrigger") == 0 || strcmp(inf.name, "Sync to Song") == 0
           || strcmp(inf.name, "MTS-ESP") == 0
+          /* Blend: an experiment shelved 2026-12-18, kept in code. */
+          || strcmp(inf.name, "Blend") == 0
           /* Randomize's walk: saved with the project, written by the page. */
           || strncmp(inf.name, "Randomize ", 10) == 0) seedHidden++;
     }
@@ -83,8 +85,8 @@ int main(int argc, char** argv){
   hz_checkf(ranged == (int)n,     "no parameter has an inverted range", "%d of %u", ranged, n);
   hz_checkf(defaulted == (int)n,  "every default sits inside its own range", "%d of %u", defaulted, n);
   hz_checkf(readable == (int)n,   "every parameter reads back by id", "%d of %u", readable, n);
-  hz_checkf(hidden == 11 && seedHidden == 11,
-            "Seed, Randoms, Octave, Root, Appearance, Randomize's 3, Retrigger, Sync, MTS-ESP (only) hidden",
+  hz_checkf(hidden == 12 && seedHidden == 12,
+            "Seed, Randoms, Octave, Root, Appearance, Randomize's 3, Retrigger, Sync, MTS-ESP, Blend (only) hidden",
             "%d hidden", hidden);
   hz_check(seenReroll,       "Randoms is still declared, so a saved Evolve loads", "");
 

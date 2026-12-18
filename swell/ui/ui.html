@@ -2011,7 +2011,7 @@ const P = {
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
   RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
-  SPREAD_DIR:34
+  SPREAD_DIR:34, BLEND:35
 };
 const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
@@ -2048,7 +2048,9 @@ const PARAMS = [
   {id:31,name:"Randomize Seed",   def:0,  min:0, max:16777215, step:true},
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
-  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true}
+  {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true},
+  // Blend: hidden experiment (types.h), no control on the page.
+  {id:35,name:"Blend",          def:0,    min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
