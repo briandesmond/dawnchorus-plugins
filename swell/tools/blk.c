@@ -43,7 +43,7 @@ int main(int c_,char**v){
   tr.header.space_id=CLAP_CORE_EVENT_SPACE_ID;
   tr.flags=CLAP_TRANSPORT_HAS_TEMPO|CLAP_TRANSPORT_IS_PLAYING;tr.tempo=120.0;
   static clap_process_t PR;PR.frames_count=FRAMES;PR.transport=&tr;PR.in_events=&in;PR.out_events=&out;
-  setp(0,1,0); setp(1,16,0.25); setp(2,13,1.0); setp(3,4,1.0); g_inN=4;  // waves, rolls 100%
+  setp(0,1,0); setp(1,16,0.25); setp(2,13,0); setp(3,4,32); g_inN=4;  // Anchor off, Rate 1/1, all 32 hits
   P->process(P,&PR); g_inN=0; base+=FRAMES;
   non(0,60); g_inN=1;
   for(int b=0;b<400;b++){ P->process(P,&PR); g_inN=0; base+=FRAMES; }

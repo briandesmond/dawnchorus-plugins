@@ -58,39 +58,42 @@ struct PresetRow {
 // Named for what the sea does, because that is what these patterns do: the
 // scale runs from the smallest ripple to the wave that arrives out of nowhere.
 //
-//                        anch on shape on  hits   len  rlen  vel rvel oct sprd  hum  mute    rate div steps swing  rot cyc seed loop  shifts h m l a dir
+// Units are the parameters' own (state version 3): hits a count, rate an index
+// (0 = 1/1 .. 6 = 1/64), the percent knobs 0..100, jumps 0..50.
+//
+//  anch on shape on hits  len rlen vel rvel oct jumps hum mute rate div steps swing rot cyc seed loop  shifts h m l a dir
 const PresetRow ROWS[] = {
   { "capillary", "Capillary",
     "The smallest ripples. Fast, dense, and barely there.",
-    {  0, 1,  0, 1, 1.000, 0.50, 0.00,  84, 0.15, 0, 0.00, 0.08, 0.00, 0.0625, 0, 16, 0.00, 0, 3, 0, 0, 0, 0, 0, 0, 0 } },
+    {  0, 1,  0, 1, 32,  0.5,   0,  84,  15, 0,    0,   8,   0,    4, 0, 16,   0,  0, 3, 0, 0, 0, 0, 0, 0, 0 } },
 
   { "seiche", "Seiche",
     "A long rise and fall over a held root.",
-    {  8, 1,  4, 1, 0.500, 2.00, 0.00,  96, 0.10, 1, 0.35, 0.12, 0.00, 0.2500, 0, 16, 0.00, 0, 3, 1, 0, 0, 0, 0, 0, 0 } },
+    {  8, 1,  4, 1, 16,    2,   0,  96,  10, 1, 17.5,  12,   0,    2, 0, 16,   0,  0, 3, 1, 0, 0, 0, 0, 0, 0 } },
 
   { "rogue", "Rogue",
     "Out of nowhere: wide throws and a figure that will not sit still.",
-    { 14, 1, 15, 1, 0.750, 0.75, 0.45, 104, 0.55, 2, 0.80, 0.30, 0.15, 0.1250, 0, 16, 0.00, 1, 1, 2, 1, 0, 0, 0, 0, 0 } },
+    { 14, 1, 15, 1, 24, 0.75,  45, 104,  55, 2,   40,  30,  15,    3, 0, 16,   0,  1, 1, 2, 1, 0, 0, 0, 0, 0 } },
 
   { "undertow", "Undertow",
     "Descending, unhurried, and heavier than it looks.",
-    {  4, 1,  1, 1, 0.375, 3.00, 0.10,  88, 0.12, 1, 0.20, 0.10, 0.20, 0.1250, 0, 32, 0.00, 0, 3, 3, 0, 0, 0, 0, 0, 0 } },
+    {  4, 1,  1, 1, 12,    3,  10,  88,  12, 1,   10,  10,  20,    3, 0, 32,   0,  0, 3, 3, 0, 0, 0, 0, 0, 0 } },
 
   { "doldrums", "Doldrums",
     "Almost nothing happens, slowly.",
-    { 17, 1, 19, 1, 0.250, 4.00, 0.00,  72, 0.08, 0, 0.00, 0.10, 0.50, 0.2500, 0, 16, 0.00, 0, 3, 4, 0, 0, 0, 0, 0, 0 } },
+    { 17, 1, 19, 1,  8,    4,   0,  72,   8, 0,    0,  10,  50,    2, 0, 16,   0,  0, 3, 4, 0, 0, 0, 0, 0, 0 } },
 
   { "riptide", "Riptide",
     "Fast and pulling in one direction.",
-    { 10, 1,  2, 1, 0.875, 0.50, 0.15, 100, 0.25, 1, 0.25, 0.06, 0.05, 0.0625, 0, 16, 0.16, 1, 2, 5, 0, 0, 0, 0, 0, 0 } },
+    { 10, 1,  2, 1, 28,  0.5,  15, 100,  25, 1, 12.5,   6,   5,    4, 0, 16,  16,  1, 2, 5, 0, 0, 0, 0, 0, 0 } },
 
   { "gyre", "Gyre",
     "A slow turn that comes back round to where it started.",
-    { 12, 1, 12, 1, 0.625, 1.00, 0.05,  92, 0.18, 1, 0.30, 0.10, 0.10, 0.1250, 0, 32, 0.00, 1, 4, 6, 0, 0, 0, 0, 0, 0 } },
+    { 12, 1, 12, 1, 20,    1,   5,  92,  18, 1,   15,  10,  10,    3, 0, 32,   0,  1, 4, 6, 0, 0, 0, 0, 0, 0 } },
 
   { "spindrift", "Spindrift",
     "Spray off the top of the wave: light, high and scattered.",
-    { 21, 1, 20, 1, 0.500, 0.25, 0.35,  70, 0.50, 2, 0.60, 0.50, 0.35, 0.0312, 0, 16, 0.00, 0, 3, 7, 1, 0, 0, 0, 0, 0 } },
+    { 21, 1, 20, 1, 16, 0.25,  35,  70,  50, 2,   30,  50,  35,    5, 0, 16,   0,  0, 3, 7, 1, 0, 0, 0, 0, 0 } },
 };
 
 constexpr uint32_t ROW_COUNT = static_cast<uint32_t>(sizeof(ROWS) / sizeof(ROWS[0]));
@@ -147,13 +150,16 @@ const char* Presets::fileExtension() { return "swell"; }
 // The first line of every preset file: written by writeFile, checked by
 // readFile. One constant, so the two can never drift apart.
 static const char HEADER[] = "Swell Preset";
+// 2 (2026-12-18): the units of state version 3. A version 1 file's values go
+// through ParameterManager::fromVersion2.
+static const int FILE_VERSION = 2;
 
 bool Presets::writeFile(uint32_t index, const char* path) {
   if (index >= ROW_COUNT || !path) return false;
   FILE* f = fopen(path, "w");
   if (!f) return false;
   const PresetRow& r = ROWS[index];
-  fprintf(f, "%s 1\n", HEADER);
+  fprintf(f, "%s %d\n", HEADER, FILE_VERSION);
   fprintf(f, "Name: %s\n", r.name);
   fprintf(f, "Description: %s\n", r.description);
   fprintf(f, "Author: Swell\n");
@@ -168,7 +174,8 @@ bool Presets::writeFile(uint32_t index, const char* path) {
 }
 
 std::string Presets::sequenceText(const double* values, size_t count) {
-  std::string out = std::string(HEADER) + " 1\nName: Copied Sequence\nAuthor: Swell\n--\n";
+  std::string out = std::string(HEADER) + " " + std::to_string(FILE_VERSION) +
+                    "\nName: Copied Sequence\nAuthor: Swell\n--\n";
   for (int i = 0; i < MUSICAL_COUNT; i++) {
     const auto id = static_cast<uint32_t>(MUSICAL[i]);
     if (!values || id >= count) continue;
@@ -201,6 +208,7 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
   }
   if (name && nameSize) name[0] = 0;
   if (description && descSize) description[0] = 0;
+  const bool old = std::atoi(line + sizeof HEADER - 1) < FILE_VERSION;
 
   bool inBody = false;
   // A preset file written before Spread Direction existed threw up and down.
@@ -228,6 +236,7 @@ bool Presets::readFile(const char* path, char* name, size_t nameSize,
       const auto& info = ParameterManager::getInfo(k);
       if (strcmp(info.id, line) != 0) continue;
       if (k == static_cast<uint32_t>(ParamID::SPREAD_DIR)) sawSpreadDir = true;
+      if (old) v = ParameterManager::fromVersion2(k, v);
       values[k] = v < info.minValue ? info.minValue
                 : (v > info.maxValue ? info.maxValue : v);
       break;

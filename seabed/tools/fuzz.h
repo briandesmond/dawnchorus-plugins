@@ -57,7 +57,7 @@ static int fuzz_main(const char* path, int (*hook)(long block, int* held, int ma
       const FzParam* q = &ps[fz_next() % (unsigned)np];
       double v = q->lo + fz_01() * (q->hi - q->lo);
       if (q->stepped) v = floor(v + 0.5);
-      hz_param(q->id, v);
+      hz_param_raw(q->id, v);   /* host units: the range came from get_info */
     }
     if (fz_next() % 2000 == 0) hz_tempo = 60.0 + fz_01() * 180.0;
     if (fz_next() % 3000 == 0) hz_playing = !hz_playing;

@@ -230,7 +230,8 @@ static void hz_shutdown(void){
 }
 
 /* ---- feeding the plugin --------------------------------------------------- */
-static void hz_param(uint32_t id, double value){
+/* A value in the host's own units, as a host sends it. */
+static void hz_param_raw(uint32_t id, double value){
   if (hz_nin >= HZ_MAX_IN) return;
   clap_event_param_value_t e; memset(&e, 0, sizeof e);
   e.header.size = sizeof e; e.header.type = CLAP_EVENT_PARAM_VALUE;
@@ -239,6 +240,13 @@ static void hz_param(uint32_t id, double value){
   e.value = value;
   e.header.time = hz_at;
   memcpy(&hz_in[hz_nin++], &e, sizeof e);
+}
+/* A value in the product's check units (HZ_PARAM_UNITS, if it has any). */
+static void hz_param(uint32_t id, double value){
+#ifdef HZ_PARAM_UNITS
+  value = HZ_PARAM_UNITS(id, value);
+#endif
+  hz_param_raw(id, value);
 }
 static void hz_note(int key, int on){
   if (hz_nin >= HZ_MAX_IN) return;

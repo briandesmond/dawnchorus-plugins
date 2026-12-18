@@ -602,16 +602,19 @@ void SwellPlugin::syncAllParameters() {
   arpeggiator.updateMovementParams(
     static_cast<int>(p(ParamID::MOVEMENT_SHAPE) + 0.5),
     p(ParamID::MOVEMENT_ON) > 0.5,
-    static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
-    static_cast<float>(p(ParamID::MUTES)),
+    // The engine works in shares: Hits of 32, Mutes of 1 (0..0.5).
+    static_cast<float>(p(ParamID::MOVEMENT_STEPS) / PATTERN_LENGTH_MAX),
+    static_cast<float>(p(ParamID::MUTES) / 100.0),
     noteLength, velocity, movementBaseOctave,
     p(ParamID::WAVE_ROOT) > 0.5);
 
   arpeggiator.updateRandomParams(
-    static_cast<float>(p(ParamID::RAND_LENGTH)),
-    static_cast<float>(p(ParamID::RAND_VELOCITY)),
-    static_cast<float>(p(ParamID::HUMANIZE)),
-    static_cast<float>(p(ParamID::RAND_OCTAVE)),
+    // Percent knobs are 0..100 to the host and 0..1 to the engine; Jumps'
+    // 0..50% is the engine's 0..1.
+    static_cast<float>(p(ParamID::RAND_LENGTH) / 100.0),
+    static_cast<float>(p(ParamID::RAND_VELOCITY) / 100.0),
+    static_cast<float>(p(ParamID::HUMANIZE) / 100.0),
+    static_cast<float>(p(ParamID::RAND_OCTAVE) / 50.0),
     static_cast<int>(std::lround(p(ParamID::SPREAD))),
     p(ParamID::REROLL_PER_LOOP) > 0.5,
     p(ParamID::SPREAD_DIR) > 0.5);
@@ -632,12 +635,12 @@ void SwellPlugin::syncAllParameters() {
   const auto division = static_cast<Division>(
       static_cast<int>(p(ParamID::DIVISION) + 0.5));
   const auto effectiveRate =
-      static_cast<float>(ParameterManager::snapRate(p(ParamID::RATE)) * divisionFactor(division));
+      static_cast<float>(ParameterManager::rateBeats(p(ParamID::RATE)) * divisionFactor(division));
 
   arpeggiator.updateGlobalParams(
     effectiveRate,
     static_cast<int>(p(ParamID::STEPS) + 0.5),
-    static_cast<float>(p(ParamID::SHUFFLE)),
+    static_cast<float>(p(ParamID::SHUFFLE) / 100.0),
     p(ParamID::RETRIG) > 0.5,
     p(ParamID::SYNC_TO_SONG) > 0.5);
 }
@@ -1125,7 +1128,9 @@ namespace {
 constexpr char STATE_HEADER[] = "Swell State";
 // The dice (plugin.h) ride along in the state under their own key.
 constexpr char DICE_KEY[] = "instance.dice";
-constexpr int STATE_VERSION = 2;
+// 3 (2026-12-18): Rate is an index, Hits a count, percent knobs 0..100. A
+// version 2 or older state (and SQL4) is converted by fromVersion2.
+constexpr int STATE_VERSION = 3;
 
 // The previous format, read so projects saved before the change keep their
 // settings: the magic, a uint32 count, then `count` doubles by parameter index.
@@ -1280,7 +1285,7 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
       const char* key = currentKey(LEGACY_SQL4_IDS[k], v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
         if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
-          next[i] = clampTo(i, v);
+          next[i] = clampTo(i, ParameterManager::fromVersion2(i, v));
           break;
         }
     }
@@ -1288,6 +1293,12 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
   } else {
     if (data.compare(0, sizeof STATE_HEADER - 1, STATE_HEADER) != 0)
       return resetToDefaults("it was written by a different version");
+    // "Swell State 2": the number after the header. Missing reads as 1.
+    const int version = std::atoi(data.c_str() + sizeof STATE_HEADER - 1);
+    const bool old = version < 3;
+    // Cycle's default was 2 loops until then; a state that never mentions it
+    // keeps playing that.
+    if (old) next[static_cast<size_t>(ParamID::WAVE_CYCLE)] = 3.0;
     size_t pos = data.find('\n');
     while (pos != std::string::npos) {
       const size_t start = pos + 1;
@@ -1307,7 +1318,7 @@ bool SwellPlugin::stateLoad(const clap_istream* stream) {
       const char* key = currentKey(line.c_str(), v);
       for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
         if (strcmp(ParameterManager::getInfo(i).id, key) == 0) {
-          next[i] = clampTo(i, v);
+          next[i] = clampTo(i, old ? ParameterManager::fromVersion2(i, v) : v);
           break;
         }
     }

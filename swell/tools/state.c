@@ -175,8 +175,10 @@ int main(int argc, char** argv){
     for (int i = 0; i < N; i++) if (ids[i] < c) legacy[ids[i]] = before[i];
     for (uint32_t i = 0; i < c; i++)
       if (legacy[i] == -1e9) legacy[i] = getp(i);        /* untouched: default */
-    /* SQL4 kept Swing as "global.shuffle", 0.5..0.75; it is 0..1 now and
-       converted on load, so write it the way SQL4 did. */
+    /* SQL4 wrote the old units (state version 2: Rate a note value, Hits a
+       share, percents 0..1), and Swing as "global.shuffle", 0.5..0.75. Both
+       are converted on load, so write them the way SQL4 did. */
+    for (uint32_t i = 0; i < c; i++) legacy[i] = hz_swell_old_units(i, legacy[i]);
     legacy[HZ_SWING] = 0.5 + legacy[HZ_SWING] / 2.0;
     memcpy(blob, &SQL4, 4); memcpy(blob + 4, &c, 4); blobLen = 8;
     memcpy(blob + 8, legacy, sizeof legacy); blobLen += sizeof legacy;
