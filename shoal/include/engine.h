@@ -103,7 +103,6 @@ private:
   double hostLoopStart = 0.0, hostLoopEnd = 0.0, hostGridBeats = 1.0;
 
   bool  anySolo   = false;
-  int   amount    = 100;      // Blend: % of each hit's velocity (50 on)
   int   seqLength = 32;
   int   drift[LANES]{};
   int   cycle[LANES]{};

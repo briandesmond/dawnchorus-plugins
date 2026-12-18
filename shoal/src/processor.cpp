@@ -81,9 +81,6 @@ bool params_get_info(const clap_plugin*, uint32_t index, clap_param_info_t* info
   // put and old projects load, but hidden, because it no longer does anything.
   if (index == globalId(Global::REALIGN))
     info->flags = CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_STEPPED;
-  // Bypass is the host's bypass too: a host with its own bypass button drives
-  // this one, so what you play passes through either way.
-  if (index == globalId(Global::BYPASS)) info->flags |= CLAP_PARAM_IS_BYPASS;
   // Randomize's walk: saved with the project, written only by the page.
   if (index == globalId(Global::RAND_SEED) || index == globalId(Global::RAND_COUNT) ||
       index == globalId(Global::RAND_INCLUDE))

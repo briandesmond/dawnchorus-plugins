@@ -14,7 +14,7 @@ const P = {
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
   RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
-  SPREAD_DIR:34, BYPASS:35, BLEND:36
+  SPREAD_DIR:34, BLEND:35
 };
 const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
@@ -52,8 +52,8 @@ const PARAMS = [
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
   {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true},
-  {id:35,name:"Bypass",         def:0,    min:0, max:1,        step:true},
-  {id:36,name:"Blend",          def:0,    min:0, max:1,        step:true}
+  // Blend: hidden experiment (types.h), no control on the page.
+  {id:35,name:"Blend",          def:0,    min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -243,8 +243,6 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  // Blend (2026-12-18): Swell's notes at half their velocity, as it plays them.
-  const amount = state[P.BLEND] > .5 ? 50 : 100;
   const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
@@ -331,8 +329,8 @@ function buildSequence(){
     const ti = s + phase;
     ev.push({
       step:s, tone, jump, voice, slot:0, slots:1,
-      vel:    Math.max(1, Math.min(127, (baseVel +
-                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0)) * amount / 100)),
+      vel:    Math.max(1, Math.min(127, baseVel +
+                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
       lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
       // The engine's draw for Random Length, -1..1, and the amount; the
       // renderer quantises them exactly as Arpeggiator::stepSequencer does.
@@ -1604,12 +1602,6 @@ const RAND_DIMS = [
    leave it unchanged. */
 const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
-/* Mix (experiment, 2026-12-18): Blend and Bypass, before the dice. Shared
-   with Shoal (seabed core.js). */
-Seabed.mixControls(document.getElementById("dice"),
-  { state, PARAMS, setValue, gesture, onChange, send: m => Swell.send(m) },
-  { bypass: P.BYPASS, blend: P.BLEND });
-
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },

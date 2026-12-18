@@ -101,16 +101,14 @@ enum class ParamID : uint32_t {
   // plays as it did.
   SPREAD_DIR = 34,
 
-  // Mix (experiment, Brian 2026-12-18). Bypass: Swell plays nothing of its
-  // own and passes the held chord through, as a bypassed MIDI effect does
-  // (flagged CLAP_PARAM_IS_BYPASS, so hosts can use it as their own bypass).
-  // Blend: Off / On (Brian, 2026-12-18; an Amount knob first, which "only
-  // really sounds good at 50%"). On, Swell's notes play at half their
-  // velocity and the held chord passes through at half of its own. Settings,
-  // not part of the sequence: never in presets, Copy Sequence or Randomize.
-  BYPASS = 35, BLEND = 36,
+  // Blend (experiment, Brian 2026-12-18, shelved the same day): On, Swell's
+  // notes play at half their velocity and the held chord passes through at
+  // half of its own. Kept in code for later, hidden from hosts and the UI
+  // (plugin.cpp getParamInfo). Not part of the sequence: never in presets,
+  // Copy Sequence or Randomize.
+  BLEND = 35,
 
-  PARAM_COUNT = 37
+  PARAM_COUNT = 36
 };
 
 

@@ -1,11 +1,10 @@
-// Bypass pass-through, shared by every product (mix experiment, Brian
-// 2026-12-18).
+// Input pass-through, for any product (mix experiment, Brian 2026-12-18; used
+// today only by Swell's hidden Blend, kept for later).
 //
-// A bypassed MIDI effect should sound like it isn't there: the notes you play
-// reach the instrument as you played them. NoteThru keeps what is held at the
-// input whether or not the plugin is bypassed, so switching Bypass on mid-chord
-// sends the keys already down, and switching it off releases every key it
-// passed on before the plugin's own notes take over.
+// Passes the notes you play on to the instrument as you played them. NoteThru
+// keeps what is held at the input whether or not it is passing, so switching
+// it on mid-chord sends the keys already down, and switching it off releases
+// every key it passed on.
 //
 // Audio-thread safe: fixed arrays plus one vector reserved up front, filled
 // only up to its capacity.
@@ -65,15 +64,15 @@ public:
   // time) what passes on, and forgets this block's input. Returns true when it
   // emitted anything (the caller re-sorts its list by time).
   template <class Emit>
-  bool flush(bool bypassed, Emit&& emit) {
+  bool flush(bool passing, Emit&& emit) {
     bool any = false;
-    if (bypassed && !active) {
+    if (passing && !active) {
       active = true;
       for (int k = 0; k < 128; k++)
         if (held[k] && !sent[k]) {
           sent[k] = true; emit(static_cast<uint8_t>(k), vel_[k], true, 0); any = true;
         }
-    } else if (!bypassed && active) {
+    } else if (!passing && active) {
       active = false;
       for (int k = 0; k < 128; k++)
         if (sent[k]) {

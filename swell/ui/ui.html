@@ -336,20 +336,6 @@
   .hfield .cval{cursor:ns-resize;min-width:30px;text-align:right}
   .hfield .cval:focus-visible{outline:1px solid var(--ink-dim);outline-offset:2px}
   #s-feel{display:flex;align-items:center}
-  /* The mix (experiment, 2026-12-18): Amount, then Bypass, before the dice.
-     Bypassed, everything below the header dims, as a voice switched off. */
-  /* Blend: a switch with its name on it, sized like the Rate buttons. */
-  .mixtog{font:inherit;font-size:var(--label);letter-spacing:inherit;
-    text-transform:uppercase;line-height:1;padding:3px 6px;cursor:pointer;
-    background:none;border:1px solid var(--line);border-radius:var(--radius-part);
-    color:var(--ink-dim-text)}
-  .mixtog:hover{color:var(--ink);border-color:var(--ink-faint)}
-  .mixtog[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
-  .mixtog[aria-pressed="true"]:hover{border-color:var(--ink-dim)}
-  #hdr #bypass{width:13px;height:13px}
-  #bypass[aria-pressed="true"]{color:var(--ink-dim)}
-  #bypass[aria-pressed="true"]:hover{color:var(--ink);filter:none}
-  #plugin.bypassed > .panel{opacity:.45}
 
   /* ---------- settings menu ----------
      The gear opens a native macOS menu (Seabed.popupMenu, menu_mac.h), so
@@ -1903,50 +1889,6 @@ const Seabed = (() => {
     });
   }
 
-  /* The mix controls in the header, beside the dice (experiment, Brian
-     2026-12-18), the same in every product: Blend, a switch that plays the
-     notes you hold along with the plugin's, each at half velocity (an Amount
-     knob first, which "only really sounds good at 50%"), then a power button
-     that is lit while the plugin plays and dark while it is bypassed.
-     Bypassed, the panels dim (#plugin.bypassed, core.css). Both open the
-     host's menu on a right-click, like every control.
-       before  the element they go in front of (the dice)
-       p       { state, PARAMS, setValue, gesture, onChange, send }
-       ids     { bypass, blend }
-       label   the switch's name */
-  function mixControls(before, p, ids, label){
-    const host = before.parentNode;
-    const sw = document.createElement("button");
-    sw.type = "button"; sw.className = "mixtog"; sw.id = "blend";
-    sw.textContent = label || "Blend";
-    sw.title = (label || "Blend") + ": the notes you play, along with the plugin's, each at half velocity";
-    const pw = document.createElement("button");
-    pw.type = "button"; pw.className = "power"; pw.id = "bypass";
-    pw.setAttribute("aria-label", "Bypass");
-    pw.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-      + 'stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5"/>'
-      + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
-    host.insertBefore(sw, before);
-    host.insertBefore(pw, before);
-
-    const B = ids.bypass, L = ids.blend;
-    sw.addEventListener("click", () => p.gesture(L, () => p.setValue(L, p.state[L] > .5 ? 0 : 1)));
-    const on = v => sw.setAttribute("aria-pressed", v > .5 ? "true" : "false");
-    on(p.state[L]); p.onChange(L, on);
-
-    pw.addEventListener("click", () => p.gesture(B, () => p.setValue(B, p.state[B] > .5 ? 0 : 1)));
-    const lit = v => {
-      const playing = !(v > .5);
-      pw.setAttribute("aria-pressed", playing ? "true" : "false");
-      pw.title = playing ? "Bypass (playing)" : "Bypass (bypassed)";
-      const root = document.getElementById("plugin");
-      if (root) root.classList.toggle("bypassed", !playing);
-    };
-    lit(p.state[B]); p.onChange(B, lit);
-    hostMenu(sw, L, p.send);
-    hostMenu(pw, B, p.send);
-  }
-
   /* Our own native menu on a right-click (or Control-click) of a plain area,
      opened where the pointer is: Shoal's lanes (Brian, 2026-12-17). Same
      entries as settingsMenu; `sections(e)` builds them for that click. Opens
@@ -1993,7 +1935,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, mixControls, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });
@@ -2069,7 +2011,7 @@ const P = {
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
   RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
-  SPREAD_DIR:34, BYPASS:35, BLEND:36
+  SPREAD_DIR:34, BLEND:35
 };
 const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
@@ -2107,8 +2049,8 @@ const PARAMS = [
   {id:32,name:"Randomize Count",  def:0,  min:0, max:1048575,  step:true},
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
   {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true},
-  {id:35,name:"Bypass",         def:0,    min:0, max:1,        step:true},
-  {id:36,name:"Blend",          def:0,    min:0, max:1,        step:true}
+  // Blend: hidden experiment (types.h), no control on the page.
+  {id:35,name:"Blend",          def:0,    min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -2298,8 +2240,6 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  // Blend (2026-12-18): Swell's notes at half their velocity, as it plays them.
-  const amount = state[P.BLEND] > .5 ? 50 : 100;
   const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
@@ -2386,8 +2326,8 @@ function buildSequence(){
     const ti = s + phase;
     ev.push({
       step:s, tone, jump, voice, slot:0, slots:1,
-      vel:    Math.max(1, Math.min(127, (baseVel +
-                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0)) * amount / 100)),
+      vel:    Math.max(1, Math.min(127, baseVel +
+                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
       lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
       // The engine's draw for Random Length, -1..1, and the amount; the
       // renderer quantises them exactly as Arpeggiator::stepSequencer does.
@@ -3659,12 +3599,6 @@ const RAND_DIMS = [
    leave it unchanged. */
 const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
-/* Mix (experiment, 2026-12-18): Blend and Bypass, before the dice. Shared
-   with Shoal (seabed core.js). */
-Seabed.mixControls(document.getElementById("dice"),
-  { state, PARAMS, setValue, gesture, onChange, send: m => Swell.send(m) },
-  { bypass: P.BYPASS, blend: P.BLEND });
-
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },

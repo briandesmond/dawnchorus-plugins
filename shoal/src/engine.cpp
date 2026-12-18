@@ -64,8 +64,6 @@ void Engine::readParams(const double* v) {
   lengthChanged = (newLength != seqLength);
   seqLength = newLength;
 
-  amount = iv(globalId(Global::BLEND)) ? 50 : 100;   // Blend: half velocity
-
   anySolo = false;
   for (int L = 0; L < LANES; L++)
     if (iv(laneParamId(L, LaneParam::SOLO)) != 0) { anySolo = true; break; }
@@ -245,11 +243,7 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
     vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
   }
   h.hit = true; h.pos = pos; h.hard = hard; h.ghost = ghost; h.flam = flam;
-  // Blend (Brian, 2026-12-18): every hit at this share of its velocity, last
-  // of all; what you play comes through at the other half (plugin.cpp).
-  vel = std::clamp(vel, 1, 127);
-  if (amount < 100) vel = std::max(1, static_cast<int>(std::lround(vel * amount / 100.0)));
-  h.split = split; h.vel = vel; h.late = late;
+  h.split = split; h.vel = std::clamp(vel, 1, 127); h.late = late;
   return h;
 }
 

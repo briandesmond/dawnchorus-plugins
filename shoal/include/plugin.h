@@ -9,7 +9,6 @@
 #include <vector>
 #include <string>
 #include <clap/clap.h>
-#include "seabed/notethru.h"
 
 namespace Shoal {
 
@@ -176,10 +175,6 @@ private:
   // Only to notice the transport stopping, so sounding notes get closed. The
   // pattern's position comes from the timeline, never from this.
   bool wasPlaying = false;
-  // Bypass (mix experiment, Brian 2026-12-18): the notes you play, passed on
-  // while Shoal plays nothing of its own. Audio thread only.
-  seabed::NoteThru thru;
-  bool wasBypassed = false;
 };
 
 } // namespace Shoal

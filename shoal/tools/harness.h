@@ -10,10 +10,9 @@
 
 /* Shoal's parameter layout, mirroring src/parameters.cpp: four globals, then
    fifteen per lane. Arithmetic rather than 124 hand-written names. */
-enum { HZ_GLOBAL_COUNT = 10, HZ_LANE_PARAMS = 17, HZ_LANES = 8 };
+enum { HZ_GLOBAL_COUNT = 8, HZ_LANE_PARAMS = 17, HZ_LANES = 8 };
 enum {
-  HZ_G_RATE = 0, HZ_G_DIVISION, HZ_G_LENGTH, HZ_G_REALIGN, HZ_G_APPEARANCE,
-  HZ_G_BYPASS = 8, HZ_G_BLEND = 9
+  HZ_G_RATE = 0, HZ_G_DIVISION, HZ_G_LENGTH, HZ_G_REALIGN, HZ_G_APPEARANCE
 };
 enum {
   HZ_L_MUTE = 0, HZ_L_SOLO, HZ_L_NOTE, HZ_L_HITS, HZ_L_MUTES, HZ_L_ROTATE,

@@ -107,9 +107,8 @@ void ParameterManager::initializeParams() {
   // one on the first press. Include is a bit per panel, all on by default.
   set(ParamID::RAND_SEED,             "random.seed",          "Randomize Seed",    "Randomize", 0.0, 0.0, 16777215.0, true);
   set(ParamID::RAND_COUNT,            "random.count",         "Randomize Count",   "Randomize", 0.0, 0.0,  1048575.0, true);
-  // Mix (types.h). Neutral defaults, so a project saved without them plays
+  // Blend (types.h, hidden experiment). Off by default, so a project saved without it plays
   // as it did.
-  set(ParamID::BYPASS,                "mix.bypass",           "Bypass",        "Mix",     0.0,   0.0,   1.0, true);
   set(ParamID::BLEND,                 "mix.blend",            "Blend",         "Mix",     0.0,   0.0,   1.0, true);
   set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17), off by default
 }
@@ -224,9 +223,6 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
       return;
     case ParamID::SPREAD_DIR:
       snprintf(out, outSize, "%s", SPREAD_DIR_NAMES[value > 0.5 ? 1 : 0]);
-      return;
-    case ParamID::BYPASS:
-      snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
     case ParamID::BLEND:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");

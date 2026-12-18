@@ -12,8 +12,8 @@ the code.
 ## Words
 
 - **Sequence**: the whole musical state, everything a preset carries. Not the
-  settings (Playback, MTS-ESP, Interface Size, the mix; in Shoal the lane
-  notes, the MIDI Preset menu and Solo). The dice menu's Copy Sequence and Paste Sequence
+  settings (Playback, MTS-ESP, Interface Size; in Shoal the lane notes, the
+  MIDI Preset menu and Solo). The dice menu's Copy Sequence and Paste Sequence
   move one as text.
 - **Preset**: a saved sequence, a file or a factory one. Shoal's MIDI Preset
   menu keeps its name: it is a preset of lane notes.
@@ -30,11 +30,6 @@ the code.
   the three wave voices together.
 - **Anchor**, **Wave**: the choice each Swell voice makes from its bank of 48.
   The controls are named Anchor and Wave.
-- **Mix** (experiment, 2026-12-18): Bypass and Blend, in the header beside
-  the dice, and their group and remote page in the host. **Bypass** plays
-  nothing of the plugin's own and passes the notes you play through.
-  **Blend** (name not final) plays the notes you play along with the
-  plugin's, each at half velocity.
 
 ## Retired words
 

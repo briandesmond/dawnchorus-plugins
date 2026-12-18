@@ -274,8 +274,8 @@ private:
   // thing that turns into an occasional dropout under load.
   std::vector<Note> scratchNotes;
 
-  // Bypass passes the held chord through (Brian, 2026-12-18, experiment):
-  // the keys really held, not the engine's latched chord. Audio thread only.
+  // Blend (hidden experiment, types.h) passes the held chord through: the
+  // keys really held, not the engine's latched chord. Audio thread only.
   seabed::NoteThru thru;
   void passThru(std::vector<Note>& out);
 

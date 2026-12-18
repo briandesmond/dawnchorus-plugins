@@ -959,50 +959,6 @@ const Seabed = (() => {
     });
   }
 
-  /* The mix controls in the header, beside the dice (experiment, Brian
-     2026-12-18), the same in every product: Blend, a switch that plays the
-     notes you hold along with the plugin's, each at half velocity (an Amount
-     knob first, which "only really sounds good at 50%"), then a power button
-     that is lit while the plugin plays and dark while it is bypassed.
-     Bypassed, the panels dim (#plugin.bypassed, core.css). Both open the
-     host's menu on a right-click, like every control.
-       before  the element they go in front of (the dice)
-       p       { state, PARAMS, setValue, gesture, onChange, send }
-       ids     { bypass, blend }
-       label   the switch's name */
-  function mixControls(before, p, ids, label){
-    const host = before.parentNode;
-    const sw = document.createElement("button");
-    sw.type = "button"; sw.className = "mixtog"; sw.id = "blend";
-    sw.textContent = label || "Blend";
-    sw.title = (label || "Blend") + ": the notes you play, along with the plugin's, each at half velocity";
-    const pw = document.createElement("button");
-    pw.type = "button"; pw.className = "power"; pw.id = "bypass";
-    pw.setAttribute("aria-label", "Bypass");
-    pw.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-      + 'stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5"/>'
-      + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
-    host.insertBefore(sw, before);
-    host.insertBefore(pw, before);
-
-    const B = ids.bypass, L = ids.blend;
-    sw.addEventListener("click", () => p.gesture(L, () => p.setValue(L, p.state[L] > .5 ? 0 : 1)));
-    const on = v => sw.setAttribute("aria-pressed", v > .5 ? "true" : "false");
-    on(p.state[L]); p.onChange(L, on);
-
-    pw.addEventListener("click", () => p.gesture(B, () => p.setValue(B, p.state[B] > .5 ? 0 : 1)));
-    const lit = v => {
-      const playing = !(v > .5);
-      pw.setAttribute("aria-pressed", playing ? "true" : "false");
-      pw.title = playing ? "Bypass (playing)" : "Bypass (bypassed)";
-      const root = document.getElementById("plugin");
-      if (root) root.classList.toggle("bypassed", !playing);
-    };
-    lit(p.state[B]); p.onChange(B, lit);
-    hostMenu(sw, L, p.send);
-    hostMenu(pw, B, p.send);
-  }
-
   /* Our own native menu on a right-click (or Control-click) of a plain area,
      opened where the pointer is: Shoal's lanes (Brian, 2026-12-17). Same
      entries as settingsMenu; `sections(e)` builds them for that click. Opens
@@ -1049,7 +1005,7 @@ const Seabed = (() => {
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
            nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
-           hostMenu, mixControls, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
+           hostMenu, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,
            RULER_EVERY, rulerLabel });

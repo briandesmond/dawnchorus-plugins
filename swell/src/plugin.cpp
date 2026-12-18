@@ -2,13 +2,13 @@
 #include <cstdlib>
 #include <random>
 #include "plugin.h"
+#include "seabed/rtsort.h"
+#include "seabed/notethru.h"
 #include "seabed/window.h"
 #include "presets.h"
 #include "dlog.h"
 #include "seabed/numtext.h"
 #include "seabed/sequencetext.h"
-#include "seabed/rtsort.h"
-#include "seabed/notethru.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -18,11 +18,11 @@ namespace Arpeggio {
 
 SwellPlugin::SwellPlugin(const clap_host* h)
   : host(h), arpeggiator(44100.0), sampleRate(44100.0), maxFrameCount(0) {
+  thru.reserve(256);
   memset(&plugin_info, 0, sizeof(plugin_info));
   // process() fills this every block; growing it there would allocate on the
   // audio thread. Far more than a block of a duophonic generator ever holds.
   scratchNotes.reserve(256);
-  thru.reserve(256);
 
   for (int i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
     const auto& info = ParameterManager::getInfo(static_cast<uint32_t>(i));
@@ -445,11 +445,10 @@ bool SwellPlugin::getParamInfo(uint32_t paramIndex, clap_param_info* info) const
   // out (Sync on, Retrigger off) and jumps the pattern's phase mid-bar.
   // MTS-ESP is a setup choice for the synth after Swell. All three still save
   // with the project and still work.
-  // Bypass is the host's bypass too: a host that has its own bypass button
-  // drives this one, so the chord passes through either way.
-  if (static_cast<ParamID>(paramIndex) == ParamID::BYPASS)
-    info->flags |= CLAP_PARAM_IS_BYPASS;
+  // Blend too (2026-12-18): an experiment Brian shelved the same day; the
+  // code stays for later (types.h).
   if (static_cast<ParamID>(paramIndex) == ParamID::SEED ||
+      static_cast<ParamID>(paramIndex) == ParamID::BLEND ||
       static_cast<ParamID>(paramIndex) == ParamID::RETRIG ||
       static_cast<ParamID>(paramIndex) == ParamID::SYNC_TO_SONG ||
       static_cast<ParamID>(paramIndex) == ParamID::MTS_ENABLE ||
@@ -577,23 +576,18 @@ void SwellPlugin::syncAllParameters() {
   const auto movementBaseOctave = static_cast<int8_t>(
       std::lround(p(ParamID::WAVE_OCTAVE)));
 
-  // Bypass silences both voices the way their own On switches do (so what is
-  // sounding is released), and the held chord is passed through instead
-  // (passThru, below).
-  // Amount at 0 is all dry: Swell's own voices stop the same way.
-  const bool bypassed = p(ParamID::BYPASS) > 0.5;
-  // Blend (Brian, 2026-12-18: Amount "only really sounds good at 50%"): on,
-  // Swell's notes play at half their velocity and the held chord at half of
-  // its own (passThru).
+  // Blend (hidden experiment, types.h): on, Swell's notes play at half their
+  // velocity and the held chord at half of its own (passThru).
   arpeggiator.setMixAmount(p(ParamID::BLEND) > 0.5 ? 50 : 100);
+
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
-    p(ParamID::ANCHOR_ON) > 0.5 && !bypassed,
+    p(ParamID::ANCHOR_ON) > 0.5,
     noteLength, velocity, 0);
 
   arpeggiator.updateMovementParams(
     static_cast<int>(p(ParamID::MOVEMENT_SHAPE) + 0.5),
-    p(ParamID::MOVEMENT_ON) > 0.5 && !bypassed,
+    p(ParamID::MOVEMENT_ON) > 0.5,
     static_cast<float>(p(ParamID::MOVEMENT_STEPS)),
     static_cast<float>(p(ParamID::MUTES)),
     noteLength, velocity, movementBaseOctave,
@@ -679,8 +673,8 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
 
 void SwellPlugin::processInputNotes(const clap_input_events* events) {
   const uint32_t size = events->size(events);
-  // What came in, for Bypass to pass on (passThru). Kept whether or not Swell
-  // is bypassed, so switching Bypass on mid-chord knows what is held.
+  // What came in, for Blend to pass on (passThru). Kept whether or not Blend
+  // is on, so switching it on mid-chord knows what is held.
   auto heard = [&](uint8_t key, uint8_t vel, bool on, uint32_t time) {
     thru.heard(key, vel, on, time);
   };
@@ -786,37 +780,28 @@ void SwellPlugin::handleParamEvents(const clap_input_events* events) {
 namespace {
 struct RemotePage { const char* section; const char* name; clap_id ids[8]; };
 constexpr clap_id NONE = CLAP_INVALID_ID;
-// Laid out 2026-12-16 (Brian took the proposal as written), reworked
-// 2026-12-18 for the mix experiment (Brian, 2026-12-17): Mix gets its own
-// page, Main became Clock, Jump Direction sits with Octaves. Notes was full,
-// so Steps and Range got a page of their own. Rules: two rows of four,
-// because controllers and Bitwig show eight as 2 x 4; pages follow the
-// editor; every automatable control is on a page (clapext checks it); empty
-// slots stay empty.
+// Laid out 2026-12-16 (Brian took the proposal as written). Rules: page 1 is
+// Main in both plugins, top row for the mix controls (empty until those are
+// built), bottom row for the clock; two rows of four, because controllers
+// and Bitwig show eight as 2 x 4; pages follow the editor; every automatable
+// control is on a page (clapext checks it); empty slots stay empty.
 const RemotePage REMOTE_PAGES[] = {
-  { "Swell", "Mix",
-    { (clap_id)ParamID::BYPASS, (clap_id)ParamID::BLEND, NONE, NONE,
-      NONE, NONE, NONE, NONE } },
-  { "Swell", "Clock",
-    { (clap_id)ParamID::RATE, (clap_id)ParamID::DIVISION,
-      (clap_id)ParamID::STEPS, NONE,
-      NONE, NONE, NONE, NONE } },
+  { "Swell", "Main",
+    { NONE, NONE, NONE, NONE,
+      (clap_id)ParamID::RATE,       (clap_id)ParamID::DIVISION,
+      (clap_id)ParamID::STEPS,      (clap_id)ParamID::SPREAD_DIR } },
   // The two voices in columns: power, pattern, then each voice's Shift below.
   { "Swell", "Voices",
     { (clap_id)ParamID::ANCHOR_ON,      (clap_id)ParamID::MOVEMENT_ON,
       (clap_id)ParamID::ANCHOR_PATTERN, (clap_id)ParamID::MOVEMENT_SHAPE,
       (clap_id)ParamID::SHIFT_ANCHOR,   (clap_id)ParamID::SHIFT_HIGH,
       (clap_id)ParamID::SHIFT_MID,      (clap_id)ParamID::SHIFT_LOW } },
-  // Steps on top, Range below with Jump Direction beside Octaves.
-  { "Swell", "Steps & Range",
-    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES, NONE, NONE,
-      (clap_id)ParamID::SPREAD, (clap_id)ParamID::RAND_OCTAVE,
-      (clap_id)ParamID::SPREAD_DIR, NONE } },
+  // Steps and Range on top, the Notes panel below.
   { "Swell", "Notes",
-    { (clap_id)ParamID::VELOCITY,    (clap_id)ParamID::RAND_VELOCITY,
-      NONE, NONE,
-      (clap_id)ParamID::NOTE_LENGTH, (clap_id)ParamID::RAND_LENGTH,
-      NONE, NONE } },
+    { (clap_id)ParamID::MOVEMENT_STEPS, (clap_id)ParamID::MUTES,
+      (clap_id)ParamID::SPREAD,         (clap_id)ParamID::RAND_OCTAVE,
+      (clap_id)ParamID::VELOCITY,       (clap_id)ParamID::RAND_VELOCITY,
+      (clap_id)ParamID::NOTE_LENGTH,    (clap_id)ParamID::RAND_LENGTH } },
   // Timing: Motion and Feel (Brian, 2026-12-17: not a panel name).
   { "Swell", "Timing",
     { (clap_id)ParamID::WAVE_DRIFT, (clap_id)ParamID::WAVE_CYCLE,
@@ -1008,20 +993,15 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
   }
 }
 
-// Bypass: the chord you hold, passed on as it was played. Switching Bypass
-// on sends the keys already held (after Swell's own notes let go, at the same
-// sample); switching it off releases every key passed on, and Swell takes
-// over again. Merged into this block's notes in time order, Swell's first on
-// a tie, so a note-off of Swell's never lands after a pass-through note-on of
-// the same key.
+// Blend (hidden experiment, types.h): the chord you hold comes through too,
+// at half its velocity, with Swell's notes at half of theirs. Switching it on
+// sends the keys already held; switching it off releases every key passed on.
+// Merged into this block's notes in time order, Swell's first on a tie, so a
+// note-off of Swell's never lands after a pass-through note-on of the same key.
 void SwellPlugin::passThru(std::vector<Note>& out) {
-  const bool bypassed = paramValues[static_cast<size_t>(ParamID::BYPASS)] > 0.5;
-  // Blend: the chord you hold comes through too, at half its velocity, with
-  // Swell's notes at half of theirs. Bypassed, the chord is all of it.
   const bool blend = paramValues[static_cast<size_t>(ParamID::BLEND)] > 0.5;
-  const double dryShare = bypassed ? 1.0 : 0.5;
-  if (thru.flush(bypassed || blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
-        const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
+  if (thru.flush(blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+        const int v = on ? std::clamp(static_cast<int>(std::lround(vel * 0.5)), 1, 127) : 0;
         out.emplace_back(key, static_cast<uint8_t>(v), -1, 0, at, on);
       }))
     seabed::insertionSortStable(out.begin(), out.end(),

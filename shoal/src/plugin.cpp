@@ -39,7 +39,6 @@ bool ShoalPlugin::init() {
     }
   }
   notes.reserve(1024);          // the audio thread must never allocate
-  thru.reserve(256);
   // Before the host trusts anything it remembers about us. This sat after the
   // return, so it never ran.
   notifyHostParamInfo();
@@ -207,8 +206,6 @@ void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
   for (uint32_t i = 0; i < n; i++) {
     const clap_event_header_t* h = in->get(in, i);
     if (!h || h->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
-    // Shoal ignores what you play, except to pass it on under Bypass.
-    if (thru.take(h)) continue;
     if (h->type == CLAP_EVENT_PARAM_VALUE) {
       const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
       const uint32_t ix = indexOf(e->param_id);
@@ -275,12 +272,7 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   notes.clear();
-  // Bypass: Shoal stops (what sounds is closed once), and the notes you play
-  // pass straight through, below.
-  const bool bypassed = modulated[globalId(Global::BYPASS)] > 0.5;
-  if (bypassed) {
-    if (!wasBypassed) engine.allNotesOff(notes);
-  } else if (playing) {
+  if (playing) {
     // The sequence belongs to the HOST'S TIMELINE, not to the transport button.
     //
     // Every step index is a pure function of the song position, so: pausing and
@@ -305,17 +297,6 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
     engine.allNotesOff(notes);
     wasPlaying = false;
   }
-
-  wasBypassed = bypassed;
-  // Blend (Brian, 2026-12-18): what you play passes through at half its
-  // velocity, with Shoal's hits at half of theirs (Engine::hitAt).
-  const bool blend = modulated[globalId(Global::BLEND)] > 0.5;
-  const double dryShare = bypassed ? 1.0 : 0.5;
-  thru.flush(bypassed || blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
-    const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
-    if (notes.size() < notes.capacity())
-      notes.push_back(Note{ key, static_cast<uint8_t>(v), -1, 0, at, on });
-  });
 
   // The engine fills `notes` lane by lane, so a later lane's early note lands
   // after an earlier lane's late one. CLAP requires the output list sorted by
@@ -362,10 +343,7 @@ bool ShoalPlugin::stateSave(const clap_ostream* s, bool forPreset) const {
   std::string text = "Shoal State 2\n";
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
     const auto& info = ParameterManager::getInfo(i);
-    // The mix is a setting, like Appearance: a preset carries it neutral.
-    const bool setting = i == appearance || i == globalId(Global::BYPASS) ||
-                         i == globalId(Global::BLEND);
-    const double v = (forPreset && setting) ? info.defaultValue : paramValue(i);
+    const double v = (forPreset && i == appearance) ? info.defaultValue : paramValue(i);
     text += info.id;
     text += ' ';
     text += seabed::formatNumber(v);
@@ -504,14 +482,14 @@ bool ShoalPlugin::voiceInfoGet(clap_voice_info_t* info) const {
 // page is the lane -- what it plays, how dense, where it sits, how hard --
 // rather than eight controls that merely happen to be adjacent in the list.
 // Laid out 2026-12-16 (Brian took the proposal as written), same rules as
-// Swell: two rows of four; every automatable control is on a page. Mix and
-// Clock first (2026-12-18, mix experiment: Main became Clock, the mix got its
-// own page). Then two pages across the lanes, one knob per lane (eight lanes,
-// eight knobs): Hits, the kit's density, and Mutes, to drop drums in and out.
-// Then two pages a lane: the controls that change the pattern most, then the
-// rest. Order: Mix, Clock, Hits, Mutes, Lane 1, Lane 1 More, Lane 2, ...
+// Swell: page 1 is Main (mix row on top, empty until built; clock below);
+// two rows of four; every automatable control is on a page. Then two pages
+// across the lanes, one knob per lane (eight lanes, eight knobs): Mutes, to
+// drop drums in and out, and Hits, the kit's density. Then two pages a lane:
+// the controls that change the pattern most, then the rest.
+// Order: Main, Mutes, Hits, Lane 1, Lane 1 More, Lane 2, ...
 namespace {
-constexpr uint32_t SHOAL_FIXED_PAGES = 4;
+constexpr uint32_t SHOAL_FIXED_PAGES = 3;
 const LaneParam LANE_PAGE[2][CLAP_REMOTE_CONTROLS_COUNT] = {
   { LaneParam::HITS, LaneParam::MUTES, LaneParam::ROTATE, LaneParam::SPEED,
     LaneParam::VELOCITY, LaneParam::ACCENT, LaneParam::GHOSTS, LaneParam::REPEATS },
@@ -532,24 +510,17 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
 
   if (index == 0) {
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", "Mix");
-    page->param_ids[0] = stableId(globalId(Global::BYPASS));
-    page->param_ids[1] = stableId(globalId(Global::BLEND));
-    return true;
-  }
-  if (index == 1) {
-    snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", "Clock");
-    page->param_ids[0] = stableId(globalId(Global::RATE));
-    page->param_ids[1] = stableId(globalId(Global::DIVISION));
-    page->param_ids[2] = stableId(globalId(Global::LENGTH));
+    snprintf(page->page_name, sizeof page->page_name, "%s", "Main");
+    page->param_ids[4] = stableId(globalId(Global::RATE));
+    page->param_ids[5] = stableId(globalId(Global::DIVISION));
+    page->param_ids[6] = stableId(globalId(Global::LENGTH));
     return true;
   }
   if (index < SHOAL_FIXED_PAGES) {
     // Hits before Mutes (Brian, 2026-12-17), as on every lane page.
-    const LaneParam lp = index == 2 ? LaneParam::HITS : LaneParam::MUTE;
+    const LaneParam lp = index == 1 ? LaneParam::HITS : LaneParam::MUTE;
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
-    snprintf(page->page_name, sizeof page->page_name, "%s", index == 2 ? "Hits" : "Mutes");
+    snprintf(page->page_name, sizeof page->page_name, "%s", index == 1 ? "Hits" : "Mutes");
     for (int lane = 0; lane < LANES && lane < (int)CLAP_REMOTE_CONTROLS_COUNT; lane++)
       page->param_ids[lane] = stableId(laneParamId(lane, lp));
     return true;
@@ -579,8 +550,6 @@ bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextT
 
 bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
   // stateLoad already keeps your Appearance, for a project and a preset alike.
-  const double mixBefore[2] = { paramValue(globalId(Global::BYPASS)),
-                                paramValue(globalId(Global::BLEND)) };
   if (!stateLoad(stream)) return false;
   // A copy, or a preset saved from another Shoal, would otherwise walk the
   // same Randomize path as the one it came from. Clearing the seed makes the
@@ -589,11 +558,6 @@ bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
       contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
     Values next = currentValues();
     next[globalId(Global::RAND_SEED)]  = 0.0;
-    // A preset leaves your mix as it was.
-    if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
-      next[globalId(Global::BYPASS)] = mixBefore[0];
-      next[globalId(Global::BLEND)] = mixBefore[1];
-    }
     next[globalId(Global::RAND_COUNT)] = 0.0;
     applyFromMain(next);
     notifyHostParamValues();

@@ -1,10 +1,9 @@
-/* Mix: Bypass and Blend (experiment, Brian 2026-12-18).
+/* Blend (experiment, Brian 2026-12-18; shelved the same day, kept in code
+ * and hidden from hosts and the UI).
  *
  * Blend plays the held chord along with Swell: every note Swell would play,
  * unchanged, at half its velocity, and the chord passed through at half of
  * its own. It began as an Amount knob, which "only really sounds good at 50%".
- *
- * Bypass stops Swell's own notes and hands the held chord straight through.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -90,47 +89,6 @@ int main(int argc, char** argv){
     int open = 0;
     for (int k = 0; k < 128; k++) if (keyOpen(k) > 0) open++;
     hz_checkf(open == 0, "Blend off again and let go, nothing hangs", "%d keys open", open);
-  }
-
-  /* ---- 5. Bypass passes the held chord through ----------------------------- */
-  {
-    fresh(path);
-    hz_param(HZ_BYPASS, 1.0);
-    hz_note_on(60); hz_note_on(64); hz_note_on(67);
-    hz_run_steps(COLS, R);
-    int ons = hz_count(1), offs = hz_count(0);
-    int right = keyOpen(60) == 1 && keyOpen(64) == 1 && keyOpen(67) == 1;
-    hz_checkf(ons == 3 && offs == 0 && right, "Bypass plays the held chord, nothing else",
-              "%d on, %d off", ons, offs);
-    hz_clear_events();
-    hz_note_off(64);
-    hz_run_steps(2, R);
-    hz_checkf(hz_count(0) == 1 && hz_count(1) == 0 && keyOpen(64) == -1,
-              "a released key is released through Bypass", "%d off, %d on", hz_count(0), hz_count(1));
-  }
-
-  /* ---- 6. switching Bypass mid-play leaves nothing hanging ------------------ */
-  {
-    fresh(path);
-    hz_note_on(60); hz_note_on(64); hz_note_on(67);
-    hz_run_steps(5.5, R);
-    hz_param(HZ_BYPASS, 1.0);
-    hz_run_steps(4, R);
-    int on60 = keyOpen(60), on64 = keyOpen(64), on67 = keyOpen(67), other = 0;
-    for (int k = 0; k < 128; k++) if (k != 60 && k != 64 && k != 67 && keyOpen(k)) other++;
-    hz_checkf(on60 == 1 && on64 == 1 && on67 == 1 && other == 0,
-              "Bypass on closes Swell's notes and opens the chord",
-              "60:%d 64:%d 67:%d, %d other keys open", on60, on64, on67, other);
-    hz_param(HZ_BYPASS, 0.0);
-    hz_run_steps(0.5, R);
-    hz_clear_events();
-    hz_run_steps(8, R);
-    hz_note_off(60); hz_note_off(64); hz_note_off(67);
-    hz_run_steps(8, R);
-    int open = 0;
-    for (int k = 0; k < 128; k++) if (keyOpen(k) > 0) open++;
-    hz_checkf(hz_count(1) > 0 && open == 0, "Bypass off hands back to Swell, nothing hangs",
-              "%d note-ons, %d keys left open", hz_count(1), open);
   }
 
   hz_shutdown();
