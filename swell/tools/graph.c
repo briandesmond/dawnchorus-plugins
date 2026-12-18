@@ -8,6 +8,7 @@
  * draws for the same settings, and requires every step inside the loop to
  * agree, at Steps 32 and 16 (past Steps the graph greys the columns out).
  */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "harness.h"
