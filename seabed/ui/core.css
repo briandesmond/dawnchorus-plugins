@@ -327,7 +327,14 @@
   #s-feel{display:flex;align-items:center}
   /* The mix (experiment, 2026-12-18): Amount, then Bypass, before the dice.
      Bypassed, everything below the header dims, as a voice switched off. */
-  .mixfield .cval{min-width:0}
+  /* Blend: a switch with its name on it, sized like the Rate buttons. */
+  .mixtog{font:inherit;font-size:var(--label);letter-spacing:inherit;
+    text-transform:uppercase;line-height:1;padding:3px 6px;cursor:pointer;
+    background:none;border:1px solid var(--line);border-radius:var(--radius-part);
+    color:var(--ink-dim-text)}
+  .mixtog:hover{color:var(--ink);border-color:var(--ink-faint)}
+  .mixtog[aria-pressed="true"]{background:var(--on-bg);color:var(--ink)}
+  .mixtog[aria-pressed="true"]:hover{border-color:var(--ink-dim)}
   #hdr #bypass{width:13px;height:13px}
   #bypass[aria-pressed="true"]{color:var(--ink-dim)}
   #bypass[aria-pressed="true"]:hover{color:var(--ink);filter:none}

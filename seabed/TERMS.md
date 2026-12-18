@@ -30,12 +30,11 @@ the code.
   the three wave voices together.
 - **Anchor**, **Wave**: the choice each Swell voice makes from its bank of 48.
   The controls are named Anchor and Wave.
-- **Mix** (experiment, 2026-12-18): Bypass and Amount, in the header beside
+- **Mix** (experiment, 2026-12-18): Bypass and Blend, in the header beside
   the dice, and their group and remote page in the host. **Bypass** plays
   nothing of the plugin's own and passes the notes you play through.
-  **Amount** is dry/wet on the whole output: the plugin's notes, unchanged,
-  at Amount% of their velocity, and your own notes passed through at the
-  rest. At 0% you hear only your notes.
+  **Blend** (name not final) plays the notes you play along with the
+  plugin's, each at half velocity.
 
 ## Retired words
 

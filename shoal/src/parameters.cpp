@@ -78,7 +78,7 @@ constexpr ParamInfo GLOBALS[] = {
   { "random.include",  "Randomize Include", "Randomize", 15, 0,       31, true },   // bit 4 Motion (2026-12-17), off by default
   // Mix (parameters.h). Same ids and names as Swell's.
   { "mix.bypass",      "Bypass",  "Mix",   0, 0,   1, true  },
-  { "mix.amount",      "Amount",  "Mix", 100, 0, 100, false },
+  { "mix.blend",       "Blend",   "Mix",   0, 0,   1, true  },
 };
 static_assert(sizeof(GLOBALS)/sizeof(GLOBALS[0]) == GLOBAL_COUNT,
               "GLOBALS must cover every Global");
@@ -159,7 +159,7 @@ void ParameterManager::valueToString(uint32_t id, double v, char* out, size_t n)
   }
   if (id == globalId(Global::LENGTH)) { snprintf(out, n, "%d", iv); return; }
   if (id == globalId(Global::BYPASS)) { snprintf(out, n, "%s", iv ? "On" : "Off"); return; }
-  if (id == globalId(Global::AMOUNT)) { snprintf(out, n, "%d%%", iv); return; }
+  if (id == globalId(Global::BLEND)) { snprintf(out, n, "%s", iv ? "On" : "Off"); return; }
 
   if (id >= GLOBAL_COUNT) {
     const auto p = static_cast<LaneParam>((id - GLOBAL_COUNT) % LANE_PARAMS);
@@ -222,7 +222,7 @@ bool ParameterManager::stringToValue(uint32_t id, const char* str, double& out) 
     static const char* const A[] = { "System", "Light", "Dark" };
     return match(A, 3);
   }
-  if (id == globalId(Global::BYPASS)) {
+  if (id == globalId(Global::BYPASS) || id == globalId(Global::BLEND)) {
     static const char* const B[] = { "Off", "On" };
     if (match(B, 2)) return true;
   }

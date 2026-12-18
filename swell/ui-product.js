@@ -14,7 +14,7 @@ const P = {
   APPEARANCE:24, WAVE_OCTAVE:25, WAVE_ROOT:26,
   SHIFT_HIGH:27, SHIFT_MID:28, SHIFT_LOW:29, SHIFT_ANCHOR:30,
   RAND_SEED:31, RAND_COUNT:32, RAND_INCLUDE:33,
-  SPREAD_DIR:34, BYPASS:35, AMOUNT:36
+  SPREAD_DIR:34, BYPASS:35, BLEND:36
 };
 const PARAMS = [
   {id:0, name:"Anchor",       def:0,   min:0,        max:47,  step:true},
@@ -53,7 +53,7 @@ const PARAMS = [
   {id:33,name:"Randomize Include",def:63, min:0, max:127,       step:true},
   {id:34,name:"Jump Direction", def:0,    min:0, max:1,        step:true},
   {id:35,name:"Bypass",         def:0,    min:0, max:1,        step:true},
-  {id:36,name:"Amount",         def:100,  min:0, max:100,      step:false}
+  {id:36,name:"Blend",          def:0,    min:0, max:1,        step:true}
 ];
 const DRIFT_CYCLES = [0.25, 0.5, 1, 2, 4];   // no 3 loops (Brian, 2026-12-17)
 const CYCLE_LABELS = ["\u00BC", "\u00BD", "1", "2", "3", "4"];
@@ -243,10 +243,9 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  // Mix Amount (2026-12-18): the wet half of a dry/wet blend. Every note at
-  // this share of its velocity; at 0 Swell plays nothing of its own.
-  const amount = Math.round(effective(P.AMOUNT));
-  const anchorOn = effective(P.ANCHOR_ON) > .5 && amount > 0, moveOn = effective(P.MOVEMENT_ON) > .5 && amount > 0;
+  // Blend (2026-12-18): Swell's notes at half their velocity, as it plays them.
+  const amount = state[P.BLEND] > .5 ? 50 : 100;
+  const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
   // with the 32-step span, so the eight land on eight different rotations.
@@ -1605,11 +1604,11 @@ const RAND_DIMS = [
    leave it unchanged. */
 const WAVES_GROUPS = ["Waves", "Steps", "Range", "Motion"], ANCHOR_GROUPS = ["Anchor"];
 const groupIds = gs => RAND_DIMS.filter(d => gs.includes(d.group)).map(d => d.id);
-/* Mix (experiment, 2026-12-18): Amount and Bypass, before the dice. Shared
+/* Mix (experiment, 2026-12-18): Blend and Bypass, before the dice. Shared
    with Shoal (seabed core.js). */
 Seabed.mixControls(document.getElementById("dice"),
   { state, PARAMS, setValue, gesture, onChange, send: m => Swell.send(m) },
-  { bypass: P.BYPASS, amount: P.AMOUNT });
+  { bypass: P.BYPASS, blend: P.BLEND });
 
 const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)

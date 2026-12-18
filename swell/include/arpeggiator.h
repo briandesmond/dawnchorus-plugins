@@ -111,9 +111,8 @@ private:
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
   bool  spreadBothWays = false;   // Spread Direction: false Up, true Up + Down
-  // Mix Amount, the wet half of a dry/wet blend (Brian, 2026-12-18: "dry/wet
-  // on the full thing"): every note Swell plays, at this share of its
-  // velocity. The held chord is the dry half (plugin.cpp passThru).
+  // Blend's half of the velocity (plugin.cpp): every note Swell plays at this
+  // share of its velocity. The held chord is the other half (passThru).
   int   mixAmount = 100;
   int   waveDrift = 0, waveCycle = 3;
   int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high

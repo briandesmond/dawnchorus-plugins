@@ -40,7 +40,7 @@ static std::string engineRow(const int* c) {
   v[laneParamId(0, LaneParam::ACCENT)] = c[2];  v[laneParamId(0, LaneParam::GHOSTS)] = c[3];
   v[laneParamId(0, LaneParam::REPEATS)] = c[4]; v[laneParamId(0, LaneParam::RAND_VELOCITY)] = c[5];
   v[laneParamId(0, LaneParam::FLAM_TIME)] = c[6]; v[laneParamId(0, LaneParam::VELOCITY)] = c[7];
-  v[globalId(Global::AMOUNT)] = c[8];   // Mix Amount
+  v[globalId(Global::BLEND)] = c[8];   // Blend
   const double tempo = 120.0, bpb = tempo / 60.0 * 128 / 48000.0, step = 6000.0;
   const int blocks = (int)std::lround(8.0 / bpb);
   std::vector<std::pair<long, int>> at[32];
@@ -129,7 +129,7 @@ int main() {
     cfg[i] = { pick(0, 32), pick(0, 60), pick(0, 60), pick(0, 60), pick(0, 60),
                pick(0, 100), pick(0, 100), pick(40, 127) };
     if (i < 4) cfg[i][7] = 120;   /* loud lanes: Accent pushes past 127 */
-    cfg[i].push_back(i % 2 ? pick(0, 100) : 100);   /* Mix Amount on half of them */
+    cfg[i].push_back(i % 2);   /* Blend on half of them */
     input += i ? ",[" : "[";
     for (int j = 0; j < 9; j++) { if (j) input += ','; input += std::to_string(cfg[i][j]); }
     input += ']';

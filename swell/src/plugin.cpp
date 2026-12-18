@@ -581,8 +581,11 @@ void SwellPlugin::syncAllParameters() {
   // sounding is released), and the held chord is passed through instead
   // (passThru, below).
   // Amount at 0 is all dry: Swell's own voices stop the same way.
-  const bool bypassed = p(ParamID::BYPASS) > 0.5 || p(ParamID::AMOUNT) < 0.5;
-  arpeggiator.setMixAmount(static_cast<int>(std::lround(p(ParamID::AMOUNT))));
+  const bool bypassed = p(ParamID::BYPASS) > 0.5;
+  // Blend (Brian, 2026-12-18: Amount "only really sounds good at 50%"): on,
+  // Swell's notes play at half their velocity and the held chord at half of
+  // its own (passThru).
+  arpeggiator.setMixAmount(p(ParamID::BLEND) > 0.5 ? 50 : 100);
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
     p(ParamID::ANCHOR_ON) > 0.5 && !bypassed,
@@ -792,7 +795,7 @@ constexpr clap_id NONE = CLAP_INVALID_ID;
 // slots stay empty.
 const RemotePage REMOTE_PAGES[] = {
   { "Swell", "Mix",
-    { (clap_id)ParamID::BYPASS, (clap_id)ParamID::AMOUNT, NONE, NONE,
+    { (clap_id)ParamID::BYPASS, (clap_id)ParamID::BLEND, NONE, NONE,
       NONE, NONE, NONE, NONE } },
   { "Swell", "Clock",
     { (clap_id)ParamID::RATE, (clap_id)ParamID::DIVISION,
@@ -1013,11 +1016,11 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
 // the same key.
 void SwellPlugin::passThru(std::vector<Note>& out) {
   const bool bypassed = paramValues[static_cast<size_t>(ParamID::BYPASS)] > 0.5;
-  // Amount is dry/wet (Brian, 2026-12-18): below 100% the chord you hold is
-  // the dry half, at the rest of the velocity. Bypassed, it is all of it.
-  const double amount = paramValues[static_cast<size_t>(ParamID::AMOUNT)];
-  const double dryShare = bypassed ? 1.0 : (100.0 - amount) / 100.0;
-  if (thru.flush(bypassed || amount < 99.5, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+  // Blend: the chord you hold comes through too, at half its velocity, with
+  // Swell's notes at half of theirs. Bypassed, the chord is all of it.
+  const bool blend = paramValues[static_cast<size_t>(ParamID::BLEND)] > 0.5;
+  const double dryShare = bypassed ? 1.0 : 0.5;
+  if (thru.flush(bypassed || blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
         const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
         out.emplace_back(key, static_cast<uint8_t>(v), -1, 0, at, on);
       }))

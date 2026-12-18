@@ -1,8 +1,7 @@
-/* Mix: Bypass and Amount (experiment, Brian 2026-12-18), as in Swell.
+/* Mix: Bypass and Blend (experiment, Brian 2026-12-18), as in Swell.
  *
- * Amount is dry/wet on the whole output (Brian, 2026-12-18): every hit
- * Shoal plays at Amount% of its velocity, what you play passed through at the
- * rest. At 0 only your notes; at 100 only Shoal.
+ * Blend plays what you play along with Shoal: every hit at half its
+ * velocity, your notes passed through at half of theirs.
  * Bypass plays nothing of Shoal's and passes the notes you play through.
  */
 #include <stdlib.h>
@@ -27,10 +26,10 @@ static void laneOne(void){
   hz_param(hz_lane(0, HZ_L_DRIFT), 0.0);
 }
 
-static int sounded(const char* path, double amount, int* grid){
+static int sounded(const char* path, double blend, int* grid){
   fresh(path);
   laneOne();
-  hz_param(HZ_G_AMOUNT, amount);
+  hz_param(HZ_G_BLEND, blend);
   hz_run_steps(COLS, R);
   for (int c = 0; c < COLS; c++) grid[c] = 0;
   const double sps = hz_sps(R);
@@ -56,37 +55,29 @@ int main(int argc, char** argv){
   int g[COLS];
 
   {
-    int full = sounded(path, 100.0, g);
-    hz_checkf(full == COLS, "Amount at 100% plays every hit", "%d of %d", full, COLS);
+    int full = sounded(path, 0.0, g);
+    hz_checkf(full == COLS, "Blend off plays every hit", "%d of %d", full, COLS);
   }
-  /* The same hits at 40%, each at 40% of its velocity (lane 1 plays 100). */
+  /* Blend on: the same hits at half velocity (lane 1 plays 100). */
   {
-    int n = sounded(path, 40.0, g), quiet = 1;
-    for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on && hz_ev[i].vel != 40) quiet = 0;
-    hz_checkf(n == COLS && quiet, "at 40% every hit plays, at 40% velocity", "%d of %d", n, COLS);
+    int n = sounded(path, 1.0, g), half = 1;
+    for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on && hz_ev[i].vel != 50) half = 0;
+    hz_checkf(n == COLS && half, "Blend on plays every hit, at half velocity", "%d of %d", n, COLS);
   }
   {
     fresh(path);
-    hz_param(HZ_G_AMOUNT, 0.0);
-    hz_note_on(60);
-    hz_run_steps(COLS, R);
-    hz_checkf(hz_count(1) == 1 && keyOpen(60) == 1 && hz_ev[0].vel == 101,
-              "Amount at 0% plays only what you play, at its own velocity",
-              "%d note-ons", hz_count(1));
-    hz_clear_events();
-    hz_param(HZ_G_AMOUNT, 50.0);
+    hz_param(HZ_G_BLEND, 1.0);
     hz_note_on(62);
     hz_run_steps(COLS, R);
     int dry = 0;
     for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on && hz_ev[i].key == 62) dry = hz_ev[i].vel;
     hz_checkf(keyOpen(62) == 1 && dry == 51 && hz_count(1) > 1,
-              "at 50% your notes come through at half velocity, with the lanes",
+              "Blend on passes your notes through at half velocity, with the lanes",
               "key 62 at %d, %d note-ons", dry, hz_count(1));
     hz_clear_events();
-    hz_param(HZ_G_AMOUNT, 100.0);
+    hz_param(HZ_G_BLEND, 0.0);
     hz_run_steps(2, R);
-    hz_checkf(keyOpen(60) == -1 && keyOpen(62) == -1, "back at 100% your notes are let go",
-              "60:%d 62:%d", keyOpen(60), keyOpen(62));
+    hz_checkf(keyOpen(62) == -1, "Blend off lets your notes go", "62:%d", keyOpen(62));
   }
 
   /* Bypass: what you play, and nothing of Shoal's. */

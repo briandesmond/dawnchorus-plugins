@@ -8,7 +8,7 @@
    drives the wrong control, so the two tables are written to be compared. */
 const GLOBAL_COUNT = 10, LANE_PARAMS = 17, LANES = 8, COLS = 32;
 const G  = { RATE:0, DIVISION:1, LENGTH:2, REALIGN:3, APPEARANCE:4,
-             RAND_SEED:5, RAND_COUNT:6, RAND_INCLUDE:7, BYPASS:8, AMOUNT:9 };
+             RAND_SEED:5, RAND_COUNT:6, RAND_INCLUDE:7, BYPASS:8, BLEND:9 };
 const LP = { MUTE:0, SOLO:1, NOTE:2, HITS:3, MUTES:4, ROTATE:5, REPEATS:6,
              ACCENT:7, SPEED:8, VELOCITY:9, RANDVEL:10, SWING:11, HUMANIZE:12,
              DRIFT:13, CYCLE:14, FLAMTIME:15, GHOSTS:16 };
@@ -65,7 +65,7 @@ const GLOBAL_SPEC = [
   {def:0,  lo:0, hi:1048575 },   /* 6 randomize count */
   {def:15, lo:0, hi:31},         /* 7 randomize include: a bit per panel (bit 4 Motion, off by default) */
   {def:0,   lo:0, hi:1  },       /* 8 mix bypass (experiment, 2026-12-18) */
-  {def:100, lo:0, hi:100},       /* 9 mix amount, % of each lane's hits kept */
+  {def:0,   lo:0, hi:1  },       /* 9 mix blend: your notes and Shoal's, each at half velocity */
 ];
 
 const PARAMS = [];
@@ -713,11 +713,11 @@ RAND_DIMS.push({ group: "Feel", n: 2, set: ([uv, uh]) => {
   return out;
 } });
 RAND_DIMS.push(...RAND_MOTION);
-/* Mix (experiment, 2026-12-18): Amount and Bypass, before the dice. Shared
+/* Mix (experiment, 2026-12-18): Blend and Bypass, before the dice. Shared
    with Swell (seabed core.js). */
 Seabed.mixControls(document.getElementById("dice"),
   { state, PARAMS, setValue, gesture, onChange, send: m => Shoal.send(m) },
-  { bypass: G.BYPASS, amount: G.AMOUNT });
+  { bypass: G.BYPASS, blend: G.BLEND });
 
 rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), {
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
@@ -927,7 +927,7 @@ function paint(){
   let anySolo = false;
   for (let i = 0; i < LANES; i++) if (state[lp(i,LP.SOLO)] > 0.5){ anySolo = true; break; }
 
-  const amount = Math.round(state[G.AMOUNT]);
+  const amount = state[G.BLEND] > .5 ? 50 : 100;   /* Blend: half velocity */
   for (let li = 0; li < LANES; li++){
     const R = rows[li];
     if (!R) continue;
@@ -976,8 +976,6 @@ function paint(){
         if (!F.fig[pos]) continue;
 
         const ord = hitsBefore(F.fig, pos);
-        /* Mix Amount at 0 is all dry: nothing of Shoal's (engine.cpp hitAt). */
-        if (amount <= 0) continue;
         /* Dynamics and Flam are the HIT's: keyed on its rank and figure step,
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
@@ -1035,7 +1033,7 @@ function paint(){
           if (F.randVel > 0)
             vel += Math.trunc((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
-          /* Mix Amount: the wet half of the blend, last of all (engine.cpp). */
+          /* Blend: half velocity, last of all (engine.cpp). */
           if (amount < 100) vel = Math.max(1, Math.round(vel * amount / 100));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.

@@ -29,17 +29,17 @@ static void engineRow(const char* path, const int* c, int steps, char* out, size
   hz_param(HZ_SHIFT_HIGH, c[3]); hz_param(HZ_SHIFT_MID, c[6]); hz_param(HZ_SHIFT_LOW, c[7]);
   hz_param(HZ_SHIFT_ANCHOR, c[8]); hz_param(HZ_ANCHOR_ON, 1); hz_param(HZ_ANCHOR_PATTERN, c[0]);
   hz_param(HZ_OCTAVES, c[4]); hz_param(HZ_SPREAD, c[5] / 100.0);
-  hz_param(HZ_AMOUNT, c[9]);
+  hz_param(HZ_BLEND, c[9]);   /* Blend: 0 or 1 */
   hz_note_on(60); hz_note_on(64); hz_note_on(67);
   hz_run_steps(32, R);
   int k[32], a[32];
   for (int i = 0; i < 32; i++){ k[i] = -1; a[i] = 0; }
-  int dryVel = (int)lround(101.0 * (100 - c[9]) / 100.0); if (dryVel < 1) dryVel = 1;
+  const int dryVel = 51;   /* the held chord (101) at half, under Blend */
   const double sps = hz_sps(R);
   for (int i = 0; i < hz_nev; i++){
     /* The held chord (played at 101), passed through as Amount's dry half
        at the rest of the velocity. The graph draws Swell's own notes. */
-    if (!hz_ev[i].on || (c[9] < 100 && hz_ev[i].vel == dryVel)) continue;
+    if (!hz_ev[i].on || (c[9] && hz_ev[i].vel == dryVel)) continue;
     const long st = (long)(hz_ev[i].at / sps);
     if (st < 0 || st >= 32) continue;
     if (hz_ev[i].key == 60) a[st] = 1;
@@ -71,7 +71,7 @@ int main(int argc, char** argv){
     cfg[i][0] = pick(0, 47);  cfg[i][1] = pick(1, 32);  cfg[i][2] = pick(0, 70);
     cfg[i][3] = pick(-16, 16); cfg[i][4] = pick(0, 2);  cfg[i][5] = pick(0, 100);
     cfg[i][6] = pick(-16, 16); cfg[i][7] = pick(-16, 16); cfg[i][8] = pick(-16, 16);
-    cfg[i][9] = i % 2 ? pick(0, 100) : 100;   /* Mix Amount on half of them */
+    cfg[i][9] = i % 2;   /* Blend on half of them */
   }
   const int stepsList[2] = { 32, 16 };
   for (int s = 0; s < 2; s++){
@@ -109,7 +109,7 @@ int main(int argc, char** argv){
     hz_checkf(differ == 0, what, "%d of %d settings differ", differ, N_CFG);
     if (differ){
       const int* c = cfg[firstBad];
-      printf("       first: pattern %d hits %d mutes %d%% shift %d/%d/%d/%d oct %d spread %d%% amount %d%%\n"
+      printf("       first: pattern %d hits %d mutes %d%% shift %d/%d/%d/%d oct %d spread %d%% blend %d\n"
              "       engine %s\n       graph  %s\n",
              c[0], c[1], c[2], c[3], c[6], c[7], c[8], c[4], c[5], c[9], firstEng, firstPage);
     }

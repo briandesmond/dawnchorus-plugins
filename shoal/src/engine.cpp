@@ -64,7 +64,7 @@ void Engine::readParams(const double* v) {
   lengthChanged = (newLength != seqLength);
   seqLength = newLength;
 
-  amount = std::clamp(iv(globalId(Global::AMOUNT)), 0, 100);
+  amount = iv(globalId(Global::BLEND)) ? 50 : 100;   // Blend: half velocity
 
   anySolo = false;
   for (int L = 0; L < LANES; L++)
@@ -153,9 +153,6 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
   if (!seabed::hit(figure, pos)) return h;
   const int k = seabed::popcount32(figure);
   const int ord = seabed::hitsBefore(figure, pos);
-  // Mix Amount at 0 is all dry: nothing of Shoal's plays (see the velocity
-  // below for the rest of the blend).
-  if (amount <= 0) return h;
   // Nested, like the choosers below: more Mutes only adds rests, never the
   // downbeat (seabed::nestedMuted, which Swell's Mutes uses too).
   const int nMute = shareOf(ln.mutes, k);
@@ -248,8 +245,8 @@ Engine::Hit Engine::hitAt(int lane, long long step, long long grid,
     vel += static_cast<int>(w * (ln.randVel / 100.0) * 45.0);
   }
   h.hit = true; h.pos = pos; h.hard = hard; h.ghost = ghost; h.flam = flam;
-  // Mix Amount (Brian, 2026-12-18: "dry/wet on the full thing"): the wet half
-  // of the blend, every hit at this share of its velocity, last of all.
+  // Blend (Brian, 2026-12-18): every hit at this share of its velocity, last
+  // of all; what you play comes through at the other half (plugin.cpp).
   vel = std::clamp(vel, 1, 127);
   if (amount < 100) vel = std::max(1, static_cast<int>(std::lround(vel * amount / 100.0)));
   h.split = split; h.vel = vel; h.late = late;

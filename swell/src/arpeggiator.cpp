@@ -583,8 +583,8 @@ void Arpeggiator::stepSequencer() {
         len = std::min(len, nextGrid[i]);
       if (nextStart && nextStart[i] > 0.0)
         len = std::min(len, nextStart[i] - delay);
-      // Amount: the wet half of the blend scales every note, after
-      // everything else has had its say.
+      // Blend: every note at its share of the velocity, after everything
+      // else has had its say.
       if (mixAmount < 100) vel = static_cast<int>(std::lround(vel * mixAmount / 100.0));
       scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
                    std::max(1.0, len), delay, voice,

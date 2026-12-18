@@ -307,12 +307,11 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   wasBypassed = bypassed;
-  // Amount is dry/wet (Brian, 2026-12-18: "dry/wet on the full thing"):
-  // below 100% what you play passes through as the dry half, at the rest of
-  // the velocity; Shoal's hits are the wet half (Engine::hitAt).
-  const double amount = modulated[globalId(Global::AMOUNT)];
-  const double dryShare = bypassed ? 1.0 : (100.0 - amount) / 100.0;
-  thru.flush(bypassed || amount < 99.5, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+  // Blend (Brian, 2026-12-18): what you play passes through at half its
+  // velocity, with Shoal's hits at half of theirs (Engine::hitAt).
+  const bool blend = modulated[globalId(Global::BLEND)] > 0.5;
+  const double dryShare = bypassed ? 1.0 : 0.5;
+  thru.flush(bypassed || blend, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
     const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
     if (notes.size() < notes.capacity())
       notes.push_back(Note{ key, static_cast<uint8_t>(v), -1, 0, at, on });
@@ -365,7 +364,7 @@ bool ShoalPlugin::stateSave(const clap_ostream* s, bool forPreset) const {
     const auto& info = ParameterManager::getInfo(i);
     // The mix is a setting, like Appearance: a preset carries it neutral.
     const bool setting = i == appearance || i == globalId(Global::BYPASS) ||
-                         i == globalId(Global::AMOUNT);
+                         i == globalId(Global::BLEND);
     const double v = (forPreset && setting) ? info.defaultValue : paramValue(i);
     text += info.id;
     text += ' ';
@@ -535,7 +534,7 @@ bool ShoalPlugin::remoteControlsGet(uint32_t index,
     snprintf(page->section_name, sizeof page->section_name, "%s", "Shoal");
     snprintf(page->page_name, sizeof page->page_name, "%s", "Mix");
     page->param_ids[0] = stableId(globalId(Global::BYPASS));
-    page->param_ids[1] = stableId(globalId(Global::AMOUNT));
+    page->param_ids[1] = stableId(globalId(Global::BLEND));
     return true;
   }
   if (index == 1) {
@@ -581,7 +580,7 @@ bool ShoalPlugin::stateSaveContext(const clap_ostream* stream, uint32_t contextT
 bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextType) {
   // stateLoad already keeps your Appearance, for a project and a preset alike.
   const double mixBefore[2] = { paramValue(globalId(Global::BYPASS)),
-                                paramValue(globalId(Global::AMOUNT)) };
+                                paramValue(globalId(Global::BLEND)) };
   if (!stateLoad(stream)) return false;
   // A copy, or a preset saved from another Shoal, would otherwise walk the
   // same Randomize path as the one it came from. Clearing the seed makes the
@@ -593,7 +592,7 @@ bool ShoalPlugin::stateLoadContext(const clap_istream* stream, uint32_t contextT
     // A preset leaves your mix as it was.
     if (contextType == CLAP_STATE_CONTEXT_FOR_PRESET) {
       next[globalId(Global::BYPASS)] = mixBefore[0];
-      next[globalId(Global::AMOUNT)] = mixBefore[1];
+      next[globalId(Global::BLEND)] = mixBefore[1];
     }
     next[globalId(Global::RAND_COUNT)] = 0.0;
     applyFromMain(next);

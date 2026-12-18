@@ -104,11 +104,11 @@ enum class ParamID : uint32_t {
   // Mix (experiment, Brian 2026-12-18). Bypass: Swell plays nothing of its
   // own and passes the held chord through, as a bypassed MIDI effect does
   // (flagged CLAP_PARAM_IS_BYPASS, so hosts can use it as their own bypass).
-  // Amount: dry/wet on the whole output, 0..100% (Brian, 2026-12-18). Every
-  // note Swell plays at Amount% of its velocity, the held chord passed
-  // through at the rest; at 0 only the chord. Settings, not part of the
-  // sequence: never in presets, Copy Sequence or Randomize.
-  BYPASS = 35, AMOUNT = 36,
+  // Blend: Off / On (Brian, 2026-12-18; an Amount knob first, which "only
+  // really sounds good at 50%"). On, Swell's notes play at half their
+  // velocity and the held chord passes through at half of its own. Settings,
+  // not part of the sequence: never in presets, Copy Sequence or Randomize.
+  BYPASS = 35, BLEND = 36,
 
   PARAM_COUNT = 37
 };

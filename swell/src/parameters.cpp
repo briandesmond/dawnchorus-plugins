@@ -110,7 +110,7 @@ void ParameterManager::initializeParams() {
   // Mix (types.h). Neutral defaults, so a project saved without them plays
   // as it did.
   set(ParamID::BYPASS,                "mix.bypass",           "Bypass",        "Mix",     0.0,   0.0,   1.0, true);
-  set(ParamID::AMOUNT,                "mix.amount",           "Amount",        "Mix",   100.0,   0.0, 100.0, false);
+  set(ParamID::BLEND,                 "mix.blend",            "Blend",         "Mix",     0.0,   0.0,   1.0, true);
   set(ParamID::RAND_INCLUDE,          "random.include",       "Randomize Include", "Randomize", 63.0, 0.0,    127.0, true);   // bit 6 Motion (2026-12-17), off by default
 }
 
@@ -228,8 +228,8 @@ void ParameterManager::valueToString(uint32_t paramId, double value, char* out, 
     case ParamID::BYPASS:
       snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
-    case ParamID::AMOUNT:
-      snprintf(out, outSize, "%ld%%", std::lround(value));
+    case ParamID::BLEND:
+      snprintf(out, outSize, "%s", value > 0.5 ? "On" : "Off");
       return;
     default:
       break;

@@ -960,72 +960,46 @@ const Seabed = (() => {
   }
 
   /* The mix controls in the header, beside the dice (experiment, Brian
-     2026-12-18), the same in every product: Amount, a label and a number you
-     drag (a knob is 59px tall; the header is 32), then a power button that
-     is lit while the plugin plays and dark while it is bypassed. Bypassed,
-     the panels dim (#plugin.bypassed, core.css). Both controls open the
+     2026-12-18), the same in every product: Blend, a switch that plays the
+     notes you hold along with the plugin's, each at half velocity (an Amount
+     knob first, which "only really sounds good at 50%"), then a power button
+     that is lit while the plugin plays and dark while it is bypassed.
+     Bypassed, the panels dim (#plugin.bypassed, core.css). Both open the
      host's menu on a right-click, like every control.
        before  the element they go in front of (the dice)
        p       { state, PARAMS, setValue, gesture, onChange, send }
-       ids     { bypass, amount } */
-  function mixControls(before, p, ids){
+       ids     { bypass, blend }
+       label   the switch's name */
+  function mixControls(before, p, ids, label){
     const host = before.parentNode;
-    const wrap = document.createElement("div");
-    wrap.className = "hfield mixfield";
-    const lab = document.createElement("span"); lab.className = "clabel"; lab.textContent = "Amount";
-    const val = document.createElement("span"); val.className = "cval sb-scrub";
-    val.tabIndex = 0; val.setAttribute("role", "slider"); val.setAttribute("aria-label", "Amount");
-    val.title = "Amount: dry/wet. Your own notes at the rest of the velocity; at 0 % they are all you hear";
-    wrap.append(lab, val);
+    const sw = document.createElement("button");
+    sw.type = "button"; sw.className = "mixtog"; sw.id = "blend";
+    sw.textContent = label || "Blend";
+    sw.title = (label || "Blend") + ": the notes you play, along with the plugin's, each at half velocity";
     const pw = document.createElement("button");
     pw.type = "button"; pw.className = "power"; pw.id = "bypass";
     pw.setAttribute("aria-label", "Bypass");
     pw.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
       + 'stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5"/>'
       + '<path d="M4.6 4.4a4.6 4.6 0 1 0 6.8 0"/></svg>';
-    host.insertBefore(wrap, before);
+    host.insertBefore(sw, before);
     host.insertBefore(pw, before);
 
-    const A = ids.amount, B = ids.bypass, spec = p.PARAMS[A];
-    const fmt = v => Math.round(v) + " %";
-    const paint = v => { showValue(val, fmt(v), fmt(spec.max)); val.setAttribute("aria-valuenow", Math.round(v)); };
-    paint(p.state[A]); p.onChange(A, paint);
-    let drag = null;
-    val.addEventListener("dblclick", e => { p.gesture(A, () => p.setValue(A, spec.def)); e.preventDefault(); });
-    val.addEventListener("pointerdown", e => {
-      if (e.button !== 0 || e.ctrlKey) return;
-      drag = { y: e.clientY, v: p.state[A] };
-      val.setPointerCapture(e.pointerId);
-      p.send({ type: "gestureBegin", id: A }); e.preventDefault();
-    });
-    val.addEventListener("pointermove", e => {
-      if (!drag) return;
-      p.setValue(A, Math.round(drag.v + (drag.y - e.clientY) / (e.shiftKey ? 600 : 150) * (spec.max - spec.min)));
-    });
-    const end = e => {
-      if (!drag) return;
-      drag = null;
-      try { val.releasePointerCapture(e.pointerId); } catch (_) {}
-      p.send({ type: "gestureEnd", id: A });
-    };
-    val.addEventListener("pointerup", end);
-    val.addEventListener("pointercancel", end);
-    val.addEventListener("keydown", e => {
-      const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-      if (d){ p.gesture(A, () => p.setValue(A, p.state[A] + d * (e.shiftKey ? 1 : 5))); e.preventDefault(); }
-    });
+    const B = ids.bypass, L = ids.blend;
+    sw.addEventListener("click", () => p.gesture(L, () => p.setValue(L, p.state[L] > .5 ? 0 : 1)));
+    const on = v => sw.setAttribute("aria-pressed", v > .5 ? "true" : "false");
+    on(p.state[L]); p.onChange(L, on);
 
     pw.addEventListener("click", () => p.gesture(B, () => p.setValue(B, p.state[B] > .5 ? 0 : 1)));
     const lit = v => {
-      const on = !(v > .5);
-      pw.setAttribute("aria-pressed", on ? "true" : "false");
-      pw.title = on ? "Bypass (playing)" : "Bypass (bypassed)";
+      const playing = !(v > .5);
+      pw.setAttribute("aria-pressed", playing ? "true" : "false");
+      pw.title = playing ? "Bypass (playing)" : "Bypass (bypassed)";
       const root = document.getElementById("plugin");
-      if (root) root.classList.toggle("bypassed", !on);
+      if (root) root.classList.toggle("bypassed", !playing);
     };
     lit(p.state[B]); p.onChange(B, lit);
-    hostMenu(val, A, p.send);
-    hostMenu(lab, A, p.send);
+    hostMenu(sw, L, p.send);
     hostMenu(pw, B, p.send);
   }
 
