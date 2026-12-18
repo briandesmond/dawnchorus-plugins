@@ -13,9 +13,13 @@
 # Environment, all optional:
 #   HARNESS_BUNDLE   the plugin binary to test (default: the one install.sh put
 #                    in ~/Library)
+#   HARNESS_PEER_BUNDLE  the other product's binary, for crossparams (default:
+#                    the installed one; none there, that check is skipped)
 #   HARNESS_ARCH     build the C harnesses for this architecture and run them
 #                    under it, e.g. x86_64 under Rosetta on Apple silicon
 #   HARNESS_ONLY     run only these checks (space-separated); audits skipped
+#   HARNESS_NO_AUDITS=1  skip the audits (CI's Intel run: they are the same
+#                    on both architectures, and some need Chrome)
 #   HARNESS_SKIP     skip these checks
 #   HARNESS_TIMEOUT  seconds per check (default 60; fuzz gets ten times that)
 
@@ -23,6 +27,8 @@
 SEABED="$R/../seabed"
 INC="$SEABED/vendor/clap/include"
 B="${HARNESS_BUNDLE:-$HOME/Library/Audio/Plug-Ins/CLAP/$NAME.clap/Contents/MacOS/$NAME}"
+PEERNAME="$(printf %s "${PEER:0:1}" | tr a-z A-Z)${PEER:1}"
+PB="${HARNESS_PEER_BUNDLE:-$HOME/Library/Audio/Plug-Ins/CLAP/$PEERNAME.clap/Contents/MacOS/$PEERNAME}"
 LIBS=""; [ "$(uname)" = Darwin ] || LIBS="-lm -ldl"
 ARCHF=""; RUN=""
 if [ -n "${HARNESS_ARCH:-}" ]; then ARCHF="-arch $HARNESS_ARCH"; RUN="arch -$HARNESS_ARCH"; fi
@@ -42,7 +48,7 @@ wanted(){
 # They run first because they are the cheap ones, and because a UI that has
 # drifted from the other product is worth knowing before anything else.
 AUDIT=0
-if [ -z "${HARNESS_ONLY:-}" ]; then
+if [ -z "${HARNESS_ONLY:-}" ] && [ -z "${HARNESS_NO_AUDITS:-}" ]; then
   python3 "$SEABED/tools/ui_audit.py" "$R" --peer "$R/../$PEER" || AUDIT=1
   python3 "$SEABED/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
   "$SEABED/tools/parity" || AUDIT=1
@@ -60,6 +66,11 @@ if [ -z "${HARNESS_ONLY:-}" ]; then
   else echo "  FAIL  the shared queue check did not build"; AUDIT=1; fi
   # Every note on its grid line, at five window sizes, 1x and 2x (headless Chrome).
   python3 "$SEABED/tools/align.py" "$R" || AUDIT=1
+  # A control both products have (Rate, Hits, Swing...) works the same in both.
+  if [ ! -e "$PB" ]; then echo "  SKIPPED  both products alike: no $PEERNAME at $PB"
+  elif cc $ARCHF -o paramdump "$SEABED/tools/paramdump.c" -I"$INC" $LIBS 2>out.paramdump; then
+    python3 "$SEABED/tools/crossparams.py" ./paramdump "$B" "$PB" || AUDIT=1
+  else echo "  FAIL  the parameter dump did not build (see out.paramdump)"; AUDIT=1; fi
   if cc -o clap_audit clap_audit.c -I. -I"$INC" $LIBS 2>/dev/null; then ./clap_audit "$B" || AUDIT=1
   else echo "  FAIL  the CLAP audit did not build"; AUDIT=1; fi
   echo

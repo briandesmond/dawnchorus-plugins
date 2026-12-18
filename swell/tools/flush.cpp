@@ -127,7 +127,23 @@ int main() {
     check(v == 23, "after a burst bigger than the queue, the value holds", "%g", v); }
   check(nBegin == nEnd, "and every gesture begun is ended", "begin %d, end %d", nBegin, nEnd);
 
-  /* ---- 5. nothing is sent twice ----------------------------------------- */
+  /* ---- 5. many at once: one hand-over, in its place in the queue -------- */
+  /* Randomize and the graph menu send many parameters as one hand-over. An
+     edit queued just before it must not land on top of it, and an edit just
+     after it must. */
+  nVal = nBegin = nEnd = 0;
+  const uint32_t MUTES = 12;
+  plug.uiParam(HITS, 3);
+  plug.uiSetMany({ { HITS, 11 }, { MUTES, 25 } });
+  plug.uiParam(MUTES, 30);
+  plug.drainUiEvents(&out);
+  check(plug.engineValue(HITS) == 11 && plug.engineValue(MUTES) == 30,
+        "many at once land in order with the edits around them",
+        "Hits %g (want 11), Mutes %g (want 30)", plug.engineValue(HITS), plug.engineValue(MUTES));
+  check(nBegin == 0 && nEnd == 0, "and give the host no gesture per parameter",
+        "%d begin, %d end", nBegin, nEnd);
+
+  /* ---- 6. nothing is sent twice ----------------------------------------- */
   /* Draining leaves the queue empty; a second flush with no edits in between
      must be silent, or every idle callback would re-send the last move. */
   nVal = nBegin = nEnd = 0;
@@ -136,7 +152,7 @@ int main() {
         "a second flush with nothing pending sends nothing",
         "%d value, %d gesture", nVal, nBegin + nEnd);
 
-  /* ---- 6. a null output is survivable ------------------------------------ */
+  /* ---- 7. a null output is survivable ------------------------------------ */
   /* flush() may hand us no output queue. Dropping the events is correct; a
      crash is not. */
   plug.uiParam(HITS, 16);

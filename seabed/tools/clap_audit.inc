@@ -103,6 +103,34 @@ int main(int argc, char** argv) {
   hz_checkf(noround <= 0, "and the text it shows reads back",
             "%d do not round-trip", noround);
 
+  /* A list of named choices is an enum, so a host can show it as a menu
+     (audit, 2026-12-18: none were marked). An enum is stepped and names every
+     choice differently; a short stepped parameter whose every value is a word
+     ("Off"/"On", "Straight"/"Triplet") is an enum. */
+  int badenum = 0, unmarked = 0; char badname[64] = "", unmarkedname[64] = "";
+  for (uint32_t i = 0; i < n; i++) {
+    clap_param_info_t info;
+    if (!pr->get_info(P, i, &info) || (info.flags & CLAP_PARAM_IS_HIDDEN)) continue;
+    const int stepped = (info.flags & CLAP_PARAM_IS_STEPPED) != 0;
+    const int isEnum  = (info.flags & CLAP_PARAM_IS_ENUM) != 0;
+    const double span = info.max_value - info.min_value;
+    if (!stepped) { if (isEnum) { badenum++; snprintf(badname, sizeof badname, "%s", info.name); } continue; }
+    if (span > 127) continue;
+    char seen[128][64]; int k = 0, dup = 0, words = 1;
+    for (double v = info.min_value; v <= info.max_value + 1e-9 && k < 128; v += 1.0, k++) {
+      if (!pr->value_to_text(P, info.id, v, seen[k], sizeof seen[k])) seen[k][0] = 0;
+      for (int j = 0; j < k; j++) if (!strcmp(seen[j], seen[k])) dup = 1;
+      char* end = NULL; strtod(seen[k], &end);
+      if (!seen[k][0] || (end && end != seen[k] && *end == 0)) words = 0;   /* a bare number */
+    }
+    if (isEnum && dup) { badenum++; snprintf(badname, sizeof badname, "%s", info.name); }
+    if (!isEnum && words && span <= 11) { unmarked++; snprintf(unmarkedname, sizeof unmarkedname, "%s", info.name); }
+  }
+  hz_checkf(badenum == 0, "every enum is stepped and names each choice once",
+            "%d bad%s%s", badenum, badenum ? ", e.g. " : "", badname);
+  hz_checkf(unmarked == 0, "every list of named choices is marked an enum",
+            "%d unmarked%s%s", unmarked, unmarked ? ", e.g. " : "", unmarkedname);
+
   printf("\n  NOTE PORTS\n");
   const clap_plugin_note_ports_t* np = ext(CLAP_EXT_NOTE_PORTS);
   uint32_t nin = np ? np->count(P, true) : 0, nout = np ? np->count(P, false) : 0;

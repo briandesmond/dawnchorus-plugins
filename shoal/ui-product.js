@@ -265,9 +265,14 @@ function hostMenu(el, id){ Seabed.hostMenu(el, id, m => Shoal.send(m)); }
 let rnd = null, laneClip = null;
 const PATTERN = Object.values(LP).filter(w => w !== LP.NOTE && w !== LP.MUTE && w !== LP.SOLO);
 const patternOf = li => PATTERN.map(w => state[lp(li, w)]);
-function setPattern(li, vals){
-  PATTERN.forEach((w, j) => { const id = lp(li, w); gesture(id, () => setValue(id, vals[j])); });
+/* A lane's settings as { id: value }, so a menu choice that moves several
+   lanes still goes to the plugin as one hand-over (store.many). */
+function patternSets(li, vals){
+  const out = {};
+  PATTERN.forEach((w, j) => { out[lp(li, w)] = vals[j]; });
+  return out;
 }
+function setPattern(li, vals){ store.many(patternSets(li, vals)); }
 function laneMenu(li){
   const n = "Lane " + (li + 1);
   const others = [...Array(LANES).keys()].filter(i => i !== li);
@@ -283,12 +288,14 @@ function laneMenu(li){
     // Copies too, so Paste Lane afterwards does what the name says.
     // Named by Brian, 2026-12-17.
     { title: "Use Across All Lanes", pick: () => {
-        const v = patternOf(li); laneClip = v; others.forEach(i => setPattern(i, v)); },
+        const v = patternOf(li); laneClip = v;
+        store.many(Object.assign({}, ...others.map(i => patternSets(i, v)))); },
       tip: "Give every lane this lane's settings. Notes, Mute and Solo stay" },
     // Each lane by number and its note, the lane's name in the strip (later
     // a drum name too, if rows get named; Brian, 2026-12-17).
     { title: "Swap With", sub: others.map(i => ({ title: "Lane " + (i + 1) + " (" + Math.round(state[lp(i, LP.NOTE)]) + ")", pick: () => {
-        const a = patternOf(li), b = patternOf(i); setPattern(li, b); setPattern(i, a); } })) },
+        const a = patternOf(li), b = patternOf(i);
+        store.many(Object.assign(patternSets(li, b), patternSets(i, a))); } })) },
     "-",
     { title: "Reset Lane", pick: () => setPattern(li, PATTERN.map(w => PARAMS[lp(li, w)].def)),
       tip: n + " back to its default settings. Its note stays" },
@@ -387,7 +394,7 @@ const noteMapCtl = (() => {
     NOTE_MAPS[i].notes.forEach((n, L) => { PARAMS[noteIds[L]].def = n; });
   }
   function choose(i){
-    noteIds.forEach((id, L) => gesture(id, () => setValue(id, NOTE_MAPS[i].notes[L])));
+    store.many(Object.fromEntries(noteIds.map((id, L) => [id, NOTE_MAPS[i].notes[L]])));
     useAsDefault(i);
     Shoal.send({type:"noteMap", map:i});
   }
@@ -654,9 +661,7 @@ rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Shoal.send(m), 
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: G.RAND_SEED, count: G.RAND_COUNT, include: G.RAND_INCLUDE },
   get: id => state[id],
-  apply: vals => Object.keys(vals).forEach(k => {
-    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
-  }),
+  apply: vals => store.many(vals),
 });
 
 /* The settings menu: the same shape as Swell's, from the same helper. */

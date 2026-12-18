@@ -35,6 +35,12 @@ jobs:
       - name: Build and install Shoal
         run: shoal/install.sh
 
+      # The build stages ui.html from its parts. A committed ui.html that
+      # differs is a page edit someone forgot to stage: the plugin would ship
+      # the old page.
+      - name: Staged pages are committed
+        run: git diff --exit-code -- swell/ui/ui.html shoal/ui/ui.html
+
       - name: Universal, and loads on macOS 12
         run: |
           for B in CLAP/Swell.clap CLAP/Shoal.clap VST3/Swell.vst3 VST3/Shoal.vst3 \
@@ -69,14 +75,38 @@ jobs:
       # headless Chrome, which this image has. Here a missing Chrome is a
       # failure, not a skip. A golden failure means a factory preset now plays
       # differently: ask before accepting it (tools/golden <bundle> --update).
+      #
+      # The fuzz walk takes a new seed every run (it prints it), so CI covers
+      # more than one song over time. A fuzz failure names its seed: run
+      # FUZZ_SEED=<n> tools/run-tests to see it again.
       - name: Swell checks
         run: swell/tools/run-tests
         env:
           HARNESS_REQUIRE_BROWSER: "1"
+          FUZZ_SEED: ${{ github.run_number }}
       - name: Shoal checks
         run: shoal/tools/run-tests
         env:
           HARNESS_REQUIRE_BROWSER: "1"
+          FUZZ_SEED: ${{ github.run_number }}
+
+      # The Intel half of the universal binary, under Rosetta. Until now it was
+      # only checked to exist (lipo). The checks that need Chrome, and the long
+      # ones (fuzz, cpu), run once above; the audits are the same on both.
+      - name: Intel checks (Rosetta)
+        run: |
+          softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
+          arch -x86_64 /usr/bin/true || { echo "::error::Rosetta is not available"; exit 1; }
+          status=0
+          for P in swell shoal; do
+            echo "== $P (x86_64)"
+            "$P/tools/run-tests" || status=1
+          done
+          exit $status
+        env:
+          HARNESS_ARCH: x86_64
+          HARNESS_NO_AUDITS: "1"
+          HARNESS_SKIP: "fuzz cpu graph pagetable resize hover states snap align theme"
       # Editor screenshots that differ from, or have no, approved picture.
       # Look at them; accept only with Brian's OK (tools/snap.py --update on a
       # Mac, or commit these into tools/snapshots/darwin/).

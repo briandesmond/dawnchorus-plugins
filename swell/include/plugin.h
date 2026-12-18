@@ -124,6 +124,13 @@ public:
 
   // Called from the web view on the main thread.
   void uiParam(uint32_t id, double value);
+  // Many parameters at once (Randomize, Undo, the graph menu): one hand-over,
+  // like a preset load, not hundreds of separate edits.
+  void uiSetMany(const std::vector<std::pair<uint32_t, double>>& edits);
+  // The engine's base value, for the tests. Audio thread (or inactive) only.
+  double engineValue(uint32_t id) const {
+    return id < ParameterManager::TOTAL_PARAMS ? paramValues[id] : 0.0;
+  }
   void uiGesture(uint32_t id, bool begin);
 
   // Read by the GUI timer on the main thread; written by the audio thread.
@@ -235,7 +242,7 @@ private:
   // Single-producer (main/GUI) single-consumer (audio) queue. The audio thread
   // drains it in process() and forwards each entry to the host so that moving a
   // control in the UI records automation.
-  struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0=value 1=begin 2=end
+  struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0=value 1=begin 2=end 3=hand-over
   // Room for several whole Randomize presses at once. A full queue still never
   // drops a value (see pushUiEvent).
   static constexpr uint32_t UI_QUEUE = 4096;
@@ -249,6 +256,8 @@ private:
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
   std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> pendingEnd{};
   std::atomic<bool> anyPendingEnd{false};
+  // Hand-overs from uiSetMany waiting in the queue (see drainUiEvents).
+  std::atomic<int> handOversQueued{0};
 
   // low 32 bits: step + 1 (so -1 is representable). high 32: loop.
   std::atomic<uint64_t> playPos{0};

@@ -69,6 +69,13 @@ public:
 
   // --- called from the web view, main thread ---
   void uiParam(uint32_t id, double value);
+  // Many parameters at once (Randomize, Undo, the lane menu): one hand-over,
+  // like a preset load, not hundreds of separate edits.
+  void uiSetMany(const std::vector<std::pair<uint32_t, double>>& edits);
+  // The engine's value, for the tests. Audio thread (or inactive) only.
+  double engineValue(uint32_t id) const {
+    return id < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS) ? engineValues[id] : 0.0;
+  }
   void uiGesture(uint32_t id, bool begin);
   void uiGround(int r, int g, int b);
   void uiNoteMap(int map);               // remember the map just picked
@@ -156,7 +163,7 @@ private:
   // Modulation over the set values, into the engine.
   void applyParams();
 
-  struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0 set,1 begin,2 end
+  struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0 set,1 begin,2 end,3 hand-over
   // A whole Randomize is a few hundred events; this is room for several at
   // once. A full queue still never drops an edit (see uiParam).
   static constexpr uint32_t UI_QUEUE = 4096;
@@ -176,6 +183,10 @@ private:
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
   std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> pendingEnd{};
   std::atomic<bool> anyPendingEnd{false};
+  // Hand-overs from uiSetMany waiting in the queue. While one waits, the
+  // hand-over is taken at its place in the queue, so an edit queued before it
+  // cannot land on top of it.
+  std::atomic<int> handOversQueued{0};
   bool pushUiEvent(const UiEvent& e);
   void requestHostFlush();
   std::atomic<int> uiStep{0}, uiLoop{0};

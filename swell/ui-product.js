@@ -1443,9 +1443,7 @@ const rnd = Seabed.randomizeMenu(document.getElementById("dice"), m => Swell.sen
   dims: RAND_DIMS, groups: RAND_GROUPS, menu: true,    // click randomizes; right-click opens Vary/Undo/Include (Brian, 2026-12-15)
   ids: { seed: P.RAND_SEED, count: P.RAND_COUNT, include: P.RAND_INCLUDE },
   get: id => state[id],
-  apply: vals => Object.keys(vals).forEach(k => {
-    const id = Number(k); gesture(id, () => setValue(id, vals[k]));
-  }),
+  apply: vals => store.many(vals),
 });
 
 Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
@@ -1457,8 +1455,8 @@ Seabed.pointMenu(document.getElementById("lanes"), m => Swell.send(m), () => [
   { title: "Randomize Anchor", pick: () => rnd.pressGroups("full", ANCHOR_GROUPS),
     tip: "The dice for Anchor only: which Anchor, and its Shift, as Include allows. Undo is in the dice menu" },
   "-",
-  { title: "Reset", pick: () => groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).forEach(id =>
-      gesture(id, () => setValue(id, PARAMS[id].def))),
+  { title: "Reset", pick: () => store.many(Object.fromEntries(
+      groupIds([...WAVES_GROUPS, ...ANCHOR_GROUPS]).map(id => [id, PARAMS[id].def]))),
     tip: "Every voice back to its defaults: Anchor, Wave, Shifts, Steps, Range and Motion" },
 ]);
 

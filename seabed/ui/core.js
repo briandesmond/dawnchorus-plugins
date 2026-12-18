@@ -1007,7 +1007,11 @@ const Seabed = (() => {
        send     the bridge's send
        render   called after any change (the product debounces it)
      set(id, v, {silent}) clamps, rounds, and sends unless silent; a value that
-     is already there is neither sent nor redrawn. */
+     is already there is neither sent nor redrawn.
+     many({id: v}) sets several and sends them as ONE hand-over ("setMany"),
+     the way a preset loads: Randomize, Undo and the lane and voice menus.
+     Hundreds of single edits, each with its own gesture, filled the plugin's
+     queue and gave the host hundreds of undo steps (audit, 2026-12-18). */
   function store(params, send, render){
     const state = params.map(p => p.def);
     const subs = [];
@@ -1024,7 +1028,16 @@ const Seabed = (() => {
       subs.forEach(s => { if (s.id === id) s.fn(v); });
       if (render) render();
     }
-    return { state, subs, onChange, set };
+    function many(vals){
+      const out = [];
+      Object.keys(vals).forEach(k => {
+        const id = Number(k), was = state[id];
+        set(id, vals[k], { silent: true });
+        if (state[id] !== was) out.push([id, state[id]]);
+      });
+      if (out.length) send({ type: "setMany", values: out });
+    }
+    return { state, subs, onChange, set, many };
   }
   /* One undo step for the host: begin, the change, end, for every id moved. */
   function gesture(send, ids, fn){

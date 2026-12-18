@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef SEABED_WEBVIEW_PREFIX
@@ -61,6 +62,8 @@ struct Owner {
   // Edits from the page.
   virtual void setParam(uint32_t id, double v) = 0;
   virtual void gesture(uint32_t id, bool begin) = 0;
+  // Many parameters at once, handed over as one sequence (Seabed.setMany).
+  virtual void setMany(const std::vector<std::pair<uint32_t, double>>& edits) = 0;
   virtual void contextMenu(uint32_t id, int32_t x, int32_t y) = 0;
   virtual bool requestScale(double scale) = 0;
   virtual void ground(int r, int g, int b) = 0;
@@ -182,6 +185,22 @@ struct Config {
   if ([type isEqualToString:@"pasteSequence"]) {
     NSString* t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
     if (t != nil) self.owner->pasteSequence(t.UTF8String);
+    return;
+  }
+  if ([type isEqualToString:@"setMany"]) {
+    // { values: [[id, value], ...] }: Randomize, Undo, a lane or voice menu.
+    NSArray* list = d[@"values"];
+    if (![list isKindOfClass:[NSArray class]]) return;
+    std::vector<std::pair<uint32_t, double>> edits;
+    edits.reserve(list.count);
+    for (NSArray* item in list) {
+      if (![item isKindOfClass:[NSArray class]] || item.count < 2) continue;
+      NSNumber* k = item[0]; NSNumber* v = item[1];
+      if (![k isKindOfClass:[NSNumber class]] || ![v isKindOfClass:[NSNumber class]]) continue;
+      if (!std::isfinite(v.doubleValue)) continue;
+      edits.emplace_back(k.unsignedIntValue, v.doubleValue);
+    }
+    self.owner->setMany(edits);
     return;
   }
   if ([type isEqualToString:@"resize"]) {

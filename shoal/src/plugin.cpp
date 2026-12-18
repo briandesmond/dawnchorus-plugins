@@ -65,7 +65,6 @@ void ShoalPlugin::deactivate() {
 }
 
 void ShoalPlugin::flush(const clap_input_events_t* in, const clap_output_events_t* out) {
-  takePending();
   handleParamEvents(in);
   drainUiQueue(out, 0);
 }
@@ -161,6 +160,31 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
   checkNoteNames();
 }
 
+void ShoalPlugin::uiSetMany(const std::vector<std::pair<uint32_t, double>>& edits) {
+  Values next = currentValues();
+  bool any = false;
+  for (const auto& [id, v] : edits) {
+    if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) continue;
+    if (id == globalId(Global::APPEARANCE)) continue;   // a preference, never a sequence
+    next[id] = conform(id, v);
+    any = true;
+  }
+  if (!any) return;
+  {
+    std::lock_guard<std::mutex> g(pendingLock);
+    pendingValues = next;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+    mirror[i].store(next[i], std::memory_order_relaxed);
+  // A place in the queue, after every edit made before it.
+  handOversQueued.fetch_add(1, std::memory_order_acq_rel);
+  if (!pushUiEvent(UiEvent{ 0, 0.0, 3 })) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
+  notifyHostParamValues();
+  requestHostFlush();
+  checkNoteNames();
+}
+
 bool ShoalPlugin::pushUiEvent(const UiEvent& e) {
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
@@ -213,6 +237,10 @@ bool ShoalPlugin::uiRequestScale(double scale) {
 
 // --- audio thread ------------------------------------------------------------
 void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
+  // A whole sequence from the main thread (a preset, a project) comes first,
+  // unless a hand-over from the window waits in the queue: that one is taken
+  // in its place, after the edits made before it.
+  if (handOversQueued.load(std::memory_order_acquire) == 0) takePending();
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
   while (tail != head) {
@@ -220,6 +248,11 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
     tail = (tail + 1) % UI_QUEUE;
     // The value reaches the engine whether or not there is anywhere to report
     // it. Skipping both when `out` was null dropped the edit entirely.
+    if (e.kind == 3) {
+      handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
+      takePending();
+      continue;
+    }
     if (e.kind == 0) engineValues[e.id] = e.value;
     if (!out) continue;
     if (e.kind == 0) {
@@ -321,8 +354,7 @@ void ShoalPlugin::applyParams() {
 
 clap_process_status ShoalPlugin::process(const clap_process* p) {
   if (!p) return CLAP_PROCESS_CONTINUE;
-  takePending();          // a whole patch from the main thread comes first
-  drainUiQueue(p->out_events, p->frames_count);
+  drainUiQueue(p->out_events, p->frames_count);   // takes a hand-over first
 
   double tempo = 120.0;
   bool playing = true, haveBeats = false;

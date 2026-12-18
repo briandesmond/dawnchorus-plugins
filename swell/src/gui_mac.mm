@@ -25,6 +25,7 @@ struct SwellPage : seabed::webview::Owner {
   uint8_t indication(uint32_t i) const override { return plugin->indicationValue(i); }
   void setParam(uint32_t id, double v) override { plugin->uiParam(id, v); }
   void gesture(uint32_t id, bool begin) override { plugin->uiGesture(id, begin); }
+  void setMany(const std::vector<std::pair<uint32_t, double>>& e) override { plugin->uiSetMany(e); }
   void contextMenu(uint32_t id, int32_t x, int32_t y) override { plugin->uiContextMenu(id, x, y); }
   bool requestScale(double s) override { return plugin->uiRequestScale(s); }
   void ground(int r, int g, int b) override { plugin->uiGround(r, g, b); }

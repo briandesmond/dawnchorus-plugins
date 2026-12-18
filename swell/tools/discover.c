@@ -82,8 +82,6 @@ static void rx_desc(const struct clap_preset_discovery_metadata_receiver* r,
                     const char* d){ (void)r; (void)d; }
 static void rx_times(const struct clap_preset_discovery_metadata_receiver* r,
                      clap_timestamp a, clap_timestamp b){ (void)r; (void)a; (void)b; }
-static void rx_feature(const struct clap_preset_discovery_metadata_receiver* r,
-                       const char* f){ (void)r; (void)f; }
 static void rx_extra(const struct clap_preset_discovery_metadata_receiver* r,
                      const char* k, const char* v){ (void)r; (void)k; (void)v; }
 
@@ -166,12 +164,13 @@ int main(int argc, char** argv){
   rx.add_plugin_id = rx_plugin_id;    rx.set_soundpack_id = rx_soundpack;
   rx.set_flags = rx_flags;            rx.add_creator = rx_creator;
   rx.set_description = rx_desc;       rx.set_timestamps = rx_times;
-  rx.add_feature = rx_feature;        rx.add_extra_info = rx_extra;
+  rx.add_feature = hz_pf_add;         rx.add_extra_info = rx_extra;
 
   const bool got = p->get_metadata(p, CLAP_PRESET_DISCOVERY_LOCATION_FILE, file, &rx);
   hz_checkf(got && nBegin == 1, "a preset file reports exactly one preset",
             "%d begin_preset call(s)", nBegin);
   hz_checkf(sawName == 1, "with a name", "\"%s\"", gName);
+  hz_check_preset_features(entry);
 
   /* The one that mattered. */
   hz_checkf(keyWasNull == 1 && keyWasEmpty == 0,

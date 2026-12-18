@@ -124,6 +124,31 @@ void SwellPlugin::uiParam(uint32_t id, double value) {
   pushUiEvent(id, value, 0);
 }
 
+void SwellPlugin::uiSetMany(const std::vector<std::pair<uint32_t, double>>& edits) {
+  Values next = currentValues();
+  bool any = false;
+  for (const auto& [id, v] : edits) {
+    if (id >= ParameterManager::TOTAL_PARAMS) continue;
+    const auto& info = ParameterManager::getInfo(id);
+    next[id] = std::clamp(v, info.minValue, info.maxValue);
+    any = true;
+  }
+  if (!any) return;
+  {
+    std::lock_guard<std::mutex> g(pendingLock);
+    pendingValues = next;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    mirror[i].store(next[i], std::memory_order_relaxed);
+  // A place in the queue, after every edit made before it. Inactive, the
+  // next activation or flush takes it.
+  handOversQueued.fetch_add(1, std::memory_order_acq_rel);
+  if (!pushUiEvent(0, 0.0, 3)) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
+  notifyHostParamValues();
+  requestHostFlush();
+}
+
 void SwellPlugin::uiGesture(uint32_t id, bool begin) {
   if (id >= ParameterManager::TOTAL_PARAMS) return;
   // A gesture is a pair. If its begin could not be queued, its end must not
@@ -335,7 +360,9 @@ void SwellPlugin::requestHostFlush() {
 void SwellPlugin::drainUiEvents(const clap_output_events* out) {
   // A whole-patch change from the main thread comes first, so a control the
   // user moves after loading a preset lands on top of the preset, not under it.
-  if (takePending()) publishMirror();
+  // The exception is a hand-over from the window waiting in the queue: that
+  // one is taken in its place, after the edits made before it.
+  if (handOversQueued.load(std::memory_order_acquire) == 0 && takePending()) publishMirror();
 
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
@@ -344,6 +371,12 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
     const UiEvent ev = uiQueue[tail];
     tail = (tail + 1) % UI_QUEUE;
 
+    if (ev.kind == 3) {
+      handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
+      // The mirror already shows it (uiSetMany); takePending syncs the engine.
+      if (takePending()) dirty = false;
+      continue;
+    }
     if (ev.kind == 0) {
       paramValues[ev.id] = ev.value;
       dirty = true;

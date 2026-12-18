@@ -102,7 +102,23 @@ int main() {
         "%g", plug.paramValue(HITS));
   check(nBegin == nEnd, "and every gesture begun is ended", "begin %d, end %d", nBegin, nEnd);
 
-  /* ---- 5. nothing is sent twice ----------------------------------------- */
+  /* ---- 5. many at once: one hand-over, in its place in the queue -------- */
+  /* Randomize and the lane menu send many parameters as one hand-over. An
+     edit queued just before it must not land on top of it, and an edit just
+     after it must. */
+  nVal = nBegin = nEnd = 0;
+  const uint32_t ACC = laneParamId(0, LaneParam::ACCENT);
+  plug.uiParam(HITS, 3);
+  plug.uiSetMany({ { HITS, 11 }, { ACC, 25 } });
+  plug.uiParam(ACC, 30);
+  plug.flush(nullptr, &out);
+  check(plug.engineValue(HITS) == 11 && plug.engineValue(ACC) == 30,
+        "many at once land in order with the edits around them",
+        "Hits %g (want 11), Accents %g (want 30)", plug.engineValue(HITS), plug.engineValue(ACC));
+  check(nBegin == 0 && nEnd == 0, "and give the host no gesture per parameter",
+        "%d begin, %d end", nBegin, nEnd);
+
+  /* ---- 6. nothing is sent twice ----------------------------------------- */
   nVal = nBegin = nEnd = 0;
   plug.flush(nullptr, &out);
   check(nVal == 0 && nBegin == 0 && nEnd == 0, "a second flush with nothing pending sends nothing",
