@@ -274,9 +274,9 @@ function buildSequence(){
   // there, its rank, whether Mutes took it, its slot (row) and its octave
   // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
   const hits = Math.round(dens * COLS);
-  // Mix Amount (experiment, 2026-12-18): a hit it thins is not there at all,
-  // so it is not drawn and the note before rings into it. Mirrors
-  // Arpeggiator::stepSequencer.
+  // Mix Amount (experiment, 2026-12-18): a hit it thins is not drawn, and it
+  // ends the note before it, like a mute: the gap is the held chord's (the
+  // dry half). Mirrors Arpeggiator::stepSequencer.
   const amount = Math.round(state[P.AMOUNT]);
   const aCells = pat.filter(x => x >= 0).length;
   const anchorKept = st => {
@@ -294,7 +294,7 @@ function buildSequence(){
     // its Random velocity and length. So the Nth note stays the Nth note, with
     // all of it, as Hits and Shift move. At full Hits the rank is the step.
     const rank = Math.floor(g * hits / COLS);
-    if (amount < 100 && !amountKept(amount, hits, rank)) return null;
+    if (amount < 100 && !amountKept(amount, hits, rank)) return { thin: true };
     // Mutes: m of the k hits, NESTED over the hits themselves (more Mutes only adds rests). The
     // queue counts from the LAST hit and skips the first, so the downbeat
     // never goes. A muted note is drawn in place, hollow: it keeps
@@ -375,7 +375,7 @@ function buildSequence(){
     // which the graph does not know, so it draws both.)
     for (let t = 2; t >= 0; t--){
       const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
-      if (!w || w.slot !== t) continue;
+      if (!w || w.thin || w.slot !== t) continue;
       push(s, t, "m", w.rank, w.jump, w.muted);
       // Where this note's own figure -- the whole Waves figure at this row's
       // Shift -- plays its next note, in any row. The note ends there, as it

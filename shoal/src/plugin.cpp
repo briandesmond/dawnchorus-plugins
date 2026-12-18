@@ -307,7 +307,10 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   wasBypassed = bypassed;
-  thru.flush(bypassed, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+  // Amount's dry half (Brian, 2026-12-18: "0% plays your notes"): below
+  // 100% what you play passes through as well, so at 0% it is all you hear.
+  const bool dry = modulated[globalId(Global::AMOUNT)] < 99.5;
+  thru.flush(bypassed || dry, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
     if (notes.size() < notes.capacity())
       notes.push_back(Note{ key, vel, -1, 0, at, on });
   });

@@ -1,6 +1,8 @@
 /* Mix: Bypass and Amount (experiment, Brian 2026-12-18), as in Swell.
  *
- * Amount thins every lane's hits evenly and cumulatively, the downbeat last.
+ * Amount thins every lane's hits evenly and cumulatively, the downbeat last,
+ * and below 100% what you play passes through too (the dry half; Brian,
+ * 2026-12-18: "0% plays your notes"), so at 0% it is all you hear.
  * Bypass plays nothing of Shoal's and passes the notes you play through.
  */
 #include <stdlib.h>
@@ -58,16 +60,30 @@ int main(int argc, char** argv){
     hz_checkf(full == COLS, "Amount at 100% plays every hit", "%d of %d", full, COLS);
   }
   {
-    int n = sounded(path, 0.0, g);
-    hz_checkf(n == 1 && g[0], "Amount at 0% still plays the downbeat",
-              "%d hit(s), downbeat %s", n, g[0] ? "kept" : "gone");
+    fresh(path);
+    hz_param(HZ_G_AMOUNT, 0.0);
+    hz_note_on(60);
+    hz_run_steps(COLS, R);
+    hz_checkf(hz_count(1) == 1 && keyOpen(60) == 1, "Amount at 0% plays only what you play",
+              "%d note-ons", hz_count(1));
+    hz_clear_events();
+    hz_param(HZ_G_AMOUNT, 50.0);
+    hz_note_on(62);
+    hz_run_steps(COLS, R);
+    hz_checkf(keyOpen(62) == 1 && hz_count(1) > 1, "at 50% your notes and the thinned lanes play together",
+              "%d note-ons", hz_count(1));
+    hz_clear_events();
+    hz_param(HZ_G_AMOUNT, 100.0);
+    hz_run_steps(2, R);
+    hz_checkf(keyOpen(60) == -1 && keyOpen(62) == -1, "back at 100% your notes are let go",
+              "60:%d 62:%d", keyOpen(60), keyOpen(62));
   }
   {
     int moved = 0, off = 0, downbeat = 0, ragged = 0;
     int prev[COLS]; memset(prev, 0, sizeof prev);
     for (int a = 0; a <= 100; a += 5){
       int n = sounded(path, (double)a, g);
-      if (n != ((a * COLS + 50) / 100 < 1 ? 1 : (a * COLS + 50) / 100)) off++;
+      if (n != (a * COLS + 50) / 100) off++;
       for (int c = 0; c < COLS; c++) if (prev[c] && !g[c]) { moved++; break; }
       if (n > 0 && !g[0]) downbeat++;
       if (n >= 2){

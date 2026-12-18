@@ -1,8 +1,10 @@
 /* Mix: Bypass and Amount (experiment, Brian 2026-12-18).
  *
- * Amount thins the hits Swell plays, evenly and cumulatively, with the
- * downbeat thinned last. A thinned hit is not a rest: the note before it keeps
- * ringing, so Amount fades the figure where Mutes punches holes in it.
+ * Amount is a dry/wet mix (Brian, 2026-12-18: "0% plays your notes"). It
+ * thins the hits Swell plays, evenly and cumulatively, the downbeat last, and
+ * the gaps it makes go to the held chord: on a step where Amount took a hit
+ * and nothing plays, the chord comes in; the next step that plays takes it
+ * back. At 0% the chord is all you hear.
  *
  * Bypass stops Swell's own notes and hands the held chord straight through, so
  * a track sounds the chord you play when the plugin is bypassed.
@@ -27,13 +29,14 @@ static int sounded(const char* path, double amount, int* grid){
   hz_param(HZ_WAVE_STEPS, 1.0);
   hz_param(HZ_MUTES, 0.0);
   hz_param(HZ_AMOUNT, amount);
+  hz_param(HZ_VELOCITY, 50.0);       /* the dry chord plays at 101 */
   hz_note_on(60); hz_note_on(64); hz_note_on(67);
   hz_run_steps(COLS, R);
   for (int c = 0; c < COLS; c++) grid[c] = 0;
   const double sps = hz_sps(R);
   int n = 0;
   for (int i = 0; i < hz_nev; i++){
-    if (!hz_ev[i].on) continue;
+    if (!hz_ev[i].on || hz_ev[i].vel != 50) continue;
     long st = (long)(hz_ev[i].at / sps + 0.25);
     if (st >= 0 && st < COLS && !grid[st]){ grid[st] = 1; n++; }
   }
@@ -71,11 +74,20 @@ int main(int argc, char** argv){
     hz_checkf(full == COLS, "Amount at 100% plays every hit", "%d of %d", full, COLS);
   }
 
-  /* ---- 2. 0% keeps the downbeat: Amount thins, Bypass empties -------------- */
+  /* ---- 2. 0% is all dry: the held chord, once, and nothing of Swell's ----- */
   {
-    int n = sounded(path, 0.0, g);
-    hz_checkf(n == 1 && g[0], "Amount at 0% still plays the downbeat",
-              "%d hit(s), downbeat %s", n, g[0] ? "kept" : "gone");
+    fresh(path);
+    hz_param(HZ_AMOUNT, 0.0);
+    hz_note_on(60); hz_note_on(64); hz_note_on(67);
+    hz_run_steps(COLS, R);
+    int ons = hz_count(1), offs = hz_count(0);
+    hz_checkf(ons == 3 && offs == 0 && keyOpen(60) == 1 && keyOpen(64) == 1 && keyOpen(67) == 1,
+              "Amount at 0% plays the held chord and nothing else", "%d on, %d off", ons, offs);
+    hz_clear_events();
+    hz_note_off(60); hz_note_off(64); hz_note_off(67);
+    hz_run_steps(2, R);
+    hz_checkf(hz_count(0) == 3 && hz_count(1) == 0, "letting go of the chord ends it",
+              "%d off, %d on", hz_count(0), hz_count(1));
   }
 
   /* ---- 3. even, cumulative, downbeat last ---------------------------------- */
@@ -84,7 +96,7 @@ int main(int argc, char** argv){
     int prev[COLS]; for (int c = 0; c < COLS; c++) prev[c] = 0;
     for (int a = 0; a <= 100; a += 5){
       int n = sounded(path, (double)a, g);
-      int want = ((a * COLS + 50) / 100 < 1 ? 1 : (a * COLS + 50) / 100);
+      int want = (a * COLS + 50) / 100;
       if (n != want) short_++;
       for (int c = 0; c < COLS; c++) if (prev[c] && !g[c]) { moved++; break; }
       if (n > 0 && !g[0]) downbeat++;
@@ -106,15 +118,28 @@ int main(int argc, char** argv){
     hz_checkf(ragged == 0, "kept hits are evenly spaced", "%d settings ragged", ragged);
   }
 
-  /* ---- 4. a thinned hit lets the note before it ring ----------------------- */
-  /* At a long Length each note is cut by the next hit. Thin every other hit and
-     the note rings on to the one after, so the line stays joined up. */
+  /* ---- 4. the gaps go to the chord, and nothing overlaps ------------------ */
+  /* Thin every other hit: the line and the chord take turns, so something
+     always sounds, no key ever sounds twice at once, and nothing hangs. */
   {
     g_len = 4.0;
     sounded(path, 100.0, g);  long full = sounding();
     sounded(path, 50.0, g2);  long half = sounding();
-    hz_checkf(half > full * 9 / 10, "a thinned hit lets the note before it ring",
-              "%ld of %ld samples sounding", half, full);
+    int twice = 0, depth[128] = {0};
+    for (int i = 0; i < hz_nev; i++){
+      int* d = &depth[hz_ev[i].key];
+      if (hz_ev[i].on){ if (++*d > 1) twice++; } else if (*d > 0) --*d;
+    }
+    int dry = 0;
+    for (int i = 0; i < hz_nev; i++) if (hz_ev[i].on && hz_ev[i].vel == 101) dry++;
+    hz_checkf(half > full * 9 / 10 && dry > 0, "the chord fills the gaps Amount makes",
+              "%ld of %ld samples sounding, %d dry notes", half, full, dry);
+    hz_checkf(twice == 0, "no key sounds twice at once", "%d overlaps", twice);
+    hz_note_off(60); hz_note_off(64); hz_note_off(67);
+    hz_run_steps(4, R);
+    int open = 0;
+    for (int k = 0; k < 128; k++) if (keyOpen(k) > 0) open++;
+    hz_checkf(open == 0, "letting go leaves nothing hanging", "%d keys open", open);
     g_len = 1.0;
   }
 

@@ -33,7 +33,9 @@ the code.
 - **Mix** (experiment, 2026-12-18): Bypass and Amount, in the header beside
   the dice, and their group and remote page in the host. **Bypass** plays
   nothing of the plugin's own and passes the notes you play through.
-  **Amount** is how many of the hits play, thinned evenly, the downbeat last.
+  **Amount** is a dry/wet mix: how many of the hits play, thinned evenly, the
+  downbeat last, with your own notes (dry) filling what it thins. At 0% you
+  hear only your notes.
 
 ## Retired words
 

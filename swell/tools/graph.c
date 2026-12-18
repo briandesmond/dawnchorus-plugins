@@ -35,7 +35,9 @@ static void engineRow(const char* path, const int* c, int steps, char* out, size
   for (int i = 0; i < 32; i++){ k[i] = -1; a[i] = 0; }
   const double sps = hz_sps(R);
   for (int i = 0; i < hz_nev; i++){
-    if (!hz_ev[i].on) continue;
+    /* 101: the held chord, which Amount's dry half plays in its gaps. The
+       graph draws Swell's own notes; Velocity stays at its default 100. */
+    if (!hz_ev[i].on || hz_ev[i].vel == 101) continue;
     const long st = (long)(hz_ev[i].at / sps);
     if (st < 0 || st >= 32) continue;
     if (hz_ev[i].key == 60) a[st] = 1;

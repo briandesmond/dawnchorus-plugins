@@ -90,10 +90,9 @@ const Seabed = (() => {
   /* Amount (mix): how many of k hits play at pct, and whether hit ord is one
      of them. Mirrors seabed::amountKeep / amountKept (euclid.h). */
   function amountKeep(pct, k){
-    if (k <= 0) return 0;
+    if (k <= 0 || pct <= 0) return 0;
     if (pct >= 100) return k;
-    /* Never below one: the downbeat always plays (euclid.h). */
-    return Math.min(k, Math.max(1, Math.floor((pct * k + 50) / 100)));
+    return Math.min(k, Math.floor((pct * k + 50) / 100));
   }
   const amountKept = (pct, k, ord) => { const n = amountKeep(pct, k); return n >= k || nestedChosen(n, k, ord); };
 
@@ -985,7 +984,7 @@ const Seabed = (() => {
     const lab = document.createElement("span"); lab.className = "clabel"; lab.textContent = "Amount";
     const val = document.createElement("span"); val.className = "cval sb-scrub";
     val.tabIndex = 0; val.setAttribute("role", "slider"); val.setAttribute("aria-label", "Amount");
-    val.title = "Amount: how many of the hits play. Thinned hits let the note before ring";
+    val.title = "Amount: dry/wet. Below 100 % your own notes fill what it thins; at 0 % they are all you hear";
     wrap.append(lab, val);
     const pw = document.createElement("button");
     pw.type = "button"; pw.className = "power"; pw.id = "bypass";

@@ -156,17 +156,16 @@ constexpr int shareOf(int pct, int n) {
 
 // Amount, the mix control (experiment, Brian 2026-12-18): how many of k hits
 // still play at pct percent (0..100). Unlike shareOf it reaches every hit at
-// 100; at 0 it keeps one, the downbeat. Which ones: the first n places of the nested
+// 100 and none at 0, where only the dry half (your own notes) plays. Which ones: the first n places of the nested
 // queue, so turning Amount up only ever adds hits, they come in evenly, and
 // the downbeat (place 0) is the last to go. Both products use it.
 constexpr int amountKeep(int pct, int k) {
-  if (k <= 0) return 0;
+  if (k <= 0 || pct <= 0) return 0;
   if (pct >= 100) return k;
-  // Never below one: the downbeat always plays, so Amount thins a loop and
-  // never empties it; Bypass is the way out (Brian, 2026-12-18: "I hear
-  // nothing with amount set to 0").
+  // It may round down to none: what Amount takes, the dry half fills (your
+  // own notes; Brian, 2026-12-18: "0% plays your notes").
   const int c = (pct * k + 50) / 100;
-  return c > k ? k : (c < 1 ? 1 : c);
+  return c > k ? k : c;
 }
 inline bool amountKept(int pct, int k, int ord) {
   const int n = amountKeep(pct, k);
