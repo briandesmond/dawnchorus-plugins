@@ -1,15 +1,14 @@
 #!/bin/bash
-# Build and run every Shoal check against the installed bundle.
-B=~/Library/Audio/Plug-Ins/CLAP/Shoal.clap/Contents/MacOS/Shoal
-# The repo this script sits in, wherever it is checked out.
+# Build and run every Shoal check against the installed bundle. The runner is
+# seabed's (../../seabed/tools/run-tests.sh), shared with Swell; this file is
+# the list and how to build the checks that link Shoal's own source.
+PRODUCT=shoal; NAME=Shoal; PEER=swell
 R="$(cd "$(dirname "$0")/.." && pwd)"
-SEABED=$R/../seabed
 cd "$(dirname "$0")" || exit 1
-# Every test reads and writes a scratch preference file, never your own: a
+# Every check reads and writes a scratch preference file, never your own: a
 # theme you picked would otherwise change what the checks see.
 export SHOAL_PREFS_DIR="$(mktemp -d)"
 trap 'rm -rf "$SHOAL_PREFS_DIR"' EXIT
-INC=$SEABED/vendor/clap/include
 
 declare -a NAMES DESCS
 add(){ NAMES+=("$1"); DESCS+=("$2"); }
@@ -18,6 +17,7 @@ add smoke  "loads, declares its parameters, and plays every lane"
 add engine "the figure, the distributions, the transport, the note balance"
 add params "every id round-trips through the host; mute and solo release"
 add presets "eight files, discovered, named, loadable, and different"
+add flush  "an edit made while idle, or in a burst, still reaches the host"
 add appearance "your theme and note map open every new Shoal; projects keep theirs"
 add golden  "factory presets play what they did; old files load right"
 add bufsize "the host's block size never changes what plays"
@@ -30,67 +30,18 @@ add hover   "every control lights up on hover and shows the right cursor"
 add states  "text and buttons keep their size when hovered, pressed or selected"
 add snap    "the editor looks as approved (ask before accepting new pictures)"
 
-# The two audits: what the interface promises, and what the format expects.
-AUDIT=0
-echo
-python3 "$R/../seabed/tools/ui_audit.py" "$R" --peer "$R/../swell" || AUDIT=1
-python3 "$R/../seabed/tools/terms.py" "$R" || AUDIT=1   # the words in seabed/TERMS.md
-"$R/../seabed/tools/parity" || AUDIT=1
-# Randomize's walk: repeatable, in range, never two near-identical presses.
-if command -v node >/dev/null 2>&1; then
-  if node "$R/../seabed/tools/randomize.js" > out.randomize 2>&1; then
-    echo "  OK    Randomize: repeatable, in range, every knob moves, evenly spread"
-  else echo "  FAIL  Randomize's walk (see out.randomize)"; AUDIT=1; fi
-fi
-# The shared queue every count control uses: nested, even, downbeat-safe.
-if c++ -std=c++17 -O1 -o queue "$R/../seabed/tools/queue.cpp" -I"$R/../seabed/include" 2>/dev/null; then
-  ./queue > out.queue; q=$?
-  if [ $q = 0 ]; then echo "  OK    the shared queue: nested, even, downbeat-safe for 2..32 hits"
-  else cat out.queue; AUDIT=1; fi
-else echo "  FAIL  the shared queue check did not build"; AUDIT=1; fi
-# Every note on its grid line, at five window sizes, 1x and 2x (headless Chrome).
-python3 "$R/../seabed/tools/align.py" "$R" || AUDIT=1
-cc -o clap_audit clap_audit.c -I. -I"$INC" 2>/dev/null && ./clap_audit "$B" || AUDIT=1
-echo
-
-printf "TEST     WHAT IT CHECKS                                       RESULT\n"
-printf -- "----------------------------------------------------------------------------\n"
-
-pass=0; fail=0; failed=""
-for i in "${!NAMES[@]}"; do
-  t="${NAMES[$i]}"
-  rm -f "$t"
-  if [ "$t" = "rtsafe" ]; then
-    # Links the whole plugin in, so a global operator new here sees the audio
-    # path's allocations; the window is stubbed inside the harness.
-    c++ -std=c++17 -O2 -o "$t" "$t.cpp" "$R/src/plugin.cpp" "$R/src/engine.cpp" \
-        "$R/src/parameters.cpp" "$R/src/presets.cpp" "$R/src/userprefs.cpp" \
-        -I"$R/include" -I"$SEABED/include" -I"$INC" 2>/dev/null
-  elif [ -f "$t.cpp" ]; then
-    # Links the engine in directly, so a check can read engine state that no
-    # host-facing extension exposes.
-    c++ -std=c++17 -O1 -o "$t" "$t.cpp" "$R/src/engine.cpp" "$R/src/parameters.cpp" \
-        -I"$R/include" -I"$SEABED/include" -I"$INC" 2>/dev/null
-  elif [ -f "$t.c" ]; then
-    cc -o "$t" "$t.c" -I"$INC" -I"$SEABED/include" 2>/dev/null
-  fi
-  if [ -f "$t.py" ]; then          # nothing to build; runs against ui/ui.html
-    ( python3 "$t.py" >"out.$t" 2>&1; echo $? >"rc.$t" )
-  elif [ ! -x "$t" ]; then
-    printf "%-8s %-52s BUILD FAILED\n" "$t" "${DESCS[$i]}"; fail=$((fail+1)); failed="$failed $t"; continue
-  else
-    ( ./"$t" "$B" >"out.$t" 2>&1; echo $? >"rc.$t" )
-  fi
-  if [ "$(cat "rc.$t")" = "0" ]; then
-    printf "%-8s %-52s pass\n" "$t" "${DESCS[$i]}"; pass=$((pass+1))
-  else
-    printf "%-8s %-52s FAIL (%s)\n" "$t" "${DESCS[$i]}" "$(cat "rc.$t")"
-    fail=$((fail+1)); failed="$failed $t"
-  fi
-done
-# What a failed harness said, so CI's log shows why and not just that.
-for t in $failed; do [ -f "out.$t" ] && { echo; echo "== $t"; grep -v "^  ok " "out.$t" | head -40; }; done
-printf -- "----------------------------------------------------------------------------\n"
-printf "%d passed, %d failed%s\n" "$pass" "$fail" "$([ -n "$failed" ] && echo " :$failed")"
-# Audits count too: they used to set AUDIT and nothing read it.
-[ "$fail" -eq 0 ] && [ "$AUDIT" -eq 0 ]
+# The .cpp checks link Shoal's source in directly: rtsafe the whole plugin, so
+# a global operator new sees the audio path's allocations (the window is
+# stubbed inside it); the rest the engine, to read state no extension exposes.
+product_build(){
+  local t=$1 S="$R/src" I=(-I"$R/include" -I"$R/../seabed/include" -I"$R/../seabed/vendor/clap/include")
+  case "$t" in
+    rtsafe|flush)
+      c++ -std=c++17 -O2 $ARCHF -o "$t" "$t.cpp" "$S/plugin.cpp" "$S/engine.cpp" \
+          "$S/parameters.cpp" "$S/presets.cpp" "$S/userprefs.cpp" "${I[@]}" $LIBS 2>"out.$t" ;;
+    *)
+      c++ -std=c++17 -O1 $ARCHF -o "$t" "$t.cpp" "$S/engine.cpp" "$S/parameters.cpp" \
+          "${I[@]}" $LIBS 2>"out.$t" ;;
+  esac
+}
+source "$R/../seabed/tools/run-tests.sh"

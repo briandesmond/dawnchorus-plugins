@@ -87,7 +87,7 @@ int main() {
   /* Queued is not sent. Without this the edit sits in the queue until the host
      happens to process, which while idle may be never. */
   nFlushRequests = 0;
-  plug.uiParam(HITS, 0.42);
+  plug.uiParam(HITS, 13);
   check(nFlushRequests > 0, "moving a control asks the host for a flush",
         "%d request(s)", nFlushRequests);
 
@@ -105,14 +105,29 @@ int main() {
      "assign the thing I am holding" works at all. */
   nVal = nBegin = nEnd = 0;
   plug.uiGesture(HITS, true);
-  plug.uiParam(HITS, 0.61);
+  plug.uiParam(HITS, 19);
   plug.uiGesture(HITS, false);
   plug.drainUiEvents(&out);
   check(nBegin == 1 && nEnd == 1 && nVal == 1,
         "the gesture brackets travel with it",
         "begin %d, value %d, end %d", nBegin, nVal, nEnd);
 
-  /* ---- 4. nothing is sent twice ----------------------------------------- */
+  /* ---- 4. a burst past the queue keeps its last value -------------------- */
+  /* A Randomize is hundreds of edits. Past the queue, the last value moved
+     must be the one the engine and the host end on, and a gesture whose begin
+     went out must still be closed. */
+  nVal = nBegin = nEnd = 0;
+  plug.uiGesture(HITS, true);
+  for (int i = 0; i < 9000; i++) plug.uiParam(HITS, 1 + (i % 32));
+  plug.uiParam(HITS, 23);
+  plug.uiGesture(HITS, false);
+  plug.drainUiEvents(&out);
+  plug.drainUiEvents(&out);
+  { double v = 0; plug.getParamValue(HITS, &v);
+    check(v == 23, "after a burst bigger than the queue, the value holds", "%g", v); }
+  check(nBegin == nEnd, "and every gesture begun is ended", "begin %d, end %d", nBegin, nEnd);
+
+  /* ---- 5. nothing is sent twice ----------------------------------------- */
   /* Draining leaves the queue empty; a second flush with no edits in between
      must be silent, or every idle callback would re-send the last move. */
   nVal = nBegin = nEnd = 0;
@@ -121,10 +136,10 @@ int main() {
         "a second flush with nothing pending sends nothing",
         "%d value, %d gesture", nVal, nBegin + nEnd);
 
-  /* ---- 5. a null output is survivable ------------------------------------ */
+  /* ---- 6. a null output is survivable ------------------------------------ */
   /* flush() may hand us no output queue. Dropping the events is correct; a
      crash is not. */
-  plug.uiParam(HITS, 0.5);
+  plug.uiParam(HITS, 16);
   plug.drainUiEvents(nullptr);
   check(true, "flushing with no output queue does not crash", "");
 

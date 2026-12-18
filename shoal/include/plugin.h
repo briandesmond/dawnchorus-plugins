@@ -174,6 +174,8 @@ private:
   std::atomic<bool> noteNamesStale{false};
   // A gesture begin that did not fit, so its end is not sent alone. Main thread.
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
+  std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> pendingEnd{};
+  std::atomic<bool> anyPendingEnd{false};
   bool pushUiEvent(const UiEvent& e);
   void requestHostFlush();
   std::atomic<int> uiStep{0}, uiLoop{0};

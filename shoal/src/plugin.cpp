@@ -180,7 +180,12 @@ void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
     gestureDropped[id] = !pushUiEvent(UiEvent{ id, 0.0, 1 });
   } else {
     if (gestureDropped[id]) { gestureDropped[id] = false; return; }
-    pushUiEvent(UiEvent{ id, 0.0, 2 });
+    // The begin went out, so the end must too. If the queue is full, the
+    // audio thread sends it after the queue, with the final value first.
+    if (!pushUiEvent(UiEvent{ id, 0.0, 2 })) {
+      pendingEnd[id].store(true, std::memory_order_relaxed);
+      anyPendingEnd.store(true, std::memory_order_release);
+    }
   }
   requestHostFlush();
 }
@@ -240,6 +245,25 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
   if (uiOverflow.exchange(false, std::memory_order_acq_rel))
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
       engineValues[i] = mirror[i].load(std::memory_order_relaxed);
+  // Gesture ends that found the queue full. Hold them while there is nowhere
+  // to send them, so the host still sees every gesture closed.
+  if (out && anyPendingEnd.exchange(false, std::memory_order_acquire))
+    for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++) {
+      if (!pendingEnd[i].exchange(false, std::memory_order_relaxed)) continue;
+      clap_event_param_value v{};
+      v.header.size = sizeof v; v.header.time = 0;
+      v.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      v.header.type = CLAP_EVENT_PARAM_VALUE; v.header.flags = 0;
+      v.param_id = stableId(i); v.value = mirror[i].load(std::memory_order_relaxed);
+      v.note_id = -1; v.port_index = -1; v.channel = -1; v.key = -1;
+      out->try_push(out, &v.header);
+      clap_event_param_gesture g{};
+      g.header.size = sizeof g; g.header.time = 0;
+      g.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      g.header.type = CLAP_EVENT_PARAM_GESTURE_END; g.header.flags = 0;
+      g.param_id = stableId(i);
+      out->try_push(out, &g.header);
+    }
 }
 
 bool ShoalPlugin::handleParamEvent(const clap_event_header_t* h) {

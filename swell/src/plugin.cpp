@@ -132,7 +132,13 @@ void SwellPlugin::uiGesture(uint32_t id, bool begin) {
     gestureDropped[id] = !pushUiEvent(id, 0.0, 1);
   } else {
     if (gestureDropped[id]) { gestureDropped[id] = false; return; }
-    pushUiEvent(id, 0.0, 2);
+    // The begin went out, so the end must too. If the queue is full, the
+    // audio thread sends it after the queue, with the final value first.
+    if (!pushUiEvent(id, 0.0, 2)) {
+      pendingEnd[id].store(true, std::memory_order_relaxed);
+      anyPendingEnd.store(true, std::memory_order_release);
+      requestHostFlush();
+    }
   }
 }
 
@@ -373,6 +379,28 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
     if (overflowSet[i].exchange(false, std::memory_order_acq_rel)) {
       paramValues[i] = overflowValue[i].load(std::memory_order_relaxed);
       dirty = true;
+    }
+  // Gesture ends that found the queue full. Hold them while there is nowhere
+  // to send them, so the host still sees every gesture closed.
+  if (out && anyPendingEnd.exchange(false, std::memory_order_acquire))
+    for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+      if (!pendingEnd[i].exchange(false, std::memory_order_relaxed)) continue;
+      clap_event_param_value pv;
+      memset(&pv, 0, sizeof(pv));
+      pv.header.size = sizeof(pv);
+      pv.header.type = CLAP_EVENT_PARAM_VALUE;
+      pv.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      pv.param_id = i;
+      pv.port_index = -1; pv.key = -1; pv.channel = -1; pv.note_id = -1;
+      pv.value = paramValues[i];
+      out->try_push(out, &pv.header);
+      clap_event_param_gesture g;
+      memset(&g, 0, sizeof(g));
+      g.header.size = sizeof(g);
+      g.header.type = CLAP_EVENT_PARAM_GESTURE_END;
+      g.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      g.param_id = i;
+      out->try_push(out, &g.header);
     }
   if (dirty) syncAllParameters();
 }

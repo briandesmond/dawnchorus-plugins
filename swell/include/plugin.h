@@ -247,6 +247,8 @@ private:
   std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> overflowSet{};
   // A gesture begin that did not fit, so its end is not sent alone. Main thread.
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
+  std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> pendingEnd{};
+  std::atomic<bool> anyPendingEnd{false};
 
   // low 32 bits: step + 1 (so -1 is representable). high 32: loop.
   std::atomic<uint64_t> playPos{0};
