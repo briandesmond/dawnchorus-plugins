@@ -6,21 +6,30 @@
 
 namespace Arpeggio {
 
-// Manages chord input state and Hold modes
+// The keys Swell plays from: the ones held down, plus the ones the sustain
+// pedal is holding.
+//
+// The pedal works the way it does on a piano. A key pressed or still held while
+// the pedal is down keeps sounding after it is let go, until the pedal comes up.
+// So a chord can be played, caught with the pedal, and the hands freed.
+//
+// (This used to carry four Hold modes -- Hold All, Latch, Chord, Toggle -- of
+// which only Chord could ever be selected. The pedal is the hold that people
+// actually reach for, so the modes went and the pedal came in, 2026-12-18.)
 class ChordState {
 public:
   ChordState();
 
-  void setHoldMode(HoldMode mode) { holdMode = mode; }
-  HoldMode getHoldMode() const { return holdMode; }
-
   void noteOn(uint8_t key, uint8_t velocity);
   void noteOff(uint8_t key);
+  // Every key and the pedal: a host's all-notes-off, a choke, a transport reset.
   void allNotesOff();
+  // MIDI CC 64. Lifting it lets go of every key that is not still held down.
+  void setSustain(bool down);
+  bool sustain() const { return pedal; }
 
-  std::vector<uint8_t> getActiveNotes() const;
-  // Same list, into a buffer the caller owns and reuses. The returning form
-  // allocates, which the audio thread must not do.
+  // The active keys, low to high, into a buffer the caller owns and reuses:
+  // the audio thread must not allocate.
   void collectActiveNotes(std::vector<uint8_t>& out) const;
 
   // Velocity the key was actually played at, for the Velocity offset.
@@ -30,13 +39,11 @@ public:
   bool hasNotes() const;
   int getNoteCount() const;
 
-  void clearToggleStates();
-
 private:
-  HoldMode holdMode;
   std::array<bool, 128> heldKeys;
+  std::array<bool, 128> sustainedKeys;
+  bool pedal = false;
   std::vector<uint8_t> activeNotes;
-  std::array<bool, 128> toggleStates;
   std::array<uint8_t, 128> playedVelocity;
 
   void updateActiveNotes();

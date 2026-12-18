@@ -50,8 +50,6 @@ struct ActiveNote {
   uint8_t lane = 0;
 };
 
-enum class HoldMode : uint8_t { HOLD_ALL = 0, LATCH = 1, CHORD = 2, TOGGLE = 3 };
-enum class PlaybackStyle : uint8_t { REPEAT = 0, ARPEGGIATE = 1 };
 // Note Length / Velocity / Velocity Mode are shared by both voices. The two
 // octave controls collapse into SPREAD: Anchor sits at 0 and SPREAD is how
 // many octaves Movement rides above (or below) it.

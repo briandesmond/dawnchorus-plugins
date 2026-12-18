@@ -371,6 +371,21 @@ function knobSet(which, id, v){
     for (let i = 0; i < LANES; i++) if (i !== sel) setValue(lp(i, which.lane), val);
   }
 }
+/* Every parameter a knob moves: its own, plus the other seven lanes' when
+   Link all lanes is on. Each gets a gesture, so a host writing automation
+   records all eight as one move; bracketing only the selected lane left the
+   other seven as bare jumps. */
+function knobIds(which, id){
+  if (!(which.link && locked[which.link] && which.lane !== undefined)) return [id];
+  const ids = [id];
+  for (let i = 0; i < LANES; i++) if (i !== sel) ids.push(lp(i, which.lane));
+  return ids;
+}
+function gestureAll(ids, fn){
+  ids.forEach(id => Shoal.send({type:"gestureBegin", id}));
+  fn();
+  ids.forEach(id => Shoal.send({type:"gestureEnd", id}));
+}
 function makeKnob(host, label, which, tint, fmt, inert){
   const wrap = document.createElement("div"); wrap.className = "ctl";
   const lab = document.createElement("div"); lab.className = "clabel"; lab.textContent = label;
@@ -429,12 +444,16 @@ function makeKnob(host, label, which, tint, fmt, inert){
   // Double-click puts the knob back to its default, as one undo step.
   hostMenu(svg, pid);
   svg.addEventListener("dblclick", e => {
-    const id = pid(); gesture(id, () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
+    const id = pid(); gestureAll(knobIds(which, id), () => knobSet(which, id, PARAMS[id].def)); e.preventDefault();
   });
+  // The ids the drag began on, so it ends the same gestures however the lane
+  // selection or the link changes before the button comes up.
+  let dragIds = [];
   svg.addEventListener("pointerdown", e => {
     dragging = true; y0 = e.clientY; v0 = state[pid()];
     svg.setPointerCapture(e.pointerId);
-    Shoal.send({type:"gestureBegin", id:pid()}); e.preventDefault();
+    dragIds = knobIds(which, pid());
+    dragIds.forEach(id => Shoal.send({type:"gestureBegin", id})); e.preventDefault();
   });
   svg.addEventListener("pointermove", e => {
     if (!dragging) return;
@@ -445,13 +464,15 @@ function makeKnob(host, label, which, tint, fmt, inert){
     if (!dragging) return;
     dragging = false;
     try { svg.releasePointerCapture(e.pointerId); } catch(_){}
-    Shoal.send({type:"gestureEnd", id:pid()});
+    dragIds.forEach(id => Shoal.send({type:"gestureEnd", id})); dragIds = [];
   };
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
   svg.addEventListener("keydown", e => {
-    const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-    if (d){ const id = pid(); gesture(id, () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
+    // The same keys as Swell's knobs: up or right raises, down or left lowers.
+    const d = (e.key === "ArrowUp" || e.key === "ArrowRight") ? 1
+            : (e.key === "ArrowDown" || e.key === "ArrowLeft") ? -1 : 0;
+    if (d){ const id = pid(); gestureAll(knobIds(which, id), () => knobSet(which, id, state[id] + d)); e.preventDefault(); }
   });
   knobs.push(K); return K;
 }

@@ -104,7 +104,19 @@ void ShoalPlugin::applyFromMain(const Values& in) {
   // The host and the UI see the new values at once either way.
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
     mirror[i].store(next[i], std::memory_order_relaxed);
-  if (active && host && host->request_process) host->request_process(host);
+  requestHostFlush();
+}
+
+// Ask the host for a process() or a params.flush(), whichever it can give.
+// request_process was used here, and it does nothing for an inactive plugin,
+// so an edit made then waited for the next activation. request_flush is the
+// call the spec gives for exactly this, and the one Swell uses.
+void ShoalPlugin::requestHostFlush() {
+  if (!host || !host->get_extension) return;
+  const auto* hp = static_cast<const clap_host_params_t*>(
+      host->get_extension(host, CLAP_EXT_PARAMS));
+  if (hp && hp->request_flush) hp->request_flush(host);
+  else if (active && host->request_process) host->request_process(host);
 }
 
 bool ShoalPlugin::takePending() {
@@ -127,24 +139,40 @@ void ShoalPlugin::uiParam(uint32_t id, double value) {
   // Choosing a theme in the window is choosing it for every Shoal you open.
   if (id == globalId(Global::APPEARANCE)) UserPrefs::setAppearance(static_cast<int>(value));
 
+  if (!pushUiEvent(UiEvent{ id, value, 0 })) {
+    // Full. The window and the host already show the new value (the mirror),
+    // so the engine must get it too. Dropping it, as this did, left the window
+    // showing a value the engine never played. The audio thread copies the
+    // whole mirror in once it has drained what is queued, so nothing older
+    // lands on top of it.
+    uiOverflow.store(true, std::memory_order_release);
+    notifyHostParamValues();
+  }
+  requestHostFlush();
+}
+
+bool ShoalPlugin::pushUiEvent(const UiEvent& e) {
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
-  if (next == uiTail.load(std::memory_order_acquire)) return;   // full: drop
-  uiQueue[head] = UiEvent{ id, value, 0 };
+  if (next == uiTail.load(std::memory_order_acquire)) return false;
+  uiQueue[head] = e;
   uiHead.store(next, std::memory_order_release);
-  if (host && host->request_process) host->request_process(host);
+  return true;
 }
 
 void ShoalPlugin::uiGesture(uint32_t id, bool begin) {
   if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return;
   // Appearance is read-only to the host, so there is no edit for it to record.
   if (id == globalId(Global::APPEARANCE)) return;
-  const uint32_t head = uiHead.load(std::memory_order_relaxed);
-  const uint32_t next = (head + 1) % UI_QUEUE;
-  if (next == uiTail.load(std::memory_order_acquire)) return;
-  uiQueue[head] = UiEvent{ id, 0.0, static_cast<uint8_t>(begin ? 1 : 2) };
-  uiHead.store(next, std::memory_order_release);
-  if (host && host->request_process) host->request_process(host);
+  // A gesture is a pair. If its begin could not be queued, its end must not
+  // go either: a host handed an end with no begin is left confused.
+  if (begin) {
+    gestureDropped[id] = !pushUiEvent(UiEvent{ id, 0.0, 1 });
+  } else {
+    if (gestureDropped[id]) { gestureDropped[id] = false; return; }
+    pushUiEvent(UiEvent{ id, 0.0, 2 });
+  }
+  requestHostFlush();
 }
 
 // The page has just set the eight notes to a map; remember it for the next
@@ -198,58 +226,65 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
     }
   }
   uiTail.store(tail, std::memory_order_release);
+  // An edit that found the queue full is in the mirror only; take it from there.
+  if (uiOverflow.exchange(false, std::memory_order_acq_rel))
+    for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
+      engineValues[i] = mirror[i].load(std::memory_order_relaxed);
+}
+
+bool ShoalPlugin::handleParamEvent(const clap_event_header_t* h) {
+  if (!h || h->space_id != CLAP_CORE_EVENT_SPACE_ID) return false;
+  if (h->type == CLAP_EVENT_PARAM_VALUE) {
+    const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
+    const uint32_t ix = indexOf(e->param_id);
+    if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
+      mirror[ix].store(e->value, std::memory_order_relaxed);
+      engineValues[ix] = e->value;
+      return true;
+    }
+  } else if (h->type == CLAP_EVENT_PARAM_MOD) {
+    const auto* e = reinterpret_cast<const clap_event_param_mod*>(h);
+    const uint32_t ix = indexOf(e->param_id);
+    // `amount` is the offset to apply RIGHT NOW, not a delta to
+    // accumulate: the host re-sends it whenever it changes and sends 0
+    // when modulation stops. Adding it into the stored value instead
+    // ratchets a parameter to its limit under a steady modulator.
+    //
+    // Note-scoped offsets are ignored on purpose: Shoal decides which
+    // notes exist, so a per-voice offset has nothing to act on.
+    if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS) &&
+        e->note_id < 0 && e->key < 0 && e->channel < 0) {
+      paramMod[ix].store(e->amount, std::memory_order_relaxed);
+      return true;
+    }
+  }
+  return false;
 }
 
 void ShoalPlugin::handleParamEvents(const clap_input_events_t* in) {
   if (!in) return;
   const uint32_t n = in->size(in);
-  for (uint32_t i = 0; i < n; i++) {
-    const clap_event_header_t* h = in->get(in, i);
-    if (!h || h->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
-    if (h->type == CLAP_EVENT_PARAM_VALUE) {
-      const auto* e = reinterpret_cast<const clap_event_param_value*>(h);
-      const uint32_t ix = indexOf(e->param_id);
-      if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
-        mirror[ix].store(e->value, std::memory_order_relaxed);
-        engineValues[ix] = e->value;
-      }
-    } else if (h->type == CLAP_EVENT_PARAM_MOD) {
-      const auto* e = reinterpret_cast<const clap_event_param_mod*>(h);
-      const uint32_t ix = indexOf(e->param_id);
-      if (ix < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) {
-        // `amount` is the offset to apply RIGHT NOW, not a delta to
-        // accumulate: the host re-sends it whenever it changes and sends 0
-        // when modulation stops. Adding it into the stored value instead
-        // ratchets a parameter to its limit under a steady modulator.
-        //
-        // Note-scoped offsets are ignored on purpose: Shoal decides which
-        // notes exist, so a per-voice offset has nothing to act on.
-        if (e->note_id < 0 && e->key < 0 && e->channel < 0)
-          paramMod[ix].store(e->amount, std::memory_order_relaxed);
-      }
-    }
+  for (uint32_t i = 0; i < n; i++) handleParamEvent(in->get(in, i));
+}
+
+// Modulation is applied HERE, on the way in, and never stored: the value the
+// user set is what state saves and what a knob drags from. Folding it into
+// the stored value is what makes a modulated knob drift and never come back.
+void ShoalPlugin::applyParams() {
+  modulated = engineValues;
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
+    const auto& info = ParameterManager::getInfo(i);
+    modulated[i] = std::clamp(modulated[i]
+                   + paramMod[i].load(std::memory_order_relaxed),
+                   info.minValue, info.maxValue);
   }
+  engine.readParams(modulated.data());
 }
 
 clap_process_status ShoalPlugin::process(const clap_process* p) {
   if (!p) return CLAP_PROCESS_CONTINUE;
   takePending();          // a whole patch from the main thread comes first
-  handleParamEvents(p->in_events);
   drainUiQueue(p->out_events, p->frames_count);
-
-  // Modulation is applied HERE, on the way in, and never stored: the value the
-  // user set is what state saves and what a knob drags from. Folding it into
-  // the stored value is what makes a modulated knob drift and never come back.
-  {
-    modulated = engineValues;
-    for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++) {
-      const auto& info = ParameterManager::getInfo(i);
-      modulated[i] = std::clamp(modulated[i]
-                     + paramMod[i].load(std::memory_order_relaxed),
-                     info.minValue, info.maxValue);
-    }
-    engine.readParams(modulated.data());
-  }
 
   double tempo = 120.0;
   bool playing = true, haveBeats = false;
@@ -272,22 +307,57 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   notes.clear();
+  // The sequence belongs to the HOST'S TIMELINE, not to the transport button.
+  //
+  // Every step index is a pure function of the song position, so: pausing and
+  // playing again picks up exactly where the music is, rather than starting
+  // the pattern over; returning to zero and playing DOES start it over,
+  // because bar one is where step one lives; dropping the playhead anywhere
+  // gives what that bar always gives; and an offline bounce renders
+  // identically to playback, with no random state to carry across.
+  //
+  // Capturing an origin on the transport's rising edge -- which is what this
+  // did briefly -- buys "play always starts the beat" and costs every one of
+  // those. The timeline is the better master.
+  //
+  // SAMPLE-ACCURATE: the block runs in pieces, split at each automation or
+  // modulation event, so a change lands on the sample the host put it on.
+  // Applied at the start of the block, a change moved by up to a buffer, and
+  // the same song bounced at another buffer size could play differently.
+  const uint32_t frames = p->frames_count;
+  const double bps = tempo / 60.0 / sampleRate;
+  uint32_t pos = 0;
+  auto run = [&](uint32_t to) {
+    if (to <= pos) return;
+    if (playing) {
+      const size_t first = notes.size();
+      double at = beats + pos * bps;
+      if (looping && loopEnd > loopStart && at >= loopEnd)
+        at = loopStart + std::fmod(at - loopStart, loopEnd - loopStart);
+      engine.process(to - pos, tempo, at, haveBeats, notes, looping, loopStart, loopEnd);
+      for (size_t k = first; k < notes.size(); k++)
+        notes[k].sampleOffset += static_cast<int32_t>(pos);
+    }
+    pos = to;
+  };
+  bool dirty = true;   // the first piece reads what the UI and flush just set
+  if (p->in_events) {
+    const uint32_t n = p->in_events->size(p->in_events);
+    for (uint32_t i = 0; i < n;) {
+      const clap_event_header_t* h = p->in_events->get(p->in_events, i);
+      const uint32_t at = h ? std::min(h->time, frames) : pos;
+      if (at > pos) { if (dirty) { applyParams(); dirty = false; } run(at); }
+      for (; i < n; i++) {   // every event on this sample, then one read
+        const clap_event_header_t* e = p->in_events->get(p->in_events, i);
+        if (e && std::min(e->time, frames) != at) break;
+        if (handleParamEvent(e)) dirty = true;
+      }
+    }
+  }
+  if (dirty) applyParams();
+  run(frames);
   if (playing) {
-    // The sequence belongs to the HOST'S TIMELINE, not to the transport button.
-    //
-    // Every step index is a pure function of the song position, so: pausing and
-    // playing again picks up exactly where the music is, rather than starting
-    // the pattern over; returning to zero and playing DOES start it over,
-    // because bar one is where step one lives; dropping the playhead anywhere
-    // gives what that bar always gives; and an offline bounce renders
-    // identically to playback, with no random state to carry across.
-    //
-    // Capturing an origin on the transport's rising edge -- which is what this
-    // did briefly -- buys "play always starts the beat" and costs every one of
-    // those. The timeline is the better master.
     wasPlaying = true;
-    engine.process(p->frames_count, tempo, beats, haveBeats, notes,
-                   looping, loopStart, loopEnd);
   } else {
     // Stopped: close anything still sounding rather than leaving it hanging.
     // A drum lane holding a note across a transport stop is the one thing a

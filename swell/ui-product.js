@@ -1443,7 +1443,9 @@ makeSeg (document.getElementById("s-sdir"),   P.SPREAD_DIR, ["Up + Down", "Up"],
   const ICONS = ['<path d="M6 1.6 8.8 5.2H3.2zM6 10.4 8.8 6.8H3.2z"/>',
                  '<path d="M6 3.6 8.8 7.8H3.2z"/>'];
   document.querySelectorAll("#s-sdir .seg button").forEach((btn, i) => {
-    const label = btn.dataset.label;
+    // The words makeSeg wrote, read before the icon replaces them. This read
+    // btn.dataset.label, which nothing sets, so both halves said "undefined".
+    const label = btn.textContent;
     btn.title = label; btn.setAttribute("aria-label", label);
     btn.innerHTML = '<svg viewBox="0 0 12 12" fill="currentColor" '
       + 'aria-hidden="true">' + ICONS[i] + '</svg>';

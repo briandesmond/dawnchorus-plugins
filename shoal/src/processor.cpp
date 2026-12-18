@@ -450,10 +450,10 @@ static void describe(const clap_preset_discovery_metadata_receiver_t* r, const c
   if (r->set_flags)       r->set_flags(r, CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
   if (r->set_description) r->set_description(r, desc);
   if (r->add_creator)     r->add_creator(r, "Shoal");
-  if (r->add_feature) {   // the same features the plugin declares, so a preset shows in the same filters
-    r->add_feature(r, CLAP_PLUGIN_FEATURE_NOTE_EFFECT);
-    r->add_feature(r, CLAP_PLUGIN_FEATURE_UTILITY);
-  }
+  // The features the plugin declares, read from its list, so a preset shows in
+  // the same filters and the two cannot drift apart.
+  if (r->add_feature)
+    for (const char* const* f = FEATURES; *f; f++) r->add_feature(r, *f);
 }
 
 static bool preset_provider_get_metadata(const clap_preset_discovery_provider*, uint32_t location_kind,

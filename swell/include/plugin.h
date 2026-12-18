@@ -236,10 +236,17 @@ private:
   // drains it in process() and forwards each entry to the host so that moving a
   // control in the UI records automation.
   struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0=value 1=begin 2=end
-  static constexpr uint32_t UI_QUEUE = 512;
+  // Room for several whole Randomize presses at once. A full queue still never
+  // drops a value (see pushUiEvent).
+  static constexpr uint32_t UI_QUEUE = 4096;
   std::array<UiEvent, UI_QUEUE> uiQueue;
   std::atomic<uint32_t> uiHead{0};   // written by main
   std::atomic<uint32_t> uiTail{0};   // written by audio
+  // A value that found the queue full, applied after the queue drains.
+  std::array<std::atomic<double>, ParameterManager::TOTAL_PARAMS> overflowValue{};
+  std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> overflowSet{};
+  // A gesture begin that did not fit, so its end is not sent alone. Main thread.
+  std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
 
   // low 32 bits: step + 1 (so -1 is representable). high 32: loop.
   std::atomic<uint64_t> playPos{0};
@@ -263,11 +270,18 @@ private:
   double sampleRate;
   uint32_t maxFrameCount;
 
-  void pushUiEvent(uint32_t id, double value, uint8_t kind);
+  bool pushUiEvent(uint32_t id, double value, uint8_t kind);
   void publishMirror();
 
-  void processInputNotes(const clap_input_events* events);
-  void emitNotes(const clap_output_events* events, uint32_t sampleCount);
+  // One input event, applied now: a note, the pedal, automation, modulation.
+  // `dirty` is set when a parameter changed and the engine needs a sync.
+  void handleInputEvent(const clap_event_header* hdr, bool& dirty);
+  // Run the sequencer over part of the block, `offset` samples in.
+  void runSpan(std::vector<Note>& out, uint32_t offset, uint32_t count);
+  // Hand the arpeggiator the block's transport, moved `offset` samples on.
+  void passTransport(uint32_t offset);
+  const clap_event_transport* spanTransport = nullptr;
+  void emitNotes(const clap_output_events* events, const std::vector<Note>& notes);
   // Reused across blocks. A fresh vector here allocated on the audio thread
   // every single callback -- cheap on an idle machine, and exactly the kind of
   // thing that turns into an occasional dropout under load.

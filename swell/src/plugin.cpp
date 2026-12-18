@@ -126,18 +126,38 @@ void SwellPlugin::uiParam(uint32_t id, double value) {
 
 void SwellPlugin::uiGesture(uint32_t id, bool begin) {
   if (id >= ParameterManager::TOTAL_PARAMS) return;
-  pushUiEvent(id, 0.0, begin ? 1 : 2);
+  // A gesture is a pair. If its begin could not be queued, its end must not
+  // go either: a host handed an end with no begin is left confused.
+  if (begin) {
+    gestureDropped[id] = !pushUiEvent(id, 0.0, 1);
+  } else {
+    if (gestureDropped[id]) { gestureDropped[id] = false; return; }
+    pushUiEvent(id, 0.0, 2);
+  }
 }
 
-void SwellPlugin::pushUiEvent(uint32_t id, double value, uint8_t kind) {
+bool SwellPlugin::pushUiEvent(uint32_t id, double value, uint8_t kind) {
   const uint32_t head = uiHead.load(std::memory_order_relaxed);
   const uint32_t next = (head + 1) % UI_QUEUE;
-  if (next == uiTail.load(std::memory_order_acquire)) return;   // full: drop
+  if (next == uiTail.load(std::memory_order_acquire)) {
+    // Full. A value still has to reach the engine: the window and the host
+    // already show it. Dropping it, as this did, left them showing a value the
+    // engine never played. It waits beside the queue and is applied once the
+    // queue has drained, so nothing older lands on top of it.
+    if (kind == 0) {
+      overflowValue[id].store(value, std::memory_order_relaxed);
+      overflowSet[id].store(true, std::memory_order_release);
+      notifyHostParamValues();
+      requestHostFlush();
+    }
+    return false;
+  }
   uiQueue[head] = UiEvent{id, value, kind};
   uiHead.store(next, std::memory_order_release);
   // Queued is not sent. Ask the host to schedule a process() or a flush() so
   // the edit -- and the gesture around it -- actually leaves the plugin.
   requestHostFlush();
+  return true;
 }
 
 void SwellPlugin::hostLog(clap_log_severity severity, const char* msg) const {
@@ -313,8 +333,6 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
 
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
-  if (tail == head) return;
-
   bool dirty = false;
   while (tail != head) {
     const UiEvent ev = uiQueue[tail];
@@ -350,6 +368,12 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
   }
 
   uiTail.store(tail, std::memory_order_release);
+  // Edits that found the queue full, last of all (see pushUiEvent).
+  for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
+    if (overflowSet[i].exchange(false, std::memory_order_acq_rel)) {
+      paramValues[i] = overflowValue[i].load(std::memory_order_relaxed);
+      dirty = true;
+    }
   if (dirty) syncAllParameters();
 }
 
@@ -625,34 +649,52 @@ void SwellPlugin::syncAllParameters() {
 clap_process_status SwellPlugin::process(const clap_process* proc) {
   if (proc == nullptr) return CLAP_PROCESS_ERROR;
 
+  // The transport at the start of the block. A block run in pieces moves the
+  // song position along with each piece (see runSpan).
+  spanTransport = proc->transport;
   if (proc->transport != nullptr) {
     if (proc->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) {
       arpeggiator.setTempo(proc->transport->tempo);
     }
-    const bool hasBeats = (proc->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) != 0;
-    const double beats = hasBeats
-        ? static_cast<double>(proc->transport->song_pos_beats) / CLAP_BEATTIME_FACTOR
-        : 0.0;
-    const bool looping = (proc->transport->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE) != 0;
-    arpeggiator.setTransportInfo(
-        beats, (proc->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0, hasBeats,
-        looping,
-        static_cast<double>(proc->transport->loop_start_beats) / CLAP_BEATTIME_FACTOR,
-        static_cast<double>(proc->transport->loop_end_beats) / CLAP_BEATTIME_FACTOR);
+    passTransport(0);
   }
 
   drainUiEvents(proc->out_events);
 
+  // SAMPLE-ACCURATE: the block is run in pieces, split at every input event's
+  // time, and each event applies where the host put it. Applying them all at
+  // the start of the block made the output depend on the buffer size: a chord
+  // changed 3 ms after a step played the old chord at 32 samples a block and
+  // the new one, early, at 512 -- so a bounce could differ from playback.
+  std::vector<Note>& out = scratchNotes;
+  out.clear();
+  uint32_t pos = 0;
+  const uint32_t frames = proc->frames_count;
   if (proc->in_events != nullptr) {
-    processInputNotes(proc->in_events);
-    handleParamEvents(proc->in_events);
+    const uint32_t n = proc->in_events->size(proc->in_events);
+    uint32_t i = 0;
+    while (i < n) {
+      const clap_event_header* first = proc->in_events->get(proc->in_events, i);
+      const uint32_t at = first ? std::min(first->time, frames) : pos;
+      if (at > pos) { runSpan(out, pos, at - pos); pos = at; }
+      // Every event at this sample, then one parameter sync for all of them.
+      bool dirty = false;
+      for (; i < n; i++) {
+        const clap_event_header* hdr = proc->in_events->get(proc->in_events, i);
+        if (!hdr) continue;
+        if (std::min(hdr->time, frames) != at) break;
+        handleInputEvent(hdr, dirty);
+      }
+      if (dirty) syncAllParameters();
+    }
   }
+  if (frames > pos) runSpan(out, pos, frames - pos);
 
   if (proc->out_events != nullptr) {
-    emitNotes(proc->out_events, proc->frames_count);
+    emitNotes(proc->out_events, out);
   }
 
-  // AFTER the sequencer has run, not before. emitNotes() is what advances the
+  // AFTER the sequencer has run, not before. The run is what advances the
   // arpeggiator, so publishing first sent the interface the step from the
   // PREVIOUS block -- a whole buffer of lag baked in before the 30Hz poll even
   // added its own, which is why a note sounded before its column lit up.
@@ -661,86 +703,108 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
   return CLAP_PROCESS_CONTINUE;
 }
 
-void SwellPlugin::processInputNotes(const clap_input_events* events) {
-  const uint32_t size = events->size(events);
-  for (uint32_t i = 0; i < size; i++) {
-    const clap_event_header* hdr = events->get(events, i);
-    if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
-
-    switch (hdr->type) {
-      case CLAP_EVENT_NOTE_ON: {
-        const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
-        const auto vel = static_cast<uint8_t>(note->velocity * 127.0);
-        arpeggiator.getChordState().noteOn(static_cast<uint8_t>(note->key), vel);
-        break;
-      }
-      case CLAP_EVENT_NOTE_OFF: {
-        const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
-        arpeggiator.getChordState().noteOff(static_cast<uint8_t>(note->key));
-        break;
-      }
-      case CLAP_EVENT_NOTE_CHOKE:
-        arpeggiator.getChordState().allNotesOff();
-        break;
-      case CLAP_EVENT_MIDI: {
-        const auto* midi = reinterpret_cast<const clap_event_midi*>(hdr);
-        const uint8_t status = midi->data[0] & 0xF0u;
-        const uint8_t key = midi->data[1] & 0x7Fu;
-        const uint8_t vel = midi->data[2] & 0x7Fu;
-        if (status == 0x90 && vel > 0) {
-          arpeggiator.getChordState().noteOn(key, vel);
-        } else if (status == 0x80 || (status == 0x90 && vel == 0)) {
-          arpeggiator.getChordState().noteOff(key);
-        }
-        break;
-      }
-      default:
-        break;
-    }
-  }
+// The host's transport, `offset` samples into the block.
+void SwellPlugin::passTransport(uint32_t offset) {
+  const clap_event_transport* t = spanTransport;
+  if (t == nullptr) return;
+  const bool hasBeats = (t->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) != 0;
+  const bool playing = (t->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
+  double beats = hasBeats
+      ? static_cast<double>(t->song_pos_beats) / CLAP_BEATTIME_FACTOR
+      : 0.0;
+  if (hasBeats && playing && offset > 0 && sampleRate > 0.0 &&
+      (t->flags & CLAP_TRANSPORT_HAS_TEMPO) && t->tempo > 0.0)
+    beats += offset / sampleRate * (t->tempo / 60.0);
+  const bool looping = (t->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE) != 0;
+  const double lo = static_cast<double>(t->loop_start_beats) / CLAP_BEATTIME_FACTOR;
+  const double hi = static_cast<double>(t->loop_end_beats) / CLAP_BEATTIME_FACTOR;
+  // Inside a host loop the moved position wraps, as the host's own will.
+  if (looping && hi > lo && beats >= hi) beats = lo + std::fmod(beats - lo, hi - lo);
+  arpeggiator.setTransportInfo(beats, playing, hasBeats, looping, lo, hi);
 }
 
-// Automation and modulation arrive here as CLAP_EVENT_PARAM_VALUE /
-// CLAP_EVENT_PARAM_MOD in the input queue.
-void SwellPlugin::handleParamEvents(const clap_input_events* events) {
-  const uint32_t size = events->size(events);
-  bool dirty = false;
+void SwellPlugin::runSpan(std::vector<Note>& out, uint32_t offset, uint32_t count) {
+  if (offset > 0) passTransport(offset);
+  arpeggiator.processSpan(out, count, offset);
+}
 
-  for (uint32_t i = 0; i < size; i++) {
-    const clap_event_header* hdr = events->get(events, i);
-    if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) continue;
-
-    if (hdr->type == CLAP_EVENT_PARAM_VALUE) {
+void SwellPlugin::handleInputEvent(const clap_event_header* hdr, bool& dirty) {
+  if (hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) return;
+  ChordState& chord = arpeggiator.getChordState();
+  switch (hdr->type) {
+    case CLAP_EVENT_NOTE_ON: {
+      const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
+      if (note->key < 0 || note->key > 127) break;
+      const auto vel = static_cast<uint8_t>(std::clamp(note->velocity, 0.0, 1.0) * 127.0);
+      chord.noteOn(static_cast<uint8_t>(note->key), vel);
+      break;
+    }
+    case CLAP_EVENT_NOTE_OFF:
+    case CLAP_EVENT_NOTE_CHOKE: {
+      // Key -1 is a wildcard: every key. Cast to 255 and ignored, it left the
+      // chord playing after the host had let go of it.
+      const auto* note = reinterpret_cast<const clap_event_note*>(hdr);
+      if (note->key < 0) chord.allNotesOff();
+      else if (note->key <= 127) chord.noteOff(static_cast<uint8_t>(note->key));
+      break;
+    }
+    case CLAP_EVENT_MIDI: {
+      const auto* midi = reinterpret_cast<const clap_event_midi*>(hdr);
+      const uint8_t status = midi->data[0] & 0xF0u;
+      const uint8_t d1 = midi->data[1] & 0x7Fu;
+      const uint8_t d2 = midi->data[2] & 0x7Fu;
+      if (status == 0x90 && d2 > 0) {
+        chord.noteOn(d1, d2);
+      } else if (status == 0x80 || (status == 0x90 && d2 == 0)) {
+        chord.noteOff(d1);
+      } else if (status == 0xB0) {
+        // Sustain pedal holds the chord (see ChordState). All Sound Off and
+        // All Notes Off let go of everything.
+        if (d1 == 64) chord.setSustain(d2 >= 64);
+        else if (d1 == 120 || d1 == 123) chord.allNotesOff();
+      }
+      break;
+    }
+    case CLAP_EVENT_PARAM_VALUE: {
       const auto* ev = reinterpret_cast<const clap_event_param_value*>(hdr);
       if (ev->param_id < ParameterManager::TOTAL_PARAMS) {
         const auto& info = ParameterManager::getInfo(ev->param_id);
-        double v = ev->value;
-        if (v < info.minValue) v = info.minValue;
-        if (v > info.maxValue) v = info.maxValue;
-        paramValues[ev->param_id] = v;
+        paramValues[ev->param_id] = std::clamp(ev->value, info.minValue, info.maxValue);
         dirty = true;
       }
-    } else if (hdr->type == CLAP_EVENT_PARAM_MOD) {
-      const auto* ev = reinterpret_cast<const clap_event_param_mod*>(hdr);
-      if (ev->param_id < ParameterManager::TOTAL_PARAMS) {
-        // `amount` is the offset to apply RIGHT NOW, not a delta to accumulate:
-        // the host re-sends it whenever it changes and sends 0 when modulation
-        // stops. Adding it into the stored value instead -- which is what this
-        // did -- ratcheted a parameter to its limit under a steady modulator
-        // (0.5 became 1.0 in five blocks) and never gave the value back.
-        //
-        // Per-note modulation is deliberately not handled: Swell decides
-        // which notes exist, so a per-voice offset has nothing to act on.
-        // Ignoring the note-scoped ones and taking the global offset is the
-        // honest reading for a note generator.
-        if (ev->note_id < 0 && ev->key < 0 && ev->channel < 0) {
-          paramMod[ev->param_id] = ev->amount;
-          dirty = true;
-        }
-      }
+      break;
     }
+    case CLAP_EVENT_PARAM_MOD: {
+      const auto* ev = reinterpret_cast<const clap_event_param_mod*>(hdr);
+      // `amount` is the offset to apply RIGHT NOW, not a delta to accumulate:
+      // the host re-sends it whenever it changes and sends 0 when modulation
+      // stops. Adding it into the stored value instead ratcheted a parameter
+      // to its limit under a steady modulator and never gave the value back.
+      //
+      // Per-note modulation is deliberately not handled: Swell decides which
+      // notes exist, so a per-voice offset has nothing to act on.
+      if (ev->param_id < ParameterManager::TOTAL_PARAMS &&
+          ev->note_id < 0 && ev->key < 0 && ev->channel < 0) {
+        paramMod[ev->param_id] = ev->amount;
+        dirty = true;
+      }
+      break;
+    }
+    default:
+      break;
   }
+}
 
+// Automation and modulation from params.flush, when no process() is running.
+void SwellPlugin::handleParamEvents(const clap_input_events* events) {
+  if (events == nullptr) return;
+  bool dirty = false;
+  const uint32_t size = events->size(events);
+  for (uint32_t i = 0; i < size; i++) {
+    const clap_event_header* hdr = events->get(events, i);
+    if (hdr && (hdr->type == CLAP_EVENT_PARAM_VALUE || hdr->type == CLAP_EVENT_PARAM_MOD))
+      handleInputEvent(hdr, dirty);
+  }
   if (dirty) {
     syncAllParameters();
     publishMirror();
@@ -972,10 +1036,8 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
   }
 }
 
-void SwellPlugin::emitNotes(const clap_output_events* events, uint32_t sampleCount) {
-  std::vector<Note>& outputNotes = scratchNotes;
-  arpeggiator.process(outputNotes, sampleCount);
-
+void SwellPlugin::emitNotes(const clap_output_events* events,
+                            const std::vector<Note>& outputNotes) {
   const bool tuned = paramValues[static_cast<size_t>(ParamID::MTS_ENABLE)] > 0.5
                   && mtsClient.isConnected();
   mtsMirror.store(tuned ? 1 : 0, std::memory_order_relaxed);

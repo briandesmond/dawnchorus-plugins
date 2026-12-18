@@ -145,14 +145,26 @@ private:
 
   void drainUiQueue(const clap_output_events_t* out, uint32_t frames);
   void handleParamEvents(const clap_input_events_t* in);
+  // One automation or modulation event. True when it changed a value.
+  bool handleParamEvent(const clap_event_header_t* h);
+  // Modulation over the set values, into the engine.
+  void applyParams();
 
   struct UiEvent { uint32_t id; double value; uint8_t kind; };  // 0 set,1 begin,2 end
-  static constexpr uint32_t UI_QUEUE = 512;
+  // A whole Randomize is a few hundred events; this is room for several at
+  // once. A full queue still never drops an edit (see uiParam).
+  static constexpr uint32_t UI_QUEUE = 4096;
 
   std::array<std::atomic<double>, ParameterManager::TOTAL_PARAMS> mirror{};
   std::array<double, ParameterManager::TOTAL_PARAMS> engineValues{};
   std::array<UiEvent, UI_QUEUE> uiQueue{};
   std::atomic<uint32_t> uiHead{0}, uiTail{0};
+  // The queue was full: once it is drained, take every value from the mirror.
+  std::atomic<bool> uiOverflow{false};
+  // A gesture begin that did not fit, so its end is not sent alone. Main thread.
+  std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
+  bool pushUiEvent(const UiEvent& e);
+  void requestHostFlush();
   std::atomic<int> uiStep{0}, uiLoop{0};
   // How far the host has pushed each control, as an OFFSET applied on the way
   // into the engine and never folded into the stored value. Modulation is
