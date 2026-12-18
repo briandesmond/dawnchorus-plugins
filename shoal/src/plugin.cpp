@@ -307,12 +307,15 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   wasBypassed = bypassed;
-  // Amount's dry half (Brian, 2026-12-18: "0% plays your notes"): below
-  // 100% what you play passes through as well, so at 0% it is all you hear.
-  const bool dry = modulated[globalId(Global::AMOUNT)] < 99.5;
-  thru.flush(bypassed || dry, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+  // Amount is dry/wet (Brian, 2026-12-18: "dry/wet on the full thing"):
+  // below 100% what you play passes through as the dry half, at the rest of
+  // the velocity; Shoal's hits are the wet half (Engine::hitAt).
+  const double amount = modulated[globalId(Global::AMOUNT)];
+  const double dryShare = bypassed ? 1.0 : (100.0 - amount) / 100.0;
+  thru.flush(bypassed || amount < 99.5, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+    const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
     if (notes.size() < notes.capacity())
-      notes.push_back(Note{ key, vel, -1, 0, at, on });
+      notes.push_back(Note{ key, static_cast<uint8_t>(v), -1, 0, at, on });
   });
 
   // The engine fills `notes` lane by lane, so a later lane's early note lands

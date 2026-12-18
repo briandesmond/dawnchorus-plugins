@@ -224,7 +224,7 @@ const SHAPES = [
    26 bits and this copy stayed at 20. Harmless here only because Swell's
    indices never reach 2^20 -- which is exactly the kind of luck a shared
    definition removes. */
-const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf, amountKept } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, nestedPlace, nestedChosen, nestedMuted, shareOf } = Seabed;
 
 /* ===== Sequence model — mirrors Arpeggiator::stepSequencer ===== */
 function buildSequence(){
@@ -243,7 +243,10 @@ function buildSequence(){
   // MovementEngine::generateMovement. A trigger leaving the last step
   // reappears on the first instead of walking into new ground.
   const wrapStep = (v, span) => ((v % span) + span) % span;
-  const anchorOn = effective(P.ANCHOR_ON) > .5, moveOn = effective(P.MOVEMENT_ON) > .5;
+  // Mix Amount (2026-12-18): the wet half of a dry/wet blend. Every note at
+  // this share of its velocity; at 0 Swell plays nothing of its own.
+  const amount = Math.round(effective(P.AMOUNT));
+  const anchorOn = effective(P.ANCHOR_ON) > .5 && amount > 0, moveOn = effective(P.MOVEMENT_ON) > .5 && amount > 0;
   // And the same dial as a rotation, for the three controls that are now
   // arrangements rather than scatterings. A variant is five steps -- coprime
   // with the 32-step span, so the eight land on eight different rotations.
@@ -274,17 +277,6 @@ function buildSequence(){
   // there, its rank, whether Mutes took it, its slot (row) and its octave
   // throw. Mirrors MovementEngine::collectMovement and ModifierEngine::octaveJump.
   const hits = Math.round(dens * COLS);
-  // Mix Amount (experiment, 2026-12-18): a hit it thins is not drawn, and it
-  // ends the note before it, like a mute: the gap is the held chord's (the
-  // dry half). Mirrors Arpeggiator::stepSequencer.
-  const amount = Math.round(state[P.AMOUNT]);
-  const aCells = pat.filter(x => x >= 0).length;
-  const anchorKept = st => {
-    if (amount >= 100) return true;
-    let ord = 0;
-    for (let i = 0; i < st; i++) if (pat[i] >= 0) ord++;
-    return amountKept(amount, aCells, ord);
-  };
   function waveAt(g){
     // Hits: Euclidean, mirroring movement.cpp -- k hits spread as evenly as the
     // grid allows. Nothing to do with the Seed; this is arithmetic.
@@ -294,7 +286,6 @@ function buildSequence(){
     // its Random velocity and length. So the Nth note stays the Nth note, with
     // all of it, as Hits and Shift move. At full Hits the rank is the step.
     const rank = Math.floor(g * hits / COLS);
-    if (amount < 100 && !amountKept(amount, hits, rank)) return { thin: true };
     // Mutes: m of the k hits, NESTED over the hits themselves (more Mutes only adds rests). The
     // queue counts from the LAST hit and skips the first, so the downbeat
     // never goes. A muted note is drawn in place, hollow: it keeps
@@ -341,8 +332,8 @@ function buildSequence(){
     const ti = s + phase;
     ev.push({
       step:s, tone, jump, voice, slot:0, slots:1,
-      vel:    Math.max(1, Math.min(127, baseVel +
-                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0))),
+      vel:    Math.max(1, Math.min(127, (baseVel +
+                (rVel > 0 ? (weyl01(WEYL_A, wi) * 2 - 1) * rVel * 45 : 0)) * amount / 100)),
       lenMul: 1 + (rLen > 0 ? (weyl01(WEYL_B, wi) * 2 - 1) * rLen * 0.75 : 0),
       // The engine's draw for Random Length, -1..1, and the amount; the
       // renderer quantises them exactly as Arpeggiator::stepSequencer does.
@@ -362,7 +353,7 @@ function buildSequence(){
   for (let s = 0; s < COLS; s++){
     // The Anchor's own Shift slides its pattern along the grid.
     const aStep = wrapStep(s - shiftA, COLS);
-    if (anchorOn && pat[aStep % 16] >= 0 && anchorKept(aStep % 16)) push(s, 0, "a", aStep, 0, false);
+    if (anchorOn && pat[aStep % 16] >= 0) push(s, 0, "a", aStep, 0, false);
 
     if (!moveOn) continue;
     // Each row asks the figure what it would have played rowShift steps ago,
@@ -375,7 +366,7 @@ function buildSequence(){
     // which the graph does not know, so it draws both.)
     for (let t = 2; t >= 0; t--){
       const w = waveAt(wrapStep(s - rot - shiftRow[t], COLS));
-      if (!w || w.thin || w.slot !== t) continue;
+      if (!w || w.slot !== t) continue;
       push(s, t, "m", w.rank, w.jump, w.muted);
       // Where this note's own figure -- the whole Waves figure at this row's
       // Shift -- plays its next note, in any row. The note ends there, as it

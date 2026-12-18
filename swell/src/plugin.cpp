@@ -580,7 +580,8 @@ void SwellPlugin::syncAllParameters() {
   // Bypass silences both voices the way their own On switches do (so what is
   // sounding is released), and the held chord is passed through instead
   // (passThru, below).
-  const bool bypassed = p(ParamID::BYPASS) > 0.5;
+  // Amount at 0 is all dry: Swell's own voices stop the same way.
+  const bool bypassed = p(ParamID::BYPASS) > 0.5 || p(ParamID::AMOUNT) < 0.5;
   arpeggiator.setMixAmount(static_cast<int>(std::lround(p(ParamID::AMOUNT))));
   arpeggiator.updateAnchorParams(
     static_cast<int>(p(ParamID::ANCHOR_PATTERN) + 0.5),
@@ -1012,8 +1013,13 @@ void SwellPlugin::retuneSounding(const clap_output_events* events, bool tuned) {
 // the same key.
 void SwellPlugin::passThru(std::vector<Note>& out) {
   const bool bypassed = paramValues[static_cast<size_t>(ParamID::BYPASS)] > 0.5;
-  if (thru.flush(bypassed, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
-        out.emplace_back(key, vel, -1, 0, at, on);
+  // Amount is dry/wet (Brian, 2026-12-18): below 100% the chord you hold is
+  // the dry half, at the rest of the velocity. Bypassed, it is all of it.
+  const double amount = paramValues[static_cast<size_t>(ParamID::AMOUNT)];
+  const double dryShare = bypassed ? 1.0 : (100.0 - amount) / 100.0;
+  if (thru.flush(bypassed || amount < 99.5, [&](uint8_t key, uint8_t vel, bool on, int32_t at) {
+        const int v = on ? std::clamp(static_cast<int>(std::lround(vel * dryShare)), 1, 127) : 0;
+        out.emplace_back(key, static_cast<uint8_t>(v), -1, 0, at, on);
       }))
     seabed::insertionSortStable(out.begin(), out.end(),
         [](const Note& a, const Note& b) { return a.sampleOffset < b.sampleOffset; });

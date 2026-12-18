@@ -49,10 +49,4 @@ for (let k = 1; k <= 20; k++)
     for (let o = 0; o < k; o++) row += Seabed.nestedTakeBack(n, k, o, x => x % 4 !== 2) ? 1 : 0;
     out.push(row);
   }
-for (let k = 0; k <= 32; k++)
-  for (let pct = 0; pct <= 100; pct += 7) {
-    let row = `amount ${pct} ${k} = ${Seabed.amountKeep(pct, k)}`;
-    for (let o = 0; o < k; o++) row += (o ? "" : " ") + (Seabed.amountKept(pct, k, o) ? 1 : 0);
-    out.push(row);
-  }
 process.stdout.write(out.join("\n") + "\n");

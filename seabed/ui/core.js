@@ -87,15 +87,6 @@ const Seabed = (() => {
     return pl >= 0 && pl < n;
   }
 
-  /* Amount (mix): how many of k hits play at pct, and whether hit ord is one
-     of them. Mirrors seabed::amountKeep / amountKept (euclid.h). */
-  function amountKeep(pct, k){
-    if (k <= 0 || pct <= 0) return 0;
-    if (pct >= 100) return k;
-    return Math.min(k, Math.floor((pct * k + 50) / 100));
-  }
-  const amountKept = (pct, k, ord) => { const n = amountKeep(pct, k); return n >= k || nestedChosen(n, k, ord); };
-
   /* Mutes: m of k, nested, never the first hit; the queue is read backwards
      from the last hit. Mirrors seabed::nestedMuted. */
   const nestedMuted = (m, k, ord) => ord > 0 && ord < k && nestedTakeBack(m, k, ord, o => o !== 0);
@@ -984,7 +975,7 @@ const Seabed = (() => {
     const lab = document.createElement("span"); lab.className = "clabel"; lab.textContent = "Amount";
     const val = document.createElement("span"); val.className = "cval sb-scrub";
     val.tabIndex = 0; val.setAttribute("role", "slider"); val.setAttribute("aria-label", "Amount");
-    val.title = "Amount: dry/wet. Below 100 % your own notes fill what it thins; at 0 % they are all you hear";
+    val.title = "Amount: dry/wet. Your own notes at the rest of the velocity; at 0 % they are all you hear";
     wrap.append(lab, val);
     const pw = document.createElement("button");
     pw.type = "button"; pw.className = "power"; pw.id = "bypass";
@@ -1083,7 +1074,7 @@ const Seabed = (() => {
   const rulerLabel = step => step % RULER_EVERY ? "" : String(step / RULER_EVERY + 1);
 
   Object.assign(api, { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, popcount,
-           nestedPlace, nestedChosen, nestedMuted, amountKeep, amountKept, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
+           nestedPlace, nestedChosen, nestedMuted, nestedTake, nestedTakeBack, shareOf, SHARE_MAX, A0, A1, arcPath, dpr,
            hostMenu, mixControls, pointMenu, sequenceItems, showValue, capNudge, fitPlugin, snapSpacing, snapColumns, snapRows, centerSteps, snapLaneRows, fillLaneRows, snapGrip, STEP: 11, snapTiles,
            snapFlexRow, borderDev, hairPx, showVersion, settingsMenu, menuDone, choiceItems,
            randSlopes, randSlopeRoots, slopeQuality, randPoint, randomizeValues, randomizeMenu, randPick, FADE_MIN, flareLevel, jumpClass, jumpLabel, RAND_SHIFT, RAND_SWING, RAND_ROTATE, RAND_CYCLE, RAND_SEEDS, RAND_COUNT_MAX,

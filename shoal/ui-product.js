@@ -190,7 +190,7 @@ function scheduleRender(){
    file, and they drifted -- the Weyl mask was widened in the header and in one
    page and not the other. Now there is one JavaScript copy, in
    ../seabed/ui/core.js, which both products load. */
-const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack, shareOf, amountKept } = Seabed;
+const { WEYL_A, WEYL_B, weyl01, weylIndex, euclid, hitsBefore, nestedMuted, nestedTake, nestedTakeBack, shareOf } = Seabed;
 const scaled = (percent, k) => Math.round(k * (percent / 100));
 
 /* Speed is a multiple of the main Rate: half as fast, the same, or twice as
@@ -976,9 +976,8 @@ function paint(){
         if (!F.fig[pos]) continue;
 
         const ord = hitsBefore(F.fig, pos);
-        /* Mix Amount (experiment, 2026-12-18): a hit it thins is not there
-           at all, so it is not drawn. Mirrors engine.cpp hitAt. */
-        if (amount < 100 && !amountKept(amount, F.k, ord)) continue;
+        /* Mix Amount at 0 is all dry: nothing of Shoal's (engine.cpp hitAt). */
+        if (amount <= 0) continue;
         /* Dynamics and Flam are the HIT's: keyed on its rank and figure step,
            which Rotate carries, never on the column or Motion's turn. So a hit
            keeps its accent, ghost, flam and velocity as it travels. Swing and
@@ -1036,6 +1035,8 @@ function paint(){
           if (F.randVel > 0)
             vel += Math.trunc((weyl01(WEYL_A, weylIndex(STREAM.RAND_VEL * LANES + li, pos)) * 2 - 1) * (F.randVel / 100) * 45);
           vel = Math.max(1, Math.min(127, vel));
+          /* Mix Amount: the wet half of the blend, last of all (engine.cpp). */
+          if (amount < 100) vel = Math.max(1, Math.round(vel * amount / 100));
           // Two different jobs from one number: --vel is how the step LOOKS at
           // rest, --lit is how brightly it flares when it fires.
           n.style.setProperty("--vel", (vel / 127).toFixed(3));

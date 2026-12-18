@@ -104,10 +104,10 @@ enum class ParamID : uint32_t {
   // Mix (experiment, Brian 2026-12-18). Bypass: Swell plays nothing of its
   // own and passes the held chord through, as a bypassed MIDI effect does
   // (flagged CLAP_PARAM_IS_BYPASS, so hosts can use it as their own bypass).
-  // Amount: how much of Swell plays, 0..100%, thinning each voice's hits
-  // evenly with the downbeat last (seabed::amountKept). A thinned hit is
-  // silence the note before rings into, where a muted one cuts it. Settings,
-  // not part of the sequence: never in presets, Copy Sequence or Randomize.
+  // Amount: dry/wet on the whole output, 0..100% (Brian, 2026-12-18). Every
+  // note Swell plays at Amount% of its velocity, the held chord passed
+  // through at the rest; at 0 only the chord. Settings, not part of the
+  // sequence: never in presets, Copy Sequence or Randomize.
   BYPASS = 35, AMOUNT = 36,
 
   PARAM_COUNT = 37

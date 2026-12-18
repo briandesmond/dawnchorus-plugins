@@ -1,6 +1,5 @@
 #include "seabed/rtsort.h"
 #include "arpeggiator.h"
-#include "seabed/euclid.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -24,7 +23,6 @@ Arpeggiator::Arpeggiator(double sr)
   scratchAnchorEvents.reserve(8);
   scratchMovementEvents.reserve(16);
   scratchProbe.reserve(4);
-  scratchDry.reserve(128);
   computeSamplesPerStep();
 }
 
@@ -147,9 +145,6 @@ void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) 
     movementReleasePending = false;
   }
 
-  // Nothing of Swell's playing (both voices off, or Bypass): no gaps to fill.
-  if (dryOn && !anchorEnabled && !movementEnabled) releaseDry(outputNotes, 0);
-
   if (samplesPerStep <= 0.0) {
     return;
   }
@@ -224,8 +219,6 @@ void Arpeggiator::process(std::vector<Note>& outputNotes, uint32_t sampleCount) 
       consumed += untilNextStep;
       sampleCounter = 0.0;
       stepSequencer();
-      if (dryCue > 0 || (dryOn && dryCue == 0)) driveDry(outputNotes, static_cast<int32_t>(consumed));
-      else if (dryCue < 0) releaseDry(outputNotes, static_cast<int32_t>(consumed));
       // Anything the step scheduled for the step boundary itself is due now.
       advancePendingNotes(outputNotes, 0.0, static_cast<int32_t>(consumed));
     } else {
@@ -289,17 +282,6 @@ void Arpeggiator::stepSequencer() {
   if (anchorEnabled)
     anchor.collectStep(anchorPattern, anchorStep, chordNotes, anchorOctave,
                        scratchAnchorNotes);
-  // Amount thins the Anchor's hits like the Waves': the hit's rank among its
-  // pattern's 16 steps, in the shared queue, downbeat last.
-  bool thinned = false;   // Amount took a hit on this step (see dryCue)
-  if (mixAmount < 100 && !scratchAnchorNotes.empty()) {
-    const auto& cells = anchor.getPattern(anchorPattern).noteIndices;
-    const int at = anchorStep % AnchorPattern::STEPS;
-    int k = 0, ord = 0;
-    for (int s = 0; s < AnchorPattern::STEPS; s++)
-      if (cells[s] >= 0) { if (s < at) ord++; k++; }
-    if (!seabed::amountKept(mixAmount, k, ord)) { scratchAnchorNotes.clear(); thinned = true; }
-  }
   const std::vector<uint8_t>& anchorNotes = scratchAnchorNotes;
 
   // Velocity is the value the control is set to, full stop -- a MIDI velocity
@@ -363,22 +345,6 @@ void Arpeggiator::stepSequencer() {
       effRotate, rowShift, movementPool, movementMutes, waveOctave,
       velFor(0, movementVelocity),
       nextNoteId++, movementEvents, waveRanks, waveSlots, &waveHits);
-  // Amount: keep only the hits the mix lets through, by rank, so the rest
-  // keep their pitch, throw and values and come back as Amount rises.
-  if (mixAmount < 100) {
-    size_t w = 0;
-    for (size_t i = 0; i < movementEvents.size(); i++) {
-      if (!seabed::amountKept(mixAmount, waveHits, waveRanks[i])) { thinned = true; continue; }
-      movementEvents[w] = movementEvents[i];
-      waveRanks[w] = waveRanks[i]; waveSlots[w] = waveSlots[i];
-      w++;
-    }
-    movementEvents.resize(w);
-  }
-  // The dry chord comes in on a step where Amount took a hit and nothing
-  // plays, and goes out on the next step that plays one.
-  dryCue = (!scratchAnchorNotes.empty() || !movementEvents.empty()) ? -1
-         : thinned ? 1 : 0;
 
   // --- Chance ---------------------------------------------------------------
   // Every one of these applies to both voices; there is no per-voice targeting.
@@ -486,13 +452,10 @@ void Arpeggiator::stepSequencer() {
       // Mutes 0: a MUTED hit ends the note as well. A mute is a rest you can
       // hear; at a long Length the note before it used to play straight
       // through it (Brian, 2026-12-15).
-      int probeRank = 0, probeHits = 0;
       movement.collectMovement(movementShape, c2, patternLength, movementDensity,
                                shiftHere, movementPool, 0.0f, waveOctave,
-                               0, 0, scratchProbe, &probeRank, &probeHits);
+                               0, 0, scratchProbe);
       if (scratchProbe.empty()) continue;
-      // A hit Amount thins ends the note too, like a mute: the gap is the
-      // held chord's (dryCue).
       waveNextStart[i] = d * samplesPerStep + delayAt(c2);
       waveNextGrid[i]  = d * samplesPerStep;
       break;
@@ -620,6 +583,9 @@ void Arpeggiator::stepSequencer() {
         len = std::min(len, nextGrid[i]);
       if (nextStart && nextStart[i] > 0.0)
         len = std::min(len, nextStart[i] - delay);
+      // Amount: the wet half of the blend scales every note, after
+      // everything else has had its say.
+      if (mixAmount < 100) vel = static_cast<int>(std::lround(vel * mixAmount / 100.0));
       scheduleNote(n.key, static_cast<uint8_t>(std::clamp(vel, 1, 127)),
                    std::max(1.0, len), delay, voice,
                    static_cast<uint8_t>(lanes ? lanes[i] : 0));
@@ -752,7 +718,6 @@ void Arpeggiator::advanceActiveNotes(std::vector<Note>& out, double samples, int
 }
 
 void Arpeggiator::releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset) {
-  releaseDry(out, sampleOffset);
   for (const auto& an : activeNotes) {
     out.emplace_back(an.key, 0, an.noteId, an.channel, sampleOffset, false);
   }
@@ -761,43 +726,6 @@ void Arpeggiator::releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset) 
   // Drop anything still waiting its turn. Letting a scheduled note through
   // after the keys are up would sound a note out of nowhere.
   pendingNotes.clear();
-}
-
-void Arpeggiator::driveDry(std::vector<Note>& out, int32_t sampleOffset) {
-  scratchDry.clear();
-  chordState.collectActiveNotes(scratchDry);
-  std::array<bool, 128> want{};
-  for (uint8_t k : scratchDry) want[k & 0x7F] = true;
-  for (int k = 0; k < 128; k++)
-    if (dryKey[k] && !want[k]) {
-      out.emplace_back(static_cast<uint8_t>(k), 0, dryId[k], 0, sampleOffset, false);
-      dryKey[k] = false;
-    }
-  if (!dryOn) {
-    // The gap is the chord's: what Swell still holds ends here.
-    for (const auto& an : activeNotes)
-      out.emplace_back(an.key, 0, an.noteId, an.channel, sampleOffset, false);
-    activeNotes.clear();
-  }
-  for (int k = 0; k < 128; k++)
-    if (want[k] && !dryKey[k]) {
-      stealVoice(out, Voice::ANCHOR, sampleOffset, 0x7fff, k);   // the key only
-      dryKey[k] = true;
-      dryId[k] = nextNoteId++;
-      out.emplace_back(static_cast<uint8_t>(k), chordState.velocityFor(static_cast<uint8_t>(k)),
-                       dryId[k], 0, sampleOffset, true);
-    }
-  dryOn = true;
-}
-
-void Arpeggiator::releaseDry(std::vector<Note>& out, int32_t sampleOffset) {
-  if (!dryOn) return;
-  for (int k = 0; k < 128; k++)
-    if (dryKey[k]) {
-      out.emplace_back(static_cast<uint8_t>(k), 0, dryId[k], 0, sampleOffset, false);
-      dryKey[k] = false;
-    }
-  dryOn = false;
 }
 
 void Arpeggiator::releaseVoice(std::vector<Note>& out, Voice voice,

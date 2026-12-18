@@ -33,11 +33,12 @@ static void engineRow(const char* path, const int* c, int steps, char* out, size
   hz_run_steps(32, R);
   int k[32], a[32];
   for (int i = 0; i < 32; i++){ k[i] = -1; a[i] = 0; }
+  int dryVel = (int)lround(101.0 * (100 - c[9]) / 100.0); if (dryVel < 1) dryVel = 1;
   const double sps = hz_sps(R);
   for (int i = 0; i < hz_nev; i++){
-    /* 101: the held chord, which Amount's dry half plays in its gaps. The
-       graph draws Swell's own notes; Velocity stays at its default 100. */
-    if (!hz_ev[i].on || hz_ev[i].vel == 101) continue;
+    /* The held chord (played at 101), passed through as Amount's dry half
+       at the rest of the velocity. The graph draws Swell's own notes. */
+    if (!hz_ev[i].on || (c[9] < 100 && hz_ev[i].vel == dryVel)) continue;
     const long st = (long)(hz_ev[i].at / sps);
     if (st < 0 || st >= 32) continue;
     if (hz_ev[i].key == 60) a[st] = 1;

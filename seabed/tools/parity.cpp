@@ -51,12 +51,5 @@ int main(){
         printf("%s%d", o ? "" : " ", seabed::nestedTakeBack(n, k, o, [&](int x){ return x % 4 != 2; }) ? 1 : 0);
       printf("\n");
     }
-  // Mix Amount (2026-12-18).
-  for (int k = 0; k <= 32; k++)
-    for (int pct = 0; pct <= 100; pct += 7){
-      printf("amount %d %d = %d", pct, k, seabed::amountKeep(pct, k));
-      for (int o = 0; o < k; o++) printf("%s%d", o ? "" : " ", seabed::amountKept(pct, k, o) ? 1 : 0);
-      printf("\n");
-    }
   return 0;
 }

@@ -5,13 +5,13 @@
 #include "anchor.h"
 #include "movement.h"
 #include "modifiers.h"
-#include <array>
 #include <vector>
 
 namespace Arpeggio {
 
 class Arpeggiator {
 public:
+  void setMixAmount(int pct) { mixAmount = pct < 0 ? 0 : (pct > 100 ? 100 : pct); }
   explicit Arpeggiator(double sampleRate);
 
   void setSampleRate(double sampleRate);
@@ -31,9 +31,6 @@ public:
   void updateRandomParams(float len, float vel, float humanize,
                           float octave, int octaveRange, bool rerollPerLoop,
                           bool spreadBothWays = false);
-  // Amount, the mix control: 0..100 percent of each voice's hits play
-  // (seabed::amountKept). 100 plays everything.
-  void setMixAmount(int pct) { mixAmount = pct < 0 ? 0 : (pct > 100 ? 100 : pct); }
 
   // Where the sequencer is right now, for the UI playhead. -1 when idle.
   // The step that last SOUNDED. currentStep has already advanced past it by
@@ -114,16 +111,10 @@ private:
   bool  rerollPerLoop = false; // every chance re-thrown each pass; off by default
   int   octaveRange = 0;
   bool  spreadBothWays = false;   // Spread Direction: false Up, true Up + Down
-  int   mixAmount = 100;          // Amount, percent of the hits that play
-  // Amount's dry half (Brian, 2026-12-18: "0% plays your notes"). A step whose
-  // hits Amount thinned, and none kept, hands the gap to the held chord; the
-  // next step that plays a hit takes it back. dryCue is what the step just
-  // decided: +1 chord in, -1 chord out, 0 no change.
-  std::array<bool, 128> dryKey{};
-  std::array<int32_t, 128> dryId{};
-  bool dryOn = false;
-  int  dryCue = 0;
-  std::vector<uint8_t> scratchDry;
+  // Mix Amount, the wet half of a dry/wet blend (Brian, 2026-12-18: "dry/wet
+  // on the full thing"): every note Swell plays, at this share of its
+  // velocity. The held chord is the dry half (plugin.cpp passThru).
+  int   mixAmount = 100;
   int   waveDrift = 0, waveCycle = 3;
   int   rowShift[3] = {0, 0, 0};     // Shift per Waves row, by slot: low, mid, high
   int   anchorShift = 0;             // Shift for the Anchor row
@@ -205,9 +196,6 @@ private:
   void advanceActiveNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
   void advancePendingNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
   void releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset);
-  // The dry chord: brought in (or matched to the chord held now), or let go.
-  void driveDry(std::vector<Note>& out, int32_t sampleOffset);
-  void releaseDry(std::vector<Note>& out, int32_t sampleOffset);
   // Close out one voice and drop anything of its still queued.
   void releaseVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset);
 public:
