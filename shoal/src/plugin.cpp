@@ -41,6 +41,7 @@ bool ShoalPlugin::init() {
   for (int L = 0; L < LANES; L++)
     namedKeys[L] = static_cast<int>(engineValues[laneParamId(L, LaneParam::NOTE)]);
   notes.reserve(1024);          // the audio thread must never allocate
+  piece.reserve(1024);
   // Before the host trusts anything it remembers about us. This sat after the
   // return, so it never ran.
   notifyHostParamInfo();
@@ -50,7 +51,8 @@ bool ShoalPlugin::init() {
 void ShoalPlugin::activate(double sr) {
   sampleRate = sr;
   engine.setSampleRate(sr);
-  takePending();          // nothing is running yet, so this cannot be busy
+  resetWanted = false;    // the engine starts clean, with nothing sounding
+  takePending();          // unless it waits behind queued edits: see handOver
   active = true;
 }
 void ShoalPlugin::deactivate() {
@@ -61,6 +63,7 @@ void ShoalPlugin::deactivate() {
   // note-offs for notes from the last one, and a lane mid-flam carried on as
   // if no time had passed (Swell does the same, Arpeggiator::panic()).
   engine.reset();
+  resetWanted = false;
   wasPlaying = false;
 }
 
@@ -68,7 +71,10 @@ void ShoalPlugin::flush(const clap_input_events_t* in, const clap_output_events_
   handleParamEvents(in);
   drainUiQueue(out, 0);
 }
-void ShoalPlugin::reset() { engine.reset(); }
+// [audio thread] There is no output here to close notes into, so the next
+// process() does it before it plays anything. Forgetting them at once, as this
+// did, left whatever was sounding without a note-off.
+void ShoalPlugin::reset() { resetWanted = true; }
 
 double ShoalPlugin::paramValue(uint32_t id) const {
   if (id >= static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS)) return 0.0;
@@ -100,19 +106,36 @@ void ShoalPlugin::applyFromMain(const Values& in) {
   Values next;
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
     next[i] = conform(i, in[i]);
-  if (!active) {
+  if (!active && uiHead.load(std::memory_order_relaxed) ==
+                     uiTail.load(std::memory_order_acquire)) {
     // No process() can be running, so the engine's values are ours to set.
+    // (With edits still queued it waits its turn behind them instead.)
+    std::lock_guard<std::mutex> g(pendingLock);
+    pendingReady.store(false, std::memory_order_release);
     engineValues = next;
   } else {
-    std::lock_guard<std::mutex> g(pendingLock);
-    pendingValues = next;
-    pendingReady.store(true, std::memory_order_release);
+    handOver(next);
   }
   // The host and the UI see the new values at once either way.
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
     mirror[i].store(next[i], std::memory_order_relaxed);
   requestHostFlush();
   checkNoteNames();
+}
+
+// A whole sequence for the audio thread, with a marker in the UI queue so it
+// lands after every edit made before it: a knob moved just before a preset
+// loads must not end up on top of the preset. Counted under the lock, so an
+// earlier marker never takes these values ahead of their turn.
+void ShoalPlugin::handOver(const Values& next) {
+  {
+    std::lock_guard<std::mutex> g(pendingLock);
+    handOversQueued.fetch_add(1, std::memory_order_acq_rel);
+    pendingValues = next;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  // Queue full: no marker, and the drain takes it once the queue is empty.
+  if (!pushUiEvent(UiEvent{ 0, 0.0, 3 })) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
 }
 
 // Ask the host for a process() or a params.flush(), whichever it can give.
@@ -131,6 +154,8 @@ bool ShoalPlugin::takePending() {
   if (!pendingReady.load(std::memory_order_acquire)) return false;
   std::unique_lock<std::mutex> g(pendingLock, std::try_to_lock);
   if (!g.owns_lock()) return false;          // main thread mid-write: next block
+  // Its marker is still in the queue, behind edits made before it.
+  if (handOversQueued.load(std::memory_order_acquire) > 0) return false;
   engineValues = pendingValues;
   pendingReady.store(false, std::memory_order_release);
   return true;
@@ -170,16 +195,9 @@ void ShoalPlugin::uiSetMany(const std::vector<std::pair<uint32_t, double>>& edit
     any = true;
   }
   if (!any) return;
-  {
-    std::lock_guard<std::mutex> g(pendingLock);
-    pendingValues = next;
-    pendingReady.store(true, std::memory_order_release);
-  }
+  handOver(next);
   for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
     mirror[i].store(next[i], std::memory_order_relaxed);
-  // A place in the queue, after every edit made before it.
-  handOversQueued.fetch_add(1, std::memory_order_acq_rel);
-  if (!pushUiEvent(UiEvent{ 0, 0.0, 3 })) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
   notifyHostParamValues();
   requestHostFlush();
   checkNoteNames();
@@ -237,10 +255,6 @@ bool ShoalPlugin::uiRequestScale(double scale) {
 
 // --- audio thread ------------------------------------------------------------
 void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
-  // A whole sequence from the main thread (a preset, a project) comes first,
-  // unless a hand-over from the window waits in the queue: that one is taken
-  // in its place, after the edits made before it.
-  if (handOversQueued.load(std::memory_order_acquire) == 0) takePending();
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
   while (tail != head) {
@@ -249,6 +263,8 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
     // The value reaches the engine whether or not there is anywhere to report
     // it. Skipping both when `out` was null dropped the edit entirely.
     if (e.kind == 3) {
+      // Only the last one waiting: each holds every value set before it, so
+      // the last includes the rest and the edits between them.
       handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
       takePending();
       continue;
@@ -274,6 +290,8 @@ void ShoalPlugin::drainUiQueue(const clap_output_events_t* out, uint32_t) {
     }
   }
   uiTail.store(tail, std::memory_order_release);
+  // A hand-over that found the queue full, after everything older than it.
+  takePending();
   // An edit that found the queue full is in the mirror only; take it from there.
   if (uiOverflow.exchange(false, std::memory_order_acq_rel))
     for (uint32_t i = 0; i < static_cast<uint32_t>(ParameterManager::TOTAL_PARAMS); i++)
@@ -354,7 +372,7 @@ void ShoalPlugin::applyParams() {
 
 clap_process_status ShoalPlugin::process(const clap_process* p) {
   if (!p) return CLAP_PROCESS_CONTINUE;
-  drainUiQueue(p->out_events, p->frames_count);   // takes a hand-over first
+  drainUiQueue(p->out_events, p->frames_count);   // and any hand-over, in its place
 
   double tempo = 120.0;
   bool playing = true, haveBeats = false;
@@ -377,6 +395,11 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   }
 
   notes.clear();
+  if (resetWanted) {
+    resetWanted = false;
+    engine.allNotesOff(notes);
+    engine.reset();
+  }
   // The sequence belongs to the HOST'S TIMELINE, not to the transport button.
   //
   // Every step index is a pure function of the song position, so: pausing and
@@ -400,13 +423,19 @@ clap_process_status ShoalPlugin::process(const clap_process* p) {
   auto run = [&](uint32_t to) {
     if (to <= pos) return;
     if (playing) {
-      const size_t first = notes.size();
+      // Into its own list: the engine postpones, drops and moves notes by their
+      // offset in the piece, and notes from an earlier piece, already placed in
+      // the block, were postponed by mistake -- hits up to a block late
+      // whenever anything was automated.
+      piece.clear();
       double at = beats + pos * bps;
       if (looping && loopEnd > loopStart && at >= loopEnd)
         at = loopStart + std::fmod(at - loopStart, loopEnd - loopStart);
-      engine.process(to - pos, tempo, at, haveBeats, notes, looping, loopStart, loopEnd);
-      for (size_t k = first; k < notes.size(); k++)
-        notes[k].sampleOffset += static_cast<int32_t>(pos);
+      engine.process(to - pos, tempo, at, haveBeats, piece, looping, loopStart, loopEnd);
+      for (Note n : piece) {
+        n.sampleOffset += static_cast<int32_t>(pos);
+        notes.push_back(n);
+      }
     }
     pos = to;
   };

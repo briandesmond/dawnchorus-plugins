@@ -43,6 +43,10 @@ void Engine::setSampleRate(double sr) {
 
 void Engine::reset() {
   for (int i = 0; i < LANES; i++) st[i] = LaneState{};
+  // What was scheduled goes too. Kept, it sounded after a restart, and its
+  // note-off never came: the lane that owed it had just been forgotten.
+  pending.clear();
+  haveLast = false;
   gridStep = -1; internalBeats = 0.0; uiStep = 0; uiLoop = 0;
 }
 
@@ -57,12 +61,12 @@ void Engine::readParams(const double* v) {
   const int d = std::clamp(iv(globalId(Global::DIVISION)), 0, 2);
   divisionF = (d == 0) ? 1.0f : (d == 1) ? (2.0f / 3.0f) : 1.5f;
 
-  const int newLength = std::clamp(iv(globalId(Global::LENGTH)), 4, STEPS_MAX);   // four steps is the shortest sequence, as Swell
-  // Dragging the handle changes where every lane is IN its loop, so every lane
-  // would find a new step index and fire -- a burst of drum hits under the
-  // mouse. Resync silently instead: adopt the new indices without playing them.
-  lengthChanged = (newLength != seqLength);
-  seqLength = newLength;
+  // Four steps is the shortest sequence, as Swell. A lane's step index comes
+  // from the song position alone, so a new Length never makes a lane fire: it
+  // only changes which step of the figure the next index plays. (Steps used to
+  // be skipped in the block a Length change landed in, which dropped the
+  // downbeat when Length was automated on the bar line.)
+  seqLength = std::clamp(iv(globalId(Global::LENGTH)), 4, STEPS_MAX);
 
   anySolo = false;
   for (int L = 0; L < LANES; L++)
@@ -478,8 +482,19 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
                         b0 >= loopStart - 1e-9 && b0 < loopEnd;
   hostLoop = wrapping; hostLoopStart = loopStart; hostLoopEnd = loopEnd;
   hostGridBeats = gridBeats;
+  // EDGE: a step that starts within a hair of this sample starts ON it. Grid
+  // lines fall exactly on samples at common tempos, and without this the
+  // last bit of rounding in the host's song position -- which differs with
+  // where the host cut its blocks -- decided which of two samples a step
+  // fell on. bufsize.c measured it: one sample apart at 32 and 512 frames.
+  constexpr double EDGE = 1e-7;
+  // The loop end needs the same hair, or the sample on it is read as the step
+  // past the end by the lanes and as not yet wrapped here: two hits, a sample
+  // apart, on the loop's first step. A x1/2 lane's step is two grid steps, the
+  // longest there is, so its hair is the widest.
+  const double wrapAt = loopEnd - 2.0 * EDGE * gridBeats;
   auto host = [&](double x) {
-    return (wrapping && x >= loopEnd) ? x - loopLen : x;
+    return (wrapping && x >= wrapAt) ? std::max(loopStart, x - loopLen) : x;
   };
 
   // No Realign. It folded the timeline every N loops so lanes at unrelated
@@ -489,6 +504,12 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
   // quietly restarted Motion's walk.
   for (uint32_t i = 0; i < frames; i++) {
     const double beats = host(b0 + i * bps);
+    // The song went back: a loop, a rewind, a stop and play from the start. A
+    // lane may land on the very step it played last, and must play it again.
+    // A tenth of a step at least: a host's own rounding is not a jump.
+    if (haveLast && beats < sampleBeats - 0.1 * gridBeats)
+      for (LaneState& s : st) s.rearm = true;
+    sampleBeats = beats; haveLast = true;
 
     for (int L = 0; L < LANES; L++) {
       st[L].graceIn -= 1.0;
@@ -499,12 +520,6 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       }
     }
 
-    // EDGE: a step that starts within a hair of this sample starts ON it. Grid
-    // lines fall exactly on samples at common tempos, and without this the
-    // last bit of rounding in the host's song position -- which differs with
-    // where the host cut its blocks -- decided which of two samples a step
-    // fell on. bufsize.c measured it: one sample apart at 32 and 512 frames.
-    constexpr double EDGE = 1e-7;
     const long long g = static_cast<long long>(std::floor(beats / gridBeats + EDGE));
     if (g != gridStep) {
       gridStep = g;
@@ -523,14 +538,16 @@ void Engine::process(uint32_t frames, double tempo, double songBeats,
       const double idxF = beats / laneBeats + EDGE;
       long long idx = static_cast<long long>(std::floor(idxF));
       const double sw = lanes[L].swing / 100.0;
+      double into = idxF - static_cast<double>(idx);   // steps since it started
       if (sw > 0.0 && (idx & 1) == 1) {
-        const double into = idxF - static_cast<double>(idx);
-        if (into < sw * 0.5) idx -= 1;             // still in the long half
+        if (into < sw * 0.5) { idx -= 1; into += 1.0; }   // still in the long half
+        else into -= sw * 0.5;
       }
-      if (idx == s.lastIdx) continue;
-      // A Length change moves every lane within its loop. Adopt the new index
-      // without playing it, or dragging the handle machine-guns the kit.
-      if (lengthChanged) { s.lastIdx = idx; continue; }
+      // After the song went back, the same step plays again if the song is at
+      // its start (within the sample). Landing in the middle of it does not.
+      const bool again = s.rearm && into * laneBeats < bps + 2.0 * EDGE * laneBeats;
+      s.rearm = false;
+      if (idx == s.lastIdx && !again) continue;
       s.lastIdx = idx;
       s.step = idx;
       const double stepSamples = std::max(1.0, laneBeats / bps);

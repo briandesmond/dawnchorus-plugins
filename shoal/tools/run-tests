@@ -22,6 +22,8 @@ add pagetable "the page's parameter table is the plugin's; every control has a r
 add appearance "your theme and note map open every new Shoal; projects keep theirs"
 add golden  "factory presets play what they did; old files load right"
 add bufsize "the host's block size never changes what plays"
+add transport "loops, jumps, resets and tempo: every step once, in place"
+add threads "adding or removing another one never disturbs this one"
 add graph   "the graph draws what the engine plays (headless Chrome)"
 add roundtrip "every parameter saves and reloads; 0.9.0 projects load right"
 add fuzz    "ten minutes of random knobs and transport: no hung notes"

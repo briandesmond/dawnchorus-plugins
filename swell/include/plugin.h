@@ -233,6 +233,8 @@ private:
   // thread when active. Clearing modulation is what a preset or state load
   // wants: a new patch does not carry anyone's modulator offsets with it.
   void applyFromMain(const Values& next, bool clearMod);
+  // Pending, in queue order: after every edit already made in the window.
+  void handOver(const Values& next, bool clearMod);
   // Audio thread (or flush). True when a pending patch was taken.
   bool takePending();
   // Main thread: the values as the host and the UI should see them, including

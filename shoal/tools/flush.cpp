@@ -118,6 +118,44 @@ int main() {
   check(nBegin == 0 && nEnd == 0, "and give the host no gesture per parameter",
         "%d begin, %d end", nBegin, nEnd);
 
+  /* ---- 5b. a preset or project load keeps its place too ----------------- */
+  /* A knob turned just before a preset loads, both inside one block, used to
+     land on top of the preset. */
+  plug.activate(48000);
+  auto load = [&](double hits, double accents) {
+    plug.setParamValue(HITS, hits);
+    plug.setParamValue(ACC, accents);
+  };
+  plug.uiParam(HITS, 3);
+  load(20, 10);
+  plug.uiParam(ACC, 35);
+  plug.flush(nullptr, &out);
+  check(plug.engineValue(HITS) == 20 && plug.engineValue(ACC) == 35,
+        "a preset lands after the knob moved before it",
+        "Hits %g (want 20), Accents %g (want 35)", plug.engineValue(HITS), plug.engineValue(ACC));
+  plug.uiSetMany({ { HITS, 11 } });
+  plug.uiParam(HITS, 5);
+  load(21, 12);
+  plug.flush(nullptr, &out);
+  check(plug.engineValue(HITS) == 21 && plug.engineValue(ACC) == 12,
+        "the same after a Randomize still waiting",
+        "Hits %g (want 21), Accents %g (want 12)", plug.engineValue(HITS), plug.engineValue(ACC));
+  for (int i = 0; i < 9000; i++) plug.uiParam(HITS, 1 + (i % 32));
+  load(22, 13);
+  plug.uiParam(ACC, 36);
+  plug.flush(nullptr, &out);
+  plug.flush(nullptr, &out);
+  check(plug.engineValue(HITS) == 22 && plug.engineValue(ACC) == 36,
+        "and with the queue full",
+        "Hits %g (want 22), Accents %g (want 36)", plug.engineValue(HITS), plug.engineValue(ACC));
+  plug.deactivate();
+  plug.uiParam(HITS, 6);
+  load(23, 14);
+  plug.activate(48000);
+  plug.flush(nullptr, &out);
+  check(plug.engineValue(HITS) == 23, "and while the plugin is switched off",
+        "Hits %g (want 23)", plug.engineValue(HITS));
+
   /* ---- 6. nothing is sent twice ----------------------------------------- */
   nVal = nBegin = nEnd = 0;
   plug.flush(nullptr, &out);

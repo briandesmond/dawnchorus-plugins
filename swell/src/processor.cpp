@@ -24,12 +24,16 @@ namespace Swell {
 // libMTS by then: deregistering jumps into an unmapped library and crashes
 // the host on quit. Static destruction order across files is unspecified, so
 // the only safe order is none.
+//
+// Main thread only: creating, destroying and tearing down. The audio thread
+// finds its instance through plugin_data. It searched this map until
+// 2026-12-24, and a search while the main thread added or removed another
+// Swell could miss, which made process() fail for that block, or worse.
 static auto& g_plugins =
     *new std::map<const clap_plugin*, std::unique_ptr<SwellPlugin>>();
 
 static SwellPlugin* self(const clap_plugin* plugin) {
-  auto it = g_plugins.find(plugin);
-  return it == g_plugins.end() ? nullptr : it->second.get();
+  return plugin ? static_cast<SwellPlugin*>(plugin->plugin_data) : nullptr;
 }
 
 static const char* const PLUGIN_FEATURES[] = {
@@ -440,7 +444,7 @@ static const clap_plugin* create_plugin(const clap_host* host) {
   auto* info = const_cast<clap_plugin*>(obj->plugin());
 
   info->desc             = &PLUGIN_DESCRIPTOR;
-  info->plugin_data      = nullptr;
+  info->plugin_data      = obj.get();
   info->init             = plugin_init;
   info->destroy          = plugin_destroy;
   info->activate         = plugin_activate;

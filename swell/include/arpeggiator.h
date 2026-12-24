@@ -65,6 +65,10 @@ public:
   ChordState& getChordState() { return chordState; }
   int getCurrentStep() const { return currentStep; }
 
+  // How many samples from the song position last passed in until the host's
+  // loop turns over; a very large number when it does not.
+  uint32_t samplesToLoopEnd() const;
+
   // songPosBeats is the host timeline in quarter notes.
   // loop / loopStart / loopEnd: the host's loop region, when it has one on.
   void setTransportInfo(double songPosBeats, bool isPlaying, bool valid,
@@ -75,6 +79,8 @@ private:
   int driftOffset() const;
   long long nextSongStep(double posBeats, double beatsPerStep) const;
   void wrapAtHostLoop();
+  void anchorToSong(double posBeats, bool keepClock);
+  void aimAt(long long line, double inSteps);
 public:
 
 private:
@@ -180,7 +186,7 @@ private:
   void computeSamplesPerStep();
   double settleWindow() const;
   // Put the step boundary back on the beat after the step length changes.
-  void rephaseToBeat(double oldSamplesPerStep);
+  void rephaseToBeat(double oldSamplesPerStep, double oldBeatsPerStep);
   // Where the first step of a new chord lands, given the chord needs `wait`
   // samples to gather first.
   void armFirstStep(double wait);
@@ -193,8 +199,10 @@ private:
   // lane -1 ends every lane of the voice.
   void stealVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset,
                   int lane = -1, int key = -1);
-  void advanceActiveNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
-  void advancePendingNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
+  // Runs the clock on by `samples`: notes end and start in time order.
+  void advanceNotes(std::vector<Note>& out, double samples, int32_t blockOffset);
+  void advanceActiveNotes(std::vector<Note>& out, double samples, double from,
+                          int32_t blockOffset);
   void releaseAllNotes(std::vector<Note>& out, int32_t sampleOffset);
   // Close out one voice and drop anything of its still queued.
   void releaseVoice(std::vector<Note>& out, Voice voice, int32_t sampleOffset);

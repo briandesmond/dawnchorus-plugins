@@ -143,6 +143,43 @@ int main() {
   check(nBegin == 0 && nEnd == 0, "and give the host no gesture per parameter",
         "%d begin, %d end", nBegin, nEnd);
 
+  /* ---- 5b. a preset or project load keeps its place too ----------------- */
+  /* A knob turned just before a preset loads, both inside one block, used to
+     land on top of the preset. */
+  auto load = [&](double hits, double mutes) {
+    plug.setParamValue(HITS, hits);
+    plug.setParamValue(MUTES, mutes);
+  };
+  plug.uiParam(HITS, 3);
+  load(20, 10);
+  plug.uiParam(MUTES, 35);
+  plug.drainUiEvents(&out);
+  check(plug.engineValue(HITS) == 20 && plug.engineValue(MUTES) == 35,
+        "a preset lands after the knob moved before it",
+        "Hits %g (want 20), Mutes %g (want 35)", plug.engineValue(HITS), plug.engineValue(MUTES));
+  plug.uiSetMany({ { HITS, 11 } });
+  plug.uiParam(HITS, 5);
+  load(21, 12);
+  plug.drainUiEvents(&out);
+  check(plug.engineValue(HITS) == 21 && plug.engineValue(MUTES) == 12,
+        "the same after a Randomize still waiting",
+        "Hits %g (want 21), Mutes %g (want 12)", plug.engineValue(HITS), plug.engineValue(MUTES));
+  for (int i = 0; i < 9000; i++) plug.uiParam(HITS, 1 + (i % 32));
+  load(22, 13);
+  plug.uiParam(MUTES, 36);
+  plug.drainUiEvents(&out);
+  plug.drainUiEvents(&out);
+  check(plug.engineValue(HITS) == 22 && plug.engineValue(MUTES) == 36,
+        "and with the queue full",
+        "Hits %g (want 22), Mutes %g (want 36)", plug.engineValue(HITS), plug.engineValue(MUTES));
+  plug.deactivate();
+  plug.uiParam(HITS, 6);
+  load(23, 14);
+  plug.activate(48000, 32, 512);
+  plug.drainUiEvents(&out);
+  check(plug.engineValue(HITS) == 23, "and while the plugin is switched off",
+        "Hits %g (want 23)", plug.engineValue(HITS));
+
   /* ---- 6. nothing is sent twice ----------------------------------------- */
   /* Draining leaves the queue empty; a second flush with no edits in between
      must be silent, or every idle callback would re-send the last move. */
