@@ -134,17 +134,10 @@ void SwellPlugin::uiSetMany(const std::vector<std::pair<uint32_t, double>>& edit
     any = true;
   }
   if (!any) return;
-  {
-    std::lock_guard<std::mutex> g(pendingLock);
-    pendingValues = next;
-    pendingReady.store(true, std::memory_order_release);
-  }
+  // Inactive, the next flush or process takes it.
+  handOver(next, false);
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     mirror[i].store(next[i], std::memory_order_relaxed);
-  // A place in the queue, after every edit made before it. Inactive, the
-  // next activation or flush takes it.
-  handOversQueued.fetch_add(1, std::memory_order_acq_rel);
-  if (!pushUiEvent(0, 0.0, 3)) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
   notifyHostParamValues();
   requestHostFlush();
 }
@@ -358,12 +351,6 @@ void SwellPlugin::requestHostFlush() {
 
 // --- audio thread: apply UI edits and tell the host about them ---------------
 void SwellPlugin::drainUiEvents(const clap_output_events* out) {
-  // A whole-patch change from the main thread comes first, so a control the
-  // user moves after loading a preset lands on top of the preset, not under it.
-  // The exception is a hand-over from the window waiting in the queue: that
-  // one is taken in its place, after the edits made before it.
-  if (handOversQueued.load(std::memory_order_acquire) == 0 && takePending()) publishMirror();
-
   uint32_t tail = uiTail.load(std::memory_order_relaxed);
   const uint32_t head = uiHead.load(std::memory_order_acquire);
   bool dirty = false;
@@ -372,8 +359,11 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
     tail = (tail + 1) % UI_QUEUE;
 
     if (ev.kind == 3) {
+      // A whole sequence, in its place: after the edits made before it, under
+      // the ones made after. Only the last one waiting is taken: each holds
+      // every value set before it, so the last includes the rest.
       handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
-      // The mirror already shows it (uiSetMany); takePending syncs the engine.
+      // The mirror already shows it; takePending syncs the engine.
       if (takePending()) dirty = false;
       continue;
     }
@@ -407,6 +397,8 @@ void SwellPlugin::drainUiEvents(const clap_output_events* out) {
   }
 
   uiTail.store(tail, std::memory_order_release);
+  // A hand-over that found the queue full, after everything older than it.
+  if (takePending()) dirty = false;
   // Edits that found the queue full, last of all (see pushUiEvent).
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
     if (overflowSet[i].exchange(false, std::memory_order_acq_rel)) {
@@ -580,21 +572,41 @@ SwellPlugin::Values SwellPlugin::currentValues() const {
   return v;
 }
 
+// A whole sequence for the audio thread, with a marker in the UI queue so it
+// lands after every edit made before it: a knob moved just before a preset
+// loads must not end up on top of the preset. Counted under the lock, so an
+// earlier marker never takes these values ahead of their turn.
+void SwellPlugin::handOver(const Values& next, bool clearMod) {
+  {
+    std::lock_guard<std::mutex> g(pendingLock);
+    handOversQueued.fetch_add(1, std::memory_order_acq_rel);
+    pendingValues = next;
+    pendingClearMod = pendingClearMod || clearMod;
+    pendingReady.store(true, std::memory_order_release);
+  }
+  // Edits that found the queue full came before this and are part of it.
+  for (auto& set : overflowSet) set.store(false, std::memory_order_release);
+  // Queue full: no marker, and the drain takes it once the queue is empty.
+  if (!pushUiEvent(0, 0.0, 3)) handOversQueued.fetch_sub(1, std::memory_order_acq_rel);
+}
+
 void SwellPlugin::applyFromMain(const Values& next, bool clearMod) {
-  if (!active) {
+  if (!active && uiHead.load(std::memory_order_relaxed) ==
+                     uiTail.load(std::memory_order_acquire)) {
     // No process() can be running, so the engine is ours to set directly.
+    // (With edits still queued it waits its turn behind them instead.)
+    {
+      std::lock_guard<std::mutex> g(pendingLock);
+      pendingReady.store(false, std::memory_order_release);
+      pendingClearMod = false;
+    }
     paramValues = next;
     if (clearMod) paramMod.fill(0.0);
     syncAllParameters();
     publishMirror();
     return;
   }
-  {
-    std::lock_guard<std::mutex> g(pendingLock);
-    pendingValues = next;
-    pendingClearMod = pendingClearMod || clearMod;
-    pendingReady.store(true, std::memory_order_release);
-  }
+  handOver(next, clearMod);
   // The host and the UI see the new patch at once; the engine takes it at the
   // start of its next block.
   for (uint32_t i = 0; i < ParameterManager::TOTAL_PARAMS; i++)
@@ -611,6 +623,8 @@ bool SwellPlugin::takePending() {
   if (!pendingReady.load(std::memory_order_acquire)) return false;
   std::unique_lock<std::mutex> g(pendingLock, std::try_to_lock);
   if (!g.owns_lock()) return false;          // main thread mid-write: next block
+  // Its marker is still in the queue, behind edits made before it.
+  if (handOversQueued.load(std::memory_order_acquire) > 0) return false;
   paramValues = pendingValues;
   if (pendingClearMod) paramMod.fill(0.0);
   pendingClearMod = false;
@@ -720,10 +734,12 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
   // song position along with each piece (see runSpan).
   spanTransport = proc->transport;
   if (proc->transport != nullptr) {
+    // The position first: a new tempo puts the running step back on the beat,
+    // and with last block's position the beat it found was a block stale.
+    passTransport(0);
     if (proc->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) {
       arpeggiator.setTempo(proc->transport->tempo);
     }
-    passTransport(0);
   }
 
   drainUiEvents(proc->out_events);
@@ -743,7 +759,13 @@ clap_process_status SwellPlugin::process(const clap_process* proc) {
     while (i < n) {
       const clap_event_header* first = proc->in_events->get(proc->in_events, i);
       const uint32_t at = first ? std::min(first->time, frames) : pos;
-      if (at > pos) { runSpan(out, pos, at - pos); pos = at; }
+      if (at > pos) {
+        runSpan(out, pos, at - pos);
+        pos = at;
+        // A new Rate finds the beat from the song position, so it has to be
+        // the position here, not where the last piece began.
+        if (at < frames) passTransport(at);
+      }
       // Every event at this sample, then one parameter sync for all of them.
       bool dirty = false;
       for (; i < n; i++) {
@@ -791,8 +813,15 @@ void SwellPlugin::passTransport(uint32_t offset) {
 }
 
 void SwellPlugin::runSpan(std::vector<Note>& out, uint32_t offset, uint32_t count) {
-  if (offset > 0) passTransport(offset);
-  arpeggiator.processSpan(out, count, offset);
+  // Cut where the host's loop turns over, so the rest of the block starts from
+  // the loop start as the host's own next block will.
+  while (count > 0) {
+    if (offset > 0) passTransport(offset);
+    const uint32_t toWrap = std::min(count, arpeggiator.samplesToLoopEnd());
+    arpeggiator.processSpan(out, toWrap, offset);
+    offset += toWrap;
+    count -= toWrap;
+  }
 }
 
 void SwellPlugin::handleInputEvent(const clap_event_header* hdr, bool& dirty) {

@@ -52,6 +52,7 @@ private:
   struct LaneState {
     long long step     = 0;     // the lane step index this position implies
     long long lastIdx  = -1;    // so a step fires once, on the sample it starts
+    bool     rearm     = false; // the song just went back: lastIdx may play again
     int32_t  noteId    = -1;    // the note currently sounding, if any
     double   remaining = 0.0;   // samples until it must be closed
     double   onIn      = 0.0;   // samples until it starts (Humanize can put it ahead)
@@ -97,6 +98,7 @@ private:
   std::vector<Note> pending;
   int32_t curFrames = 0;   // this block's length, for retireLane
   double lastBeats = 0.0; bool haveLast = false;   // where the previous block ended, to see a jump
+  double sampleBeats = 0.0;   // the last sample played, to see the song go back
   // The host's loop this block, so a flam's grace at the loop end is for the
   // step at the loop start, where the host goes next.
   bool   hostLoop = false;
@@ -108,7 +110,6 @@ private:
   int   cycle[LANES]{};
   float globalRate = 0.25f;     // beats per grid step
   float divisionF  = 1.0f;
-  bool  lengthChanged = false;
 
   long long gridStep = 0;       // the shared clock, for Realign and the UI
   double    internalBeats = 0.0;  // only used when the host offers no timeline

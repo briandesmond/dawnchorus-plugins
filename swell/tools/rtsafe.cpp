@@ -62,6 +62,11 @@ int main(){
 
   const int blocks = 20000;
   for (int i = 0; i < blocks; i++) arp.process(out, 512);
+
+  // Every key at once: a sleeve on the keyboard, or a clip nobody meant. Past
+  // 32 keys the step's own list grew, on the audio thread.
+  for (int k = 0; k < 128; k++) arp.getChordState().noteOn(static_cast<uint8_t>(k), 100);
+  for (int i = 0; i < 400; i++) arp.process(out, 512);
   g_counting = false;
 
   printf("steady-state process(): %ld allocations over %d blocks (%.3f per block)\n",

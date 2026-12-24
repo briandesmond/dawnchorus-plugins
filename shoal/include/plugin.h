@@ -144,6 +144,7 @@ private:
   std::atomic<bool> pendingReady{false};
   Values currentValues() const;              // main thread: what the host sees
   void applyFromMain(const Values& next);    // main thread
+  void handOver(const Values& next);         // main thread: pending, in queue order
   bool takePending();                        // audio thread, or flush
   // Clamped and rounded the way every stored value is.
   static double conform(uint32_t id, double v);
@@ -183,9 +184,8 @@ private:
   std::array<bool, ParameterManager::TOTAL_PARAMS> gestureDropped{};
   std::array<std::atomic<bool>, ParameterManager::TOTAL_PARAMS> pendingEnd{};
   std::atomic<bool> anyPendingEnd{false};
-  // Hand-overs from uiSetMany waiting in the queue. While one waits, the
-  // hand-over is taken at its place in the queue, so an edit queued before it
-  // cannot land on top of it.
+  // Hand-overs waiting in the queue. While one waits, it is taken at its place
+  // in the queue, so an edit queued before it cannot land on top of it.
   std::atomic<int> handOversQueued{0};
   bool pushUiEvent(const UiEvent& e);
   void requestHostFlush();
@@ -202,6 +202,8 @@ private:
 
   Engine engine;
   std::vector<Note> notes;
+  std::vector<Note> piece;                  // what one engine.process() call made
+  std::atomic<bool> resetWanted{false};     // reset(): the next process() closes what sounds
   Gui* guiHandle = nullptr;
   // The editor from the last time the window was open, kept so reopening it
   // does not build a new web view. See gui::park.

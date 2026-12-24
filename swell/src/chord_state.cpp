@@ -30,6 +30,7 @@ void ChordState::allNotesOff() {
   heldKeys.fill(false);
   sustainedKeys.fill(false);
   pedal = false;
+  if (!activeNotes.empty()) released = true;
   activeNotes.clear();
 }
 
@@ -52,9 +53,11 @@ bool ChordState::hasNotes() const { return !activeNotes.empty(); }
 int ChordState::getNoteCount() const { return static_cast<int>(activeNotes.size()); }
 
 void ChordState::updateActiveNotes() {
+  const bool had = !activeNotes.empty();
   activeNotes.clear();
   for (int i = 0; i < 128; i++)
     if (heldKeys[i] || sustainedKeys[i]) activeNotes.push_back(static_cast<uint8_t>(i));
+  if (had && activeNotes.empty()) released = true;
 }
 
 } // namespace Swell

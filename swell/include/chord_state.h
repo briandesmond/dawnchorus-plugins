@@ -38,11 +38,15 @@ public:
   }
   bool hasNotes() const;
   int getNoteCount() const;
+  // True once after the last key was let go, even if new keys are down again
+  // already: a clip's back-to-back chords let go and press on one sample.
+  bool takeReleased() { const bool r = released; released = false; return r; }
 
 private:
   std::array<bool, 128> heldKeys;
   std::array<bool, 128> sustainedKeys;
   bool pedal = false;
+  bool released = false;
   std::vector<uint8_t> activeNotes;
   std::array<uint8_t, 128> playedVelocity;
 
